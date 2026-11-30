@@ -1,9 +1,18 @@
 @{
     ViewData["Title"] = "Bảng Điều Khiển Quản Trị Hệ Thống";
-    var totalUsers = ViewBag.TotalUsers ?? 3;
-    var totalStudents = ViewBag.TotalStudents ?? 1;
-    var totalTeachers = ViewBag.TotalTeachers ?? 1;
+    var totalUsers = ViewBag.TotalUsers ?? 0;
+    var totalStudents = ViewBag.TotalStudents ?? 0;
+    var totalTeachers = ViewBag.TotalTeachers ?? 0;
     var reports = ViewBag.Reports as List<DONET_Academy.Core.Entities.BaoCaoDoanhThuAdmin> ?? new();
+    var summary = ViewBag.RevenueSummary as DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto;
+    double commissionRate = ViewBag.CommissionRate is double r ? r : 0.20;
+    double platformPct = Math.Round(commissionRate * 100, 0);
+    double teacherPct = 100 - platformPct;
+
+    var latestReport = reports.FirstOrDefault();
+    decimal tongDoanhThu = (summary?.TongDoanhThuQuyetToan > 0 ? summary.TongDoanhThuQuyetToan : latestReport?.TongDoanhThu) ?? 0;
+    decimal phiSan = (summary?.TongPhiNenTang > 0 ? summary.TongPhiNenTang : latestReport?.DoanhThuSan) ?? 0;
+    decimal chiTraGV = (summary?.TongChiTraGiaoVien > 0 ? summary.TongChiTraGiaoVien : latestReport?.DoanhThuGiaoVien) ?? 0;
 }
 
 <div class="container py-4">
@@ -24,29 +33,29 @@
         <div class="col-md-3">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">TỔNG HỌC SINH THPT</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">262</div>
-                <div class="small text-success">+18 học sinh tuần này</div>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@totalStudents</div>
+                <div class="small text-success">Tổng tài khoản: @totalUsers</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">GIÁO VIÊN / GIA SƯ</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">13</div>
-                <div class="small text-warning">1 giáo viên chờ duyệt hồ sơ</div>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@totalTeachers</div>
+                <div class="small text-warning">@(summary?.SoLenhRutChoDuyet ?? 0) lệnh rút chờ duyệt</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">TỔNG DOANH THU TOÀN SÀN</span>
-                <div class="h2 fw-bold text-success mt-2 mb-1">125.000.000 <span class="fs-6 text-dark">đ</span></div>
-                <div class="small text-muted">Tháng 10/2026</div>
+                <div class="h2 fw-bold text-success mt-2 mb-1">@tongDoanhThu.ToString("N0") <span class="fs-6 text-dark">đ</span></div>
+                <div class="small text-muted">Nạp trong tháng: @((summary?.TongNapTien ?? 0).ToString("N0")) đ</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card-donet">
-                <span class="text-muted small fw-semibold">HOA HỒNG SÀN THỰC THU (15%)</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">18.750.000 <span class="fs-6 text-muted">đ</span></div>
-                <div class="small text-info">Giữ lại vận hành máy chủ</div>
+                <span class="text-muted small fw-semibold">HOA HỒNG SÀN THỰC THU (@platformPct%)</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@phiSan.ToString("N0") <span class="fs-6 text-muted">đ</span></div>
+                <div class="small text-info">Hoàn tiền tháng: @((summary?.TongHoanTien ?? 0).ToString("N0")) đ</div>
             </div>
         </div>
     </div>
@@ -58,16 +67,16 @@
                 <h5 class="fw-bold mb-3">Báo Cáo Phân Chia Doanh Thu Sàn (BaoCaoDoanhThuAdmin)</h5>
                 <div class="p-3 bg-light rounded-3 border mb-3">
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="fw-bold text-dark">Tháng 10/2026: Tổng 125.000.000 đ</span>
-                        <span class="badge bg-success">Đã hoàn tất đối soát</span>
+                        <span class="fw-bold text-dark">Tổng doanh thu ghi nhận: @tongDoanhThu.ToString("N0") đ</span>
+                        <span class="badge bg-success">Đối soát theo CSDL</span>
                     </div>
                     <div class="progress mb-2" style="height: 12px;">
-                        <div class="progress-bar bg-warning" role="progressbar" style="width: 85%;" title="Doanh thu giáo viên (85%)">85% Giáo viên</div>
-                        <div class="progress-bar bg-dark" role="progressbar" style="width: 15%;" title="Phí duy trì sàn (15%)">15% Sàn</div>
+                        <div class="progress-bar bg-warning" role="progressbar" style="width: @teacherPct%;" title="Doanh thu giáo viên (@teacherPct%)">@teacherPct% Giáo viên</div>
+                        <div class="progress-bar bg-dark" role="progressbar" style="width: @platformPct%;" title="Phí duy trì sàn (@platformPct%)">@platformPct% Sàn</div>
                     </div>
                     <div class="d-flex justify-content-between small text-muted">
-                        <span>Chi trả giáo viên: <strong>106.250.000 đ</strong> (85%)</span>
-                        <span>Phí sàn thu: <strong>18.750.000 đ</strong> (15%)</span>
+                        <span>Chi trả giáo viên: <strong>@chiTraGV.ToString("N0") đ</strong> (@teacherPct%)</span>
+                        <span>Phí sàn thu: <strong>@phiSan.ToString("N0") đ</strong> (@platformPct%)</span>
                     </div>
                 </div>
             </div>

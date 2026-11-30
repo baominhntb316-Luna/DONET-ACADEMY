@@ -1,9 +1,28 @@
+@inject DONET_Academy.Infrastructure.Data.ApplicationDbContext LayoutDb
 @{
     var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var isTeacher = currentArea == "Teacher";
     var isStudent = currentArea == "Student";
+
+    decimal navWalletBalance = 0;
+    if (isStudent)
+    {
+        var hs = LayoutDb.HoSoHocSinhs.FirstOrDefault();
+        if (hs != null)
+        {
+            navWalletBalance = LayoutDb.ViTiens.Where(v => v.MaNguoiDung == hs.MaNguoiDung).Select(v => v.SoDuKhaDung).FirstOrDefault();
+        }
+    }
+    else if (isTeacher)
+    {
+        var gv = LayoutDb.HoSoGiaoViens.FirstOrDefault();
+        if (gv != null)
+        {
+            navWalletBalance = LayoutDb.ViTiens.Where(v => v.MaNguoiDung == gv.MaNguoiDung).Select(v => v.SoDuKhaDung).FirstOrDefault();
+        }
+    }
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -124,7 +143,7 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") text-warning fw-bold" href="/Student/Wallet">
-                                    💰 850.000 đ
+                                    💰 <span id="navWalletBalance">@navWalletBalance.ToString("N0")</span> đ
                                 </a>
                             </li>
                         }
@@ -144,7 +163,7 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") text-success fw-bold" href="/Teacher/Wallet">
-                                    💼 Ví: 18.500.000 đ
+                                    💼 Ví: <span id="navWalletBalance">@navWalletBalance.ToString("N0")</span> đ
                                 </a>
                             </li>
                         }

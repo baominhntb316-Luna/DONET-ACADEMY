@@ -3,6 +3,10 @@
     var teacher = ViewBag.Teacher as DONET_Academy.Core.Entities.HoSoGiaoVien;
     var slots = ViewBag.Slots as List<DONET_Academy.Core.Entities.LichRanhGiaoVien> ?? new();
     var wallet = ViewBag.Wallet as DONET_Academy.Core.Entities.ViTien;
+    var summary = ViewBag.RevenueSummary as DONET_Academy.Core.Interfaces.TeacherRevenueSummaryDto;
+    var lastReport = summary?.LichSuBaoCao.FirstOrDefault();
+    var displayIncome = (summary?.TongThuNhapThang > 0 ? summary.TongThuNhapThang : lastReport?.TongThuNhap) ?? (wallet?.SoDuKhaDung ?? 0);
+    var displaySessions = (summary?.SoBuoiDayThang > 0 ? summary.SoBuoiDayThang : lastReport?.SoBuoiDay) ?? 0;
 }
 
 <div class="container py-4">
@@ -40,22 +44,22 @@
         </div>
         <div class="col-md-3">
             <div class="card-donet">
-                <div class="text-muted small fw-semibold">THU NHẬP THÁNG 10</div>
+                <div class="text-muted small fw-semibold">SỐ DƯ VÍ KHẢ DỤNG</div>
                 <div class="d-flex align-items-baseline gap-2 mt-2">
-                    <span class="h2 fw-bold text-success mb-0">@((wallet?.SoDuKhaDung ?? 18500000).ToString("N0"))</span>
+                    <span class="h2 fw-bold text-success mb-0">@((wallet?.SoDuKhaDung ?? 0).ToString("N0"))</span>
                     <span class="text-dark small">đ</span>
                 </div>
-                <div class="small text-success mt-1">+15% so với tháng trước</div>
+                <div class="small text-muted mt-1">Thu nhập kỳ gần nhất: @displayIncome.ToString("N0") đ</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card-donet">
                 <div class="text-muted small fw-semibold">SỐ BUỔI DẠY ĐÃ HOÀN THÀNH</div>
                 <div class="d-flex align-items-baseline gap-2 mt-2">
-                    <span class="h2 fw-bold text-dark mb-0">24</span>
+                    <span class="h2 fw-bold text-dark mb-0">@displaySessions</span>
                     <span class="text-muted small">buổi</span>
                 </div>
-                <div class="small text-info mt-1">Tỷ lệ hoàn thành: 100%</div>
+                <div class="small text-info mt-1">Chờ rút: @((summary?.TongChoDuyetRut ?? 0).ToString("N0")) đ</div>
             </div>
         </div>
         <div class="col-md-3">

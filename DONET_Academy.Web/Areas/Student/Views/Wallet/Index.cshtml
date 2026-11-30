@@ -85,22 +85,42 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td>#GD-101</td>
-                        <td>Nạp tiền qua VietQR</td>
-                        <td class="text-success fw-bold">+1.000.000 đ</td>
-                        <td>1.000.000 đ</td>
-                        <td class="small text-muted">01/11/2026 09:30</td>
-                        <td><span class="badge bg-success">Thành công</span></td>
-                    </tr>
-                    <tr>
-                        <td>#GD-102</td>
-                        <td>Tạm giữ đặt lịch gia sư Toán</td>
-                        <td class="text-danger fw-bold">-150.000 đ</td>
-                        <td>850.000 đ</td>
-                        <td class="small text-muted">02/11/2026 14:15</td>
-                        <td><span class="badge bg-warning text-dark">Tạm giữ</span></td>
-                    </tr>
+                    @if (Model?.GiaoDichVis != null && Model.GiaoDichVis.Any())
+                    {
+                        foreach (var gd in Model.GiaoDichVis.OrderByDescending(g => g.NgayTao))
+                        {
+                            bool isCredit = gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.NapTien
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.HoanTienHuyLich
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.QuyetToanDoanhThu;
+                            <tr>
+                                <td>#GD-@gd.MaGiaoDichVi</td>
+                                <td>@(string.IsNullOrWhiteSpace(gd.MoTa) ? gd.LoaiGiaoDich.ToString() : gd.MoTa)</td>
+                                <td class="@(isCredit ? "text-success" : "text-danger") fw-bold">
+                                    @(isCredit ? "+" : "-")@gd.SoTien.ToString("N0") đ
+                                </td>
+                                <td>@gd.SoDuSau.ToString("N0") đ</td>
+                                <td class="small text-muted">@gd.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    @if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.ThanhCong)
+                                    {
+                                        <span class="badge bg-success">Thành công</span>
+                                    }
+                                    else if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.DangXuLy)
+                                    {
+                                        <span class="badge bg-warning text-dark">Đang xử lý</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Thất bại</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có giao dịch biến động số dư nào.</td></tr>
+                    }
                 </tbody>
             </table>
         </div>
@@ -156,9 +176,39 @@
                 btn.classList.add('active', 'bg-warning', 'text-dark');
             }
         }
-        function executeTopup() {
-            closeModal('topupModal');
-            showToast('Mô phỏng nạp tiền thành công! +' + selectedTopupAmount.toLocaleString('vi-VN') + ' đ vào ví.', 'success');
+        async function executeTopup() {
+            try {
+                const initRes = await fetch('/Student/Wallet/InitTopup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ amount: selectedTopupAmount })
+                });
+                const initData = await initRes.json();
+                if (!initData.success) {
+                    showToast(initData.message || 'Không thể tạo giao dịch nạp tiền.', 'danger');
+                    return;
+                }
+
+                const hookRes = await fetch('/Student/Wallet/SimulateWebhook', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({
+                        maGiaoDichCong: initData.maGiaoDichCong,
+                        amount: initData.soTien,
+                        idempotencyKey: initData.maGiaoDichCong
+                    })
+                });
+                const hookData = await hookRes.json();
+                closeModal('topupModal');
+                if (hookData.success) {
+                    showToast(hookData.message, 'success');
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast(hookData.message || 'Xác thực webhook thất bại.', 'danger');
+                }
+            } catch (err) {
+                showToast('Lỗi kết nối máy chủ khi nạp tiền.', 'danger');
+            }
         }
     </script>
 }

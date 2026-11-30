@@ -148,23 +148,66 @@ namespace DONET_Academy.Web.Areas.Student.Controllers
     public class WalletController : Controller
     {
         private readonly ApplicationDbContext _db;
-        public WalletController(ApplicationDbContext db) => _db = db;
+        private readonly DONET_Academy.Core.Interfaces.IWalletService _walletService;
+
+        public WalletController(ApplicationDbContext db, DONET_Academy.Core.Interfaces.IWalletService walletService)
+        {
+            _db = db;
+            _walletService = walletService;
+        }
+
+        private async Task<int> ResolveStudentUserIdAsync()
+        {
+            // TODO (Tích hợp TV1): Lấy MaNguoiDung từ phiên đăng nhập khi TV1 hoàn tất Identity
+            var hs = await _db.HoSoHocSinhs.FirstOrDefaultAsync();
+            return hs?.MaNguoiDung ?? 0;
+        }
 
         public async Task<IActionResult> Index()
         {
-            var wallet = await _db.ViTiens
-                .Include(v => v.GiaoDichVis)
-                .Include(v => v.GiaoDichThanhToans)
-                .FirstOrDefaultAsync();
+            var userId = await ResolveStudentUserIdAsync();
+            var wallet = userId > 0
+                ? await _walletService.GetOrCreateWalletByUserIdAsync(userId)
+                : await _db.ViTiens.Include(v => v.GiaoDichVis).Include(v => v.GiaoDichThanhToans).FirstOrDefaultAsync();
 
             var escrow = await _db.KhoanTamGius
                 .Include(k => k.DatLich)
                     .ThenInclude(d => d!.LichRanhGiaoVien)
                         .ThenInclude(l => l!.MonHoc)
+                .Where(k => !k.DaGiaiPhong && (wallet == null || k.DatLich!.HoSoHocSinh!.MaNguoiDung == wallet.MaNguoiDung))
+                .OrderByDescending(k => k.NgayGiu)
                 .ToListAsync();
 
             ViewBag.Escrow = escrow;
             return View(wallet);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> InitTopup(decimal amount)
+        {
+            var userId = await ResolveStudentUserIdAsync();
+            var res = await _walletService.KhoiTaoNapTienVietQRAsync(userId, amount);
+            return Json(new
+            {
+                success = res.Success,
+                message = res.Message,
+                maGiaoDichCong = res.MaGiaoDichCong,
+                soTien = res.SoTien,
+                noiDungChuyenKhoan = res.NoiDungChuyenKhoan
+            });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SimulateWebhook(string maGiaoDichCong, decimal amount, string? idempotencyKey)
+        {
+            var res = await _walletService.XacThucWebhookNapTienAsync(maGiaoDichCong, amount, idempotencyKey);
+            return Json(new
+            {
+                success = res.Success,
+                message = res.Message,
+                newBalance = res.NewBalance,
+                frozenBalance = res.FrozenBalance
+            });
         }
     }
 

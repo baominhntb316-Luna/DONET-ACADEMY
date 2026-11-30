@@ -10,7 +10,13 @@ namespace DONET_Academy.Web.Areas.Teacher.Controllers
     public class DashboardController : Controller
     {
         private readonly ApplicationDbContext _db;
-        public DashboardController(ApplicationDbContext db) => _db = db;
+        private readonly DONET_Academy.Core.Interfaces.IRevenueReportService _reportService;
+
+        public DashboardController(ApplicationDbContext db, DONET_Academy.Core.Interfaces.IRevenueReportService reportService)
+        {
+            _db = db;
+            _reportService = reportService;
+        }
 
         public async Task<IActionResult> Index()
         {
@@ -21,16 +27,25 @@ namespace DONET_Academy.Web.Areas.Teacher.Controllers
                 .Include(g => g.BaoCaoDoanhThuGiaoViens)
                 .FirstOrDefaultAsync();
 
-            var slots = await _db.LichRanhGiaoViens
-                .Include(s => s.MonHoc)
-                .Where(s => s.MaHoSoGiaoVien == teacher!.MaHoSoGiaoVien)
-                .ToListAsync();
+            var slots = teacher != null
+                ? await _db.LichRanhGiaoViens
+                    .Include(s => s.MonHoc)
+                    .Where(s => s.MaHoSoGiaoVien == teacher.MaHoSoGiaoVien)
+                    .ToListAsync()
+                : new List<LichRanhGiaoVien>();
 
-            var wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == teacher!.MaNguoiDung);
+            var wallet = teacher != null
+                ? await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == teacher.MaNguoiDung)
+                : null;
+
+            var summary = teacher != null
+                ? await _reportService.GetTeacherRevenueSummaryAsync(teacher.MaHoSoGiaoVien)
+                : null;
 
             ViewBag.Teacher = teacher;
             ViewBag.Slots = slots;
             ViewBag.Wallet = wallet;
+            ViewBag.RevenueSummary = summary;
             return View();
         }
     }
@@ -119,24 +134,99 @@ namespace DONET_Academy.Web.Areas.Teacher.Controllers
     public class WalletController : Controller
     {
         private readonly ApplicationDbContext _db;
-        public WalletController(ApplicationDbContext db) => _db = db;
+        private readonly DONET_Academy.Core.Interfaces.IWalletService _walletService;
+
+        public WalletController(ApplicationDbContext db, DONET_Academy.Core.Interfaces.IWalletService walletService)
+        {
+            _db = db;
+            _walletService = walletService;
+        }
+
+        private async Task<HoSoGiaoVien?> ResolveTeacherAsync()
+        {
+            // TODO (Tích hợp TV1): Lấy MaHoSoGiaoVien từ phiên đăng nhập khi TV1 hoàn tất Identity
+            return await _db.HoSoGiaoViens.Include(g => g.TaiKhoanNhanTiens).FirstOrDefaultAsync();
+        }
 
         public async Task<IActionResult> Index()
         {
-            var teacher = await _db.HoSoGiaoViens.Include(g => g.TaiKhoanNhanTiens).FirstOrDefaultAsync();
-            var wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == teacher!.MaNguoiDung);
+            var teacher = await ResolveTeacherAsync();
+            var wallet = teacher != null
+                ? await _walletService.GetOrCreateWalletByUserIdAsync(teacher.MaNguoiDung)
+                : null;
 
-            var payouts = await _db.LenhRutTiens
-                .Include(l => l.TaiKhoanNhanTien)
-                .Where(l => l.MaHoSoGiaoVien == teacher!.MaHoSoGiaoVien)
+            var payouts = teacher != null
+                ? await _db.LenhRutTiens
+                    .Include(l => l.TaiKhoanNhanTien)
+                    .Where(l => l.MaHoSoGiaoVien == teacher.MaHoSoGiaoVien)
+                    .OrderByDescending(l => l.NgayYeuCau)
+                    .ToListAsync()
+                : new List<LenhRutTien>();
+
+            var splits = await _db.PhanChiaDoanhThus
+                .Include(p => p.KhoanTamGiu)
+                .OrderByDescending(p => p.NgayQuyetToan)
                 .ToListAsync();
 
-            var splits = await _db.PhanChiaDoanhThus.ToListAsync();
+            var activePolicy = await _db.ChinhSachHoaHongs
+                .Where(c => c.HieuLuc)
+                .OrderByDescending(c => c.NgayApDung)
+                .FirstOrDefaultAsync();
+
+            var bankAccounts = teacher != null
+                ? await _db.TaiKhoanNhanTiens
+                    .Where(t => t.MaHoSoGiaoVien == teacher.MaHoSoGiaoVien)
+                    .OrderByDescending(t => t.MacDinh)
+                    .ToListAsync()
+                : new List<TaiKhoanNhanTien>();
 
             ViewBag.Teacher = teacher;
+            ViewBag.BankAccounts = bankAccounts;
             ViewBag.Payouts = payouts;
             ViewBag.Splits = splits;
+            ViewBag.CommissionRate = activePolicy?.TiLeSanNhan ?? 0.20;
             return View(wallet);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> AddBankAccount(string tenNganHang, string soTaiKhoan, string tenChuTaiKhoan, string? chiNhanh, bool macDinh = true)
+        {
+            var teacher = await ResolveTeacherAsync();
+            if (teacher == null) return Json(new { success = false, message = "Không tìm thấy hồ sơ giáo viên." });
+
+            var res = await _walletService.ThemTaiKhoanNhanTienAsync(
+                teacher.MaHoSoGiaoVien, tenNganHang, soTaiKhoan, tenChuTaiKhoan, chiNhanh, macDinh);
+            return Json(new { success = res.Success, message = res.Message });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SetDefaultBankAccount(int id)
+        {
+            var teacher = await ResolveTeacherAsync();
+            if (teacher == null) return Json(new { success = false, message = "Không tìm thấy hồ sơ giáo viên." });
+
+            var res = await _walletService.DatTaiKhoanMacDinhAsync(teacher.MaHoSoGiaoVien, id);
+            return Json(new { success = res.Success, message = res.Message });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> DeleteBankAccount(int id)
+        {
+            var teacher = await ResolveTeacherAsync();
+            if (teacher == null) return Json(new { success = false, message = "Không tìm thấy hồ sơ giáo viên." });
+
+            var res = await _walletService.XoaTaiKhoanNhanTienAsync(teacher.MaHoSoGiaoVien, id);
+            return Json(new { success = res.Success, message = res.Message });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> RequestPayout(int maTaiKhoanNhanTien, decimal soTien, string? ghiChu)
+        {
+            var teacher = await ResolveTeacherAsync();
+            if (teacher == null) return Json(new { success = false, message = "Không tìm thấy hồ sơ giáo viên." });
+
+            var res = await _walletService.YeuCauRutTienAsync(teacher.MaHoSoGiaoVien, maTaiKhoanNhanTien, soTien, ghiChu);
+            return Json(new { success = res.Success, message = res.Message, newBalance = res.NewBalance });
         }
     }
 }

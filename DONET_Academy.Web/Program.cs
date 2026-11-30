@@ -77,6 +77,10 @@ builder.Services.AddSession(options =>
 });
 builder.Services.AddControllersWithViews();
 
+// 3.1. Financial & Revenue Services (TV5)
+builder.Services.AddScoped<DONET_Academy.Core.Interfaces.IWalletService, DONET_Academy.Infrastructure.Services.WalletService>();
+builder.Services.AddScoped<DONET_Academy.Core.Interfaces.IRevenueReportService, DONET_Academy.Infrastructure.Services.RevenueReportService>();
+
 var app = builder.Build();
 
 // 4. Seed Demo Data on Startup & Log Connection Status
