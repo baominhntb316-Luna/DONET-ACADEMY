@@ -38,3 +38,7 @@ public sealed record RegistrationOptionsDto(List<LookupDto> Grades, List<LookupD
 public sealed record AccessTokenDto(string AccessToken, long ExpiresIn);
 
 public sealed record SubjectReviewDto(int Id, string Name, string Status);
+
+public sealed record EmailRequest([Required, EmailAddress, StringLength(150)] string Email);
+public sealed record ConfirmEmailRequest([Required, EmailAddress] string Email,[Required] string Token);
+public sealed record ResetPasswordRequest([Required, EmailAddress] string Email,[Required] string Token,[Required,StringLength(128,MinimumLength=8)] string NewPassword,[Required] string ConfirmPassword);

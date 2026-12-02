@@ -107,6 +107,37 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Index","Home");
     }
+    [HttpGet, AllowAnonymous] public IActionResult ForgotPassword() => View();
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(EmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/forgot-password",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Nếu tài khoản hợp lệ, hệ thống sẽ gửi email." : result.Error;
+        return RedirectToAction(nameof(ForgotPassword));
+    }
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResendConfirmation(EmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/resend-confirmation",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Nếu tài khoản hợp lệ, hệ thống sẽ gửi email." : result.Error;
+        return RedirectToAction(nameof(ForgotPassword));
+    }
+    [HttpGet, AllowAnonymous] public IActionResult ConfirmEmail(string email,string token) => View(new ConfirmEmailRequest(email,token));
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/confirm-email",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã xác minh email." : result.Error;
+        return RedirectToAction(nameof(Login));
+    }
+    [HttpGet, AllowAnonymous] public IActionResult ResetPassword(string email,string token) => View(new ResetPasswordRequest(email,token,"",""));
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/reset-password",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã đặt lại mật khẩu." : result.Error;
+        return result.Success ? RedirectToAction(nameof(Login)) : View(request with { NewPassword="",ConfirmPassword="" });
+    }
     [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
     private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
     {

@@ -32,6 +32,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(o =>
 builder.Services.AddIdentityCore<ApplicationUser>(o =>
 {
     o.User.RequireUniqueEmail = true;
+    o.SignIn.RequireConfirmedEmail = builder.Configuration.GetValue<bool>("Tv1:RequireConfirmedEmail");
     o.Password.RequiredLength = 8;
     o.Lockout.MaxFailedAccessAttempts = 5;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
@@ -45,6 +46,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<AccountEmailService>();
 builder.Services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSignalR();

@@ -38,7 +38,7 @@ public static class Tv1Seed
                 account.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { VaiTro = role });
                 account.NguoiDung = new NguoiDung { HoTen = "Quản trị viên" };
             }
-            var user = new ApplicationUser { UserName = adminEmail, Email = adminEmail, HoTen = "Quản trị viên", NguoiDung = account.NguoiDung ?? throw new InvalidOperationException("Thiếu hồ sơ admin"), LockoutEnabled = true };
+            var user = new ApplicationUser { UserName = adminEmail, Email = adminEmail, HoTen = "Quản trị viên", NguoiDung = account.NguoiDung ?? throw new InvalidOperationException("Thiếu hồ sơ admin"), LockoutEnabled = true, EmailConfirmed = true };
             Ensure(await users.CreateAsync(user, adminPassword));
             Ensure(await users.AddToRoleAsync(user, Tv1Roles.Admin));
         }
@@ -50,7 +50,7 @@ public static class Tv1Seed
                 var account = await db.TaiKhoans.Include(x => x.NguoiDung).SingleOrDefaultAsync(x => x.Email == email);
                 if (account?.NguoiDung == null) continue;
                 var role = email.Contains(".student") ? Tv1Roles.Student : Tv1Roles.Teacher;
-                var user = new ApplicationUser { UserName = email, Email = email, NguoiDung = account.NguoiDung, HoTen = account.NguoiDung.HoTen, LockoutEnabled = true };
+                var user = new ApplicationUser { UserName = email, Email = email, NguoiDung = account.NguoiDung, HoTen = account.NguoiDung.HoTen, LockoutEnabled = true, EmailConfirmed = true };
                 Ensure(await users.CreateAsync(user, config["Tv1:DemoPassword"]!));
                 Ensure(await users.AddToRoleAsync(user, role));
             }

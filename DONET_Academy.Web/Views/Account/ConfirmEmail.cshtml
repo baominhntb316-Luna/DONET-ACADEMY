@@ -1,0 +1,3 @@
+@model DONET_Academy.Core.Contracts.ConfirmEmailRequest
+@{ViewData["Title"]="Xác minh email";}
+<div class="container py-5" style="max-width:520px"><div class="card-donet p-4"><h2>Xác minh email</h2><p>@Model.Email</p><form method="post" action="/Account/ConfirmEmail">@Html.AntiForgeryToken()<input type="hidden" name="Email" value="@Model.Email"/><input type="hidden" name="Token" value="@Model.Token"/><button class="btn btn-donet-gold">Xác minh</button></form></div></div>
