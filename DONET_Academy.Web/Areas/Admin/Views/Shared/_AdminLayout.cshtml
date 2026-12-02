@@ -111,7 +111,7 @@
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
                                 <li><a class="dropdown-item small" href="/Admin/Settings">Cài Đặt Hệ Thống</a></li>
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item small text-danger fw-semibold" href="/Admin/Account/Logout">Đăng Xuất Quản Trị</a></li>
+                                <li><form method="post" action="/Admin/Account/Logout">@Html.AntiForgeryToken()<button class="dropdown-item small text-danger fw-semibold">Đăng Xuất Quản Trị</button></form></li>
                             </ul>
                         </div>
                     </div>
@@ -121,6 +121,9 @@
     </header>
 
     <main role="main" class="pb-5 pt-3 page-transition-container">
+        @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+        @if (TempData["Error"] is string fail) { <div class="alert alert-danger">@fail</div> }
+        @if (ViewData["Error"] is string viewError) { <div class="alert alert-danger">@viewError</div> }
         @RenderBody()
     </main>
 
@@ -141,4 +144,3 @@
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
-

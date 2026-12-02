@@ -1,45 +1,29 @@
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace DONET_Academy.Web.Areas.Admin.Controllers
+namespace DONET_Academy.Web.Areas.Admin.Controllers;
+[Area("Admin")]
+public sealed class AccountController(Tv1ApiClient api) : Controller
 {
-    [Area("Admin")]
-    public class AccountController : Controller
+    [HttpGet, AllowAnonymous]
+    public IActionResult Login() => User.IsInRole(Tv1Roles.Admin) ? RedirectToAction("Index","Dashboard") : View();
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Login(string username, string password)
     {
-        [HttpGet]
-        public IActionResult Login(string? returnUrl = null)
-        {
-            // Nếu phiên làm việc đã xác thực Admin, chuyển thẳng vào Dashboard
-            if (HttpContext.Session?.GetString("AdminAuth") == "true")
-            {
-                return Redirect("/Admin/Dashboard");
-            }
-
-            ViewData["ReturnUrl"] = returnUrl;
-            return View();
-        }
-
-        [HttpPost]
-        public IActionResult Login(string username, string password, string? returnUrl = null)
-        {
-            // Khung xác thực Admin sẵn sàng kết nối Identity / SQL Server
-            // Trong chế độ Demo: Xác thực thành công và lưu cờ phiên làm việc
-            HttpContext.Session?.SetString("AdminAuth", "true");
-            
-            // Nếu có returnUrl hợp lệ (và khác cổng /Admin) thì chuyển tới đó
-            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && !returnUrl.Equals("/Admin", StringComparison.OrdinalIgnoreCase))
-            {
-                return Redirect(returnUrl);
-            }
-
-            // Chuyển hướng tường minh vào trang Tổng Quan Quản Trị Hệ Thống
-            return Redirect("/Admin/Dashboard");
-        }
-
-        [HttpGet]
-        public IActionResult Logout()
-        {
-            HttpContext.Session?.Remove("AdminAuth");
-            return Redirect("/Admin");
-        }
+        if (!ModelState.IsValid) { TempData["Error"] = "Thông tin không hợp lệ."; return RedirectToAction(nameof(Login)); }
+        var result = await api.LoginAsync(new LoginRequest(username,password,Tv1Roles.Admin));
+        if (!result.Success) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Login)); }
+        return RedirectToAction("Index","Dashboard");
+    }
+    [HttpPost, Authorize(Roles=Tv1Roles.Admin), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        await api.SendAsync<object>(HttpMethod.Post,"api/auth/logout");
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction(nameof(Login));
     }
 }

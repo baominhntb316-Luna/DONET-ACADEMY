@@ -9,10 +9,12 @@ namespace DONET_Academy.Web.Controllers;
 public class HomeController : Controller
 {
     private readonly ApplicationDbContext _db;
+    private readonly DONET_Academy.Web.Services.Tv1ApiClient _api;
 
-    public HomeController(ApplicationDbContext db)
+    public HomeController(ApplicationDbContext db, DONET_Academy.Web.Services.Tv1ApiClient api)
     {
         _db = db;
+        _api = api;
     }
 
     public async Task<IActionResult> Index()
@@ -34,8 +36,9 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Pricing()
     {
-        var packages = await _db.GoiPremiums.ToListAsync();
-        return View(packages);
+        var result = await _api.SendAsync<List<DONET_Academy.Core.Contracts.PremiumDto>>(HttpMethod.Get, "api/premium", anonymous: true);
+        if (!result.Success) ViewData["Error"] = result.Error;
+        return View(result.Value ?? new List<DONET_Academy.Core.Contracts.PremiumDto>());
     }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
