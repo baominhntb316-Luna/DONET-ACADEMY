@@ -1,0 +1,19 @@
+name: TV1 build
+on:
+  push:
+    branches: [TuanEm]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore DONET_Academy.slnx
+      - run: dotnet build DONET_Academy.slnx --no-restore --configuration Release
