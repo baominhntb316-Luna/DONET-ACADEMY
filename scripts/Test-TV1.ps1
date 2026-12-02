@@ -1,6 +1,7 @@
 param([string]$BaseUrl="http://localhost:5129",[string]$AdminEmail="admin@donet.academy")
 $ErrorActionPreference="Stop"
-$adminPassword=Read-Host "Admin demo password"
+$adminPassword=$env:Tv1__AdminPassword
+if([string]::IsNullOrWhiteSpace($adminPassword)){$adminPassword=Read-Host "Admin demo password"}
 function Call([string]$method,[string]$path,$body=$null,[string]$token="",[int]$expect=200){
   $request=@{Method=$method;Uri=("$BaseUrl"+$path);ContentType="application/json";SkipHttpErrorCheck=$true}
   if($token){$request.Headers=@{Authorization="Bearer $token"}}
