@@ -82,6 +82,7 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<CauHinhHeThong>().HasIndex(c => c.Khoa).IsUnique();
             builder.Entity<HoSoHocSinh>().Property(x => x.RowVersion).IsRowVersion();
             builder.Entity<HoSoGiaoVien>().Property(x => x.RowVersion).IsRowVersion();
+            builder.Entity<HoSoGiaoVien>().HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.NguoiDuyet).OnDelete(DeleteBehavior.Restrict);
 
             // Compound Keys
             builder.Entity<TaiKhoan_VaiTro>().HasKey(x => new { x.MaTaiKhoan, x.MaVaiTro });

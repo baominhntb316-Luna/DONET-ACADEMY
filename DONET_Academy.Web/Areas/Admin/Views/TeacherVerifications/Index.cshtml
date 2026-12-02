@@ -6,5 +6,9 @@
 @if(t.Status=="ChoDuyet"){
 <div class="d-flex flex-wrap gap-3 mt-2"><form method="post" action="/Admin/TeacherVerifications/Review">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="approve" value="true"/><button class="btn btn-success">Phê duyệt</button></form>
 <form method="post" action="/Admin/TeacherVerifications/Review">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="approve" value="false"/><input class="form-control mb-1" name="reason" required maxlength="500" placeholder="Lý do từ chối"/><label>Số ngày trước khi nộp lại</label><input type="number" class="form-control mb-1" name="retryDays" value="7" min="1" max="365"/><button class="btn btn-danger">Từ chối</button></form></div>}
-else if(t.Status=="TuChoi"){<p>Lý do: @t.Reason · Nộp lại sau: @t.RetryAfter</p>}</div>}
+else if(t.Status=="TuChoi"){<p>Lý do: @t.Reason · Nộp lại sau: @t.RetryAfter</p>}
+else if(t.Status=="DaDuyet"){
+foreach(var s in t.SubjectReviews ?? Array.Empty<DONET_Academy.Core.Contracts.SubjectReviewDto>()){
+<div class="border rounded p-2 mt-2">@s.Name · @s.Status
+@if(s.Status=="ChoDuyet"){<form action="/Admin/TeacherVerifications/ReviewSubject" method="post" class="d-flex gap-2">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="subjectId" value="@s.Id"/><button class="btn btn-sm btn-success" name="approve" value="true">Duyệt môn</button><button class="btn btn-sm btn-danger" name="approve" value="false">Từ chối môn</button></form>}</div>}}</div>}
 </div>

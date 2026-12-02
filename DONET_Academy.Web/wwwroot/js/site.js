@@ -84,7 +84,7 @@ document.addEventListener('DOMContentLoaded', function () {
       pointer-events:auto;
       transition:transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     `;
-    toast.innerHTML = `<span>${message}</span>`;
+    const toastText = document.createElement("span"); toastText.textContent = message; toast.appendChild(toastText);
     container.appendChild(toast);
 
     requestAnimationFrame(() => {
@@ -172,26 +172,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   };
 
-  window.handleDemoLogin = function (e) {
-    e.preventDefault();
-    const isTeacher = document.getElementById('roleTabTeacher')?.classList.contains('active');
-    sessionStorage.setItem('mascot_user_logged', 'true');
-    showToast(`Đăng nhập thành công với vai trò: ${isTeacher ? 'Giáo Viên' : 'Học Sinh'}! Đang tải dữ liệu...`, 'success');
-    setTimeout(() => {
-      window.closeAuthModal();
-      window.location.href = isTeacher ? '/Teacher/Dashboard' : '/Student/Dashboard';
-    }, 700);
-  };
-
-  window.handleDemoRegister = function (e, roleName) {
-    e.preventDefault();
-    sessionStorage.setItem('mascot_user_logged', 'true');
-    showToast(`Đăng ký tài khoản ${roleName} thành công! Hệ thống đã tạo hồ sơ demo.`, 'success');
-    setTimeout(() => {
-      window.closeAuthModal();
-      window.location.href = roleName === 'Giáo viên' ? '/Teacher/Dashboard' : '/Student/Dashboard';
-    }, 800);
-  };
+  // Form xác thực gửi POST MVC thật; không còn handler đăng nhập giả.
 
   // 4. QUẢN LÝ BÉ CHIM HEADER CAPSULE (ĐẶT BÊN TRÁI TRANG CHỦ)
   const authCapsule = document.getElementById('authMascotCapsule');

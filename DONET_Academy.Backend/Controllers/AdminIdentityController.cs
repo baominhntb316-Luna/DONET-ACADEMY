@@ -37,7 +37,7 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
     [HttpGet("teachers")]
     public async Task<IActionResult> Teachers() => Ok(await db.HoSoGiaoViens.Include(x => x.GiaoVien_MonHocs).ThenInclude(x => x.MonHoc)
         .Select(x => new TeacherReviewDto(x.MaHoSoGiaoVien, x.NguoiDung!.HoTen, x.BangCapChungChi, x.UrlHoSo,
-            x.TrangThaiDuyet.ToString(), x.LyDoTuChoi, x.NgayDuocThiLai, x.GiaoVien_MonHocs.Select(m => m.MonHoc!.TenMonHoc).ToArray())).ToListAsync());
+            x.TrangThaiDuyet.ToString(), x.LyDoTuChoi, x.NgayDuocThiLai, x.GiaoVien_MonHocs.Select(m => m.MonHoc!.TenMonHoc).ToArray(), x.GiaoVien_MonHocs.Select(m=>new SubjectReviewDto(m.MaMonHoc,m.MonHoc!.TenMonHoc,m.TrangThaiDuyet.ToString())).ToArray())).ToListAsync());
     [HttpPut("teachers/{id:int}/review")]
     public async Task<IActionResult> Review(int id, ReviewTeacherRequest request)
     {

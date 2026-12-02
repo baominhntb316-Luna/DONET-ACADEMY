@@ -14,6 +14,7 @@ namespace DONET_Academy.Backend.Demo.Student
             _db = db;
         }
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var student = await _db.HoSoHocSinhs

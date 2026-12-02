@@ -12,6 +12,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public DashboardController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var teacher = await _db.HoSoGiaoViens
@@ -41,6 +42,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public ScheduleController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var slots = await _db.LichRanhGiaoViens
@@ -62,6 +64,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public ClassroomsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var sessions = await _db.PhienHoc1V1s
@@ -83,6 +86,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public ExamBankController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var exams = await _db.BoDes
@@ -102,6 +106,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public GradingController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var assignments = await _db.BaiTapGiaos
@@ -121,6 +126,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         private readonly ApplicationDbContext _db;
         public WalletController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var teacher = await _db.HoSoGiaoViens.Include(g => g.TaiKhoanNhanTiens).FirstOrDefaultAsync();

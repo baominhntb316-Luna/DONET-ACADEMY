@@ -9,7 +9,20 @@ using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
-var demo = builder.Configuration["DatabaseProvider:Mode"] == "InMemoryDemo";
+var mode = builder.Configuration["DatabaseProvider:Mode"] ?? "SqlServer";
+var demo = mode == "InMemoryDemo";
+if (mode == "Auto")
+{
+    if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Auto chỉ dùng Development.");
+    try
+    {
+        var cs = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection")) { ConnectTimeout=2 };
+        using var conn=new Microsoft.Data.SqlClient.SqlConnection(cs.ConnectionString);
+        conn.Open(); demo=false;
+    }
+    catch { demo=true; }
+}
+else if (mode is not ("SqlServer" or "InMemoryDemo")) throw new InvalidOperationException("DatabaseProvider:Mode không hợp lệ.");
 if (demo && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("InMemoryDemo chỉ dùng Development.");
 builder.Services.AddDbContext<ApplicationDbContext>(o =>
 {
@@ -32,6 +45,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSignalR();
 builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);

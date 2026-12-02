@@ -12,6 +12,7 @@ namespace DONET_Academy.Backend.Demo.Admin
         private readonly ApplicationDbContext _db;
         public PayoutsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var payouts = await _db.LenhRutTiens

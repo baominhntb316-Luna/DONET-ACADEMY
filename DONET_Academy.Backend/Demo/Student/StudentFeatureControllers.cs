@@ -12,6 +12,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public CoursesController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index(int? monHocId)
         {
             var subjects = await _db.MonHocs.ToListAsync();
@@ -30,6 +31,7 @@ namespace DONET_Academy.Backend.Demo.Student
             return Ok(new { model = await query.ToListAsync(), data = ViewData.ToDictionary(x => x.Key, x => x.Value) });
         }
 
+        [HttpGet]
         public async Task<IActionResult> Details(int id)
         {
             var course = await _db.KhoaHocTriThucs
@@ -43,6 +45,7 @@ namespace DONET_Academy.Backend.Demo.Student
             return Ok(new { model = course, data = ViewData.ToDictionary(x => x.Key, x => x.Value) });
         }
 
+        [HttpGet]
         public async Task<IActionResult> Learn(int id)
         {
             var lesson = await _db.BaiHocs
@@ -61,12 +64,14 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public ExamsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var exams = await _db.BoDes.Include(b => b.MonHoc).ToListAsync();
             return Ok(new { model = exams, data = ViewData.ToDictionary(x => x.Key, x => x.Value) });
         }
 
+        [HttpGet]
         public async Task<IActionResult> Take(int id)
         {
             var exam = await _db.BoDes
@@ -80,6 +85,7 @@ namespace DONET_Academy.Backend.Demo.Student
             return Ok(new { model = exam, data = ViewData.ToDictionary(x => x.Key, x => x.Value) });
         }
 
+        [HttpGet]
         public async Task<IActionResult> Result(int id)
         {
             var exam = await _db.BoDes.Include(b => b.MonHoc).FirstOrDefaultAsync(b => b.MaBoDe == id);
@@ -93,6 +99,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public TutorsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var tutors = await _db.HoSoGiaoViens
@@ -106,6 +113,7 @@ namespace DONET_Academy.Backend.Demo.Student
             return Ok(new { model = tutors, data = ViewData.ToDictionary(x => x.Key, x => x.Value) });
         }
 
+        [HttpGet]
         public async Task<IActionResult> Book(int id)
         {
             var slot = await _db.LichRanhGiaoViens
@@ -125,6 +133,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public AssignmentsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var assignments = await _db.BaiTapGiaos
@@ -144,6 +153,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public WalletController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var wallet = await _db.ViTiens
@@ -168,6 +178,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public MissionsController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var missions = await _db.TienDoNhiemVus
@@ -190,6 +201,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public AiTutorController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var quota = await _db.QuotaAIs.FirstOrDefaultAsync();
@@ -203,6 +215,7 @@ namespace DONET_Academy.Backend.Demo.Student
         private readonly ApplicationDbContext _db;
         public CommunityController(ApplicationDbContext db) => _db = db;
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var posts = await _db.BaiDangs

@@ -31,8 +31,10 @@ public sealed record PremiumPurchaseRequest(int PackageId, Guid RequestId);
 public sealed record PremiumDto(int MaGoiPremium, string TenGoi, decimal GiaThang, int SoNgay, string? MoTa, string? UuDai);
 public sealed record NotificationDto(int MaThongBao, string TieuDe, string NoiDung, string? LinkLienKet, DateTime NgayGui, bool DaDoc);
 public sealed record AdminUserDto(int Id, string HoTen, string Email, string Role, bool Active, string? Reason);
-public sealed record TeacherReviewDto(int Id, string HoTen, string? BangCap, string? UrlHoSo, string Status, string? Reason, DateTime? RetryAfter, string[] Subjects);
+public sealed record TeacherReviewDto(int Id, string HoTen, string? BangCap, string? UrlHoSo, string Status, string? Reason, DateTime? RetryAfter, string[] Subjects, SubjectReviewDto[]? SubjectReviews = null);
 public sealed record SettingDto(string Khoa, string GiaTri, string? MoTa);
 public sealed record LookupDto(int Id, string Name);
 public sealed record RegistrationOptionsDto(List<LookupDto> Grades, List<LookupDto> Combinations, List<LookupDto> Subjects);
 public sealed record AccessTokenDto(string AccessToken, long ExpiresIn);
+
+public sealed record SubjectReviewDto(int Id, string Name, string Status);

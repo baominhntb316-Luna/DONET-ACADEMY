@@ -32,6 +32,13 @@ public sealed class TeacherVerificationsController(Tv1ApiClient api) : Controlle
         return View(result.Value ?? new List<TeacherReviewDto>());
     }
     [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewSubject(int id,int subjectId,bool approve)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Put,$"api/admin/teachers/{id}/subjects/{subjectId}/review",new ReviewTeacherRequest(approve,null,null));
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã cập nhật môn dạy." : result.Error;
+        return RedirectToAction(nameof(Index));
+    }
+    [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Review(int id, bool approve, string? reason, int retryDays = 7)
     {
         if (!approve && (retryDays < 1 || retryDays > 365)) { TempData["Error"] = "Số ngày chờ không hợp lệ."; return RedirectToAction(nameof(Index)); }

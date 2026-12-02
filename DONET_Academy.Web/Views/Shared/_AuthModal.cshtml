@@ -1,13 +1,171 @@
-@* Giữ điểm mở modal hiện tại, điều hướng đến form MVC thật. *@
-<div class="modal fade modal-apple-blur" id="donetAuthModal" tabindex="-1" aria-labelledby="authModalLabel">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content auth-modal-content p-4">
-        <div class="d-flex justify-content-between"><h4 id="authModalLabel">Gia nhập DONET ACADEMY</h4><button type="button" class="btn-close" data-bs-dismiss="modal" onclick="closeAuthModal()"></button></div>
-        <div class="auth-mode-segmented mb-3"><div class="segmented-indicator" id="authModeIndicator"></div>
-            <button type="button" class="segmented-tab active" id="tabModeLogin" onclick="switchAuthMode('login')">Đăng nhập</button>
-            <button type="button" class="segmented-tab" id="tabModeRegister" onclick="switchAuthMode('register')">Đăng ký</button>
+@using DONET_Academy.Core.Contracts
+@inject DONET_Academy.Web.Services.Tv1ApiClient Tv1Api
+@{
+    var optionsResult = await Tv1Api.SendAsync<RegistrationOptionsDto>(System.Net.Http.HttpMethod.Get,"api/profiles/options",anonymous:true);
+    var options = optionsResult.Value ?? new RegistrationOptionsDto(new(),new(),new());
+}
+@* Partial View: Modal Đăng Nhập & Đăng Ký Tài Khoản DONET ACADEMY *@
+<div class="modal fade modal-apple-blur" id="donetAuthModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content auth-modal-content border-0 shadow-lg">
+            <!-- Modal Header -->
+            <div class="modal-header border-0 pb-0 position-relative">
+                <div class="d-flex align-items-center gap-3">
+                    <img src="~/images/mascot_oriole.png" alt="Mascot" width="48" height="48" class="mascot-modal-peek" />
+                    <div>
+                        <h4 class="modal-title fw-bold text-dark mb-0" id="authModalLabel">Gia Nhập DONET ACADEMY</h4>
+                        <p class="small text-muted mb-0">Học tập đỉnh cao, bứt phá điểm số cùng cộng đồng THPT</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" aria-label="Đóng" onclick="closeAuthModal()">✕</button>
+            </div>
+
+            <div class="modal-body px-4 pt-3 pb-4">
+                <!-- Master Segmented Switch: Đăng Nhập vs Đăng Ký -->
+                <div class="auth-mode-segmented mb-4">
+                    <div class="segmented-indicator" id="authModeIndicator"></div>
+                    <button type="button" class="segmented-tab active" id="tabModeLogin" onclick="switchAuthMode('login')">
+                        Đăng Nhập
+                    </button>
+                    <button type="button" class="segmented-tab" id="tabModeRegister" onclick="switchAuthMode('register')">
+                        Đăng Ký Tài Khoản
+                    </button>
+                </div>
+
+                <!-- Sub Segmented Switch: Học Sinh vs Giáo Viên -->
+                <div class="d-flex justify-content-center mb-4">
+                    <div class="role-sub-segmented">
+                        <button type="button" class="role-tab active" id="roleTabStudent" onclick="switchAuthRole('student')">
+                            🎓 Học Sinh THPT
+                        </button>
+                        <button type="button" class="role-tab" id="roleTabTeacher" onclick="switchAuthRole('teacher')">
+                            👨‍🏫 Giảng Viên / Gia Sư
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FORM ĐĂNG NHẬP -->
+                <div id="authLoginForm" class="auth-form-pane">
+                    <form method="post" action="/Account/Login" onsubmit="document.getElementById('modalLoginRole').value=document.getElementById('roleTabTeacher').classList.contains('active')?'GiaoVien':'HocSinh'">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Role" id="modalLoginRole" value="HocSinh" />
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">Email hoặc Số điện thoại</label>
+                            <input type="text" class="form-control input-apple" id="loginUsername" name="Username" autocomplete="username" placeholder="hocsinh@donet.edu.vn hoặc 0912..." required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">Mật khẩu</label>
+                            <input type="password" class="form-control input-apple" id="loginPassword" name="Password" autocomplete="current-password" placeholder="Nhập mật khẩu..." required />
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <span class="small text-muted">Phiên đăng nhập 30 phút</span>
+                        </div>
+                        <button type="submit" class="btn btn-donet-gold w-100 py-2 fs-6 fw-bold shadow-sm">
+                            Đăng Nhập Ngay
+                        </button>
+                    </form>
+                </div>
+
+                <!-- FORM ĐĂNG KÝ HỌC SINH -->
+                <div id="authRegisterStudentForm" class="auth-form-pane d-none">
+                    <form method="post" action="/Account/Register">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Role" value="HocSinh" />
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Họ và tên học sinh *</label>
+                                <input type="text" class="form-control input-apple" name="HoTen" placeholder="Nguyễn Văn An" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Số điện thoại *</label>
+                                <input type="tel" class="form-control input-apple" name="SoDienThoai" placeholder="0987 654 321" required />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">Địa chỉ Email *</label>
+                            <input type="email" class="form-control input-apple" name="Email" placeholder="an.student@gmail.com" required />
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Khối lớp *</label>
+                                <select name="MaKhoiLop" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Grades){<option value="@item.Id">@item.Name</option>}</select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Tổ hợp môn quan tâm *</label>
+                                <select name="MaToHopMon" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Combinations){<option value="@item.Id">@item.Name</option>}</select>
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Mật khẩu *</label>
+                                <input type="password" class="form-control input-apple" name="Password" minlength="8" autocomplete="new-password" placeholder="Ít nhất 8 ký tự, hoa/thường/số/ký tự đặc biệt" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Xác nhận mật khẩu *</label>
+                                <input type="password" class="form-control input-apple" name="ConfirmPassword" autocomplete="new-password" placeholder="Nhập lại mật khẩu" required />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-donet-gold w-100 py-2 fs-6 fw-bold shadow-sm">
+                            Đăng Ký Tài Khoản Học Sinh
+                        </button>
+                    </form>
+                </div>
+
+                <!-- FORM ĐĂNG KÝ GIÁO VIÊN / GIA SƯ -->
+                <div id="authRegisterTeacherForm" class="auth-form-pane d-none">
+                    <form method="post" action="/Account/Register">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Role" value="GiaoVien" />
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Họ và tên giảng viên *</label>
+                                <input type="text" class="form-control input-apple" name="HoTen" placeholder="ThS. Nguyễn Văn Bình" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Số điện thoại liên hệ *</label>
+                                <input type="tel" class="form-control input-apple" name="SoDienThoai" placeholder="0912 345 678" required />
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Email công vụ / cá nhân *</label>
+                                <input type="email" class="form-control input-apple" name="Email" placeholder="binh.teacher@donet.edu.vn" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Môn giảng dạy chính *</label>
+                                <select name="MaMonHoc" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Subjects){<option value="@item.Id">@item.Name</option>}</select>
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Học vị / Đơn vị công tác *</label>
+                                <input type="text" class="form-control input-apple" name="BangCapChungChi" placeholder="Thạc sĩ Sư phạm - ĐH Sư Phạm TP.HCM" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Link CV / Hồ sơ năng lực (PDF, Drive) *</label>
+                                <input type="url" class="form-control input-apple" name="UrlHoSo" placeholder="https://drive.google.com/..." required />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">Giới thiệu ngắn gọn kinh nghiệm giảng dạy</label>
+                            <textarea class="form-control input-apple" rows="2" name="GioiThieu" placeholder="Ví dụ: 8 năm luyện thi THPT Quốc gia, đạt nhiều giải giáo viên dạy giỏi..."></textarea>
+                        </div>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Mật khẩu *</label>
+                                <input type="password" class="form-control input-apple" name="Password" minlength="8" autocomplete="new-password" placeholder="Ít nhất 8 ký tự, hoa/thường/số/ký tự đặc biệt" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-dark">Xác nhận mật khẩu *</label>
+                                <input type="password" class="form-control input-apple" name="ConfirmPassword" autocomplete="new-password" placeholder="Nhập lại mật khẩu" required />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-donet-gold w-100 py-2 fs-6 fw-bold shadow-sm">
+                            Nộp Hồ Sơ Đăng Ký Giảng Viên
+                        </button>
+                    </form>
+                </div>
+            </div>
         </div>
-        <div id="authLoginForm"><a href="/Account/Login" class="btn btn-donet-gold w-100">Đến trang đăng nhập</a></div>
-        <div id="authRegisterStudentForm" class="d-none"><a href="/Account/Register" class="btn btn-donet-gold w-100">Đăng ký học sinh / giáo viên</a></div>
-        <div id="authRegisterTeacherForm" class="d-none"><a href="/Account/Register" class="btn btn-donet-gold w-100">Đăng ký giáo viên</a></div>
-    </div></div>
+    </div>
 </div>
