@@ -28,35 +28,64 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             return Fail("Không thể đăng ký email này.");
         var role = await db.VaiTros.SingleAsync(x => x.TenVaiTro == input.Role);
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
-        var account = new TaiKhoan { Email = email, TenDangNhap = email, MatKhauHash = "IDENTITY_MANAGED" };
-        account.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { TaiKhoan = account, VaiTro = role });
-        var person = new NguoiDung { TaiKhoan = account, HoTen = input.HoTen.Trim(), SoDienThoai = input.SoDienThoai };
-        if (input.Role == Tv1Roles.Student)
-        {
-            person.HoSoHocSinh = new HoSoHocSinh { MaKhoiLop = input.MaKhoiLop };
-            person.HoSoHocSinh.HocSinh_ToHops.Add(new HocSinh_ToHop { MaToHopMon = input.MaToHopMon!.Value });
-        }
-        else
-        {
-            person.HoSoGiaoVien = new HoSoGiaoVien { BangCapChungChi = input.BangCapChungChi, UrlHoSo = input.UrlHoSo, GioiThieu = input.GioiThieu };
-            person.HoSoGiaoVien.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaMonHoc = input.MaMonHoc!.Value, TrinhDo = input.BangCapChungChi });
-        }
-        var user = new ApplicationUser { UserName = email, Email = email, PhoneNumber = input.SoDienThoai, HoTen = person.HoTen, NguoiDung = person, LockoutEnabled = true };
-        var result = await users.CreateAsync(user, input.Password);
+        // Identity validates and hashes the password before creating the domain profile.
+        // Persist principal IDs before adding composite-key join rows (important for InMemory too).
+        var user = new ApplicationUser { UserName=email, Email=email, PhoneNumber=input.SoDienThoai, HoTen=input.HoTen.Trim(), LockoutEnabled=true };
+        var result = await users.CreateAsync(user,input.Password);
         if (!result.Succeeded) return result;
-        result = await users.AddToRoleAsync(user, input.Role);
-        if (!result.Succeeded)
+        TaiKhoan? account = null;
+        try
         {
+            result = await users.AddToRoleAsync(user,input.Role);
+            if (!result.Succeeded)
+            {
+                if (transaction == null) await users.DeleteAsync(user);
+                return result;
+            }
+            account = new TaiKhoan { Email=email, TenDangNhap=email, MatKhauHash="IDENTITY_MANAGED" };
+            db.TaiKhoans.Add(account);
+            await db.SaveChangesAsync();
+            var person = new NguoiDung { MaTaiKhoan=account.MaTaiKhoan, HoTen=input.HoTen.Trim(), SoDienThoai=input.SoDienThoai };
+            db.NguoiDungs.Add(person);
+            await db.SaveChangesAsync();
+            db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan=account.MaTaiKhoan, MaVaiTro=role.MaVaiTro });
+            if (input.Role == Tv1Roles.Student)
+            {
+                var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop };
+                db.HoSoHocSinhs.Add(student);
+                await db.SaveChangesAsync();
+                db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value });
+            }
+            else
+            {
+                var teacher = new HoSoGiaoVien { MaNguoiDung=person.MaNguoiDung, BangCapChungChi=input.BangCapChungChi, UrlHoSo=input.UrlHoSo, GioiThieu=input.GioiThieu };
+                db.HoSoGiaoViens.Add(teacher);
+                await db.SaveChangesAsync();
+                db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien=teacher.MaHoSoGiaoVien, MaMonHoc=input.MaMonHoc!.Value, TrinhDo=input.BangCapChungChi });
+            }
+            await db.SaveChangesAsync();
+            user.MaNguoiDung=person.MaNguoiDung;
+            result = await users.UpdateAsync(user);
+            if (!result.Succeeded) throw new InvalidOperationException("Không thể liên kết tài khoản với hồ sơ.");
+            if (transaction != null) await transaction.CommitAsync();
+            return IdentityResult.Success;
+        }
+        catch
+        {
+            // SQL rolls back all writes; InMemory has no transactions, so best-effort cleanup.
             if (transaction == null)
             {
-                await users.DeleteAsync(user);
-                db.TaiKhoans.Remove(account);
-                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                var savedUser=await users.FindByIdAsync(user.Id.ToString());
+                if(savedUser!=null) await users.DeleteAsync(savedUser);
+                if(account!=null)
+                {
+                    var saved=await db.TaiKhoans.FindAsync(account.MaTaiKhoan);
+                    if(saved!=null){db.TaiKhoans.Remove(saved);await db.SaveChangesAsync();}
+                }
             }
-            return result;
+            throw;
         }
-        if (transaction != null) await transaction.CommitAsync();
-        return IdentityResult.Success;
     }
 
     public async Task<ClaimsPrincipal?> LoginAsync(LoginRequest input)
