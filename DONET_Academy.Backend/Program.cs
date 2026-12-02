@@ -34,7 +34,7 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSignalR();
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(o =>
 {
@@ -65,6 +65,16 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/demo"))
+    {
+        if (!app.Environment.IsDevelopment() || !demo || !app.Configuration.GetValue<bool>("Tv1:SeedDemo")) { context.Response.StatusCode = 503; return; }
+        var name = context.User.Identity?.Name;
+        if (!context.User.IsInRole("Admin") && name != "an.student@donet.academy" && name != "binh.teacher@donet.academy") { context.Response.StatusCode = 403; return; }
+    }
+    await next();
+});
 app.MapControllers();
-app.MapHub<NotificationHub>("/hubs/notifications").RequireAuthorization();
+app.MapHub<NotificationHub>("/hubs/notifications", o => o.CloseOnAuthenticationExpiration = true).RequireAuthorization();
 app.Run();

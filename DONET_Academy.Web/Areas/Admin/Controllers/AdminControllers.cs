@@ -1,27 +1,10 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using DONET_Academy.Infrastructure.Data;
 using DONET_Academy.Core.Entities;
-using DONET_Academy.Core.Enums;
-
-namespace DONET_Academy.Web.Areas.Admin.Controllers
+using DONET_Academy.Web.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+namespace DONET_Academy.Web.Areas.Admin.Controllers;
+[Area("Admin"), Authorize(Roles="Admin")]
+public sealed class PayoutsController(Tv1ApiClient api) : LegacyDemoController(api)
 {
-    [Area("Admin"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
-    public class PayoutsController : Controller
-    {
-        private readonly ApplicationDbContext _db;
-        public PayoutsController(ApplicationDbContext db) => _db = db;
-
-        public async Task<IActionResult> Index()
-        {
-            var payouts = await _db.LenhRutTiens
-                .Include(l => l.HoSoGiaoVien)
-                    .ThenInclude(g => g!.NguoiDung)
-                .Include(l => l.TaiKhoanNhanTien)
-                .ToListAsync();
-
-            return View(payouts);
-        }
-    }
-
+    public Task<IActionResult> Index() => DemoAsync<List<LenhRutTien>>("Index", null);
 }

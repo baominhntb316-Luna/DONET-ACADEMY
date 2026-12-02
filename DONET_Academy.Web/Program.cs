@@ -1,9 +1,7 @@
 using DONET_Academy.Core.Contracts;
-using DONET_Academy.Infrastructure.Data;
 using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 
@@ -47,17 +45,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddAuthorization();
 builder.Services.AddControllersWithViews();
-// Các trang demo của TV2–TV5 chưa chuyển API. Chỉ dùng dữ liệu mẫu RAM, không kết nối SQL thật từ Frontend.
-builder.Services.AddDbContext<ApplicationDbContext>(o => o.UseInMemoryDatabase("DONET_Legacy_UI_Demo"));
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession();
 var app = builder.Build();
-if (app.Environment.IsDevelopment())
-{
-    using var scope = app.Services.CreateScope();
-    DemoDataSeeder.Seed(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
-}
-else { app.UseExceptionHandler("/Home/Error"); app.UseHsts(); app.UseHttpsRedirection(); }
+if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/Home/Error"); app.UseHsts(); app.UseHttpsRedirection(); }
 app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();
