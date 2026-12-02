@@ -1,0 +1,38 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace DONET_Academy.Core.Contracts;
+
+public static class Tv1Roles
+{
+    public const string Student = "HocSinh";
+    public const string Teacher = "GiaoVien";
+    public const string Admin = "Admin";
+}
+public sealed record LoginRequest([Required, MaxLength(150)] string Username, [Required, MaxLength(128)] string Password, [Required] string Role);
+public sealed record RegisterRequest(
+    [Required, StringLength(150)] string HoTen,
+    [Required, EmailAddress, StringLength(150)] string Email,
+    [Required, Phone, StringLength(20)] string SoDienThoai,
+    [Required, StringLength(128, MinimumLength = 8)] string Password,
+    [Required] string ConfirmPassword,
+    [Required] string Role,
+    int? MaKhoiLop = null, int? MaToHopMon = null, int? MaMonHoc = null,
+    [StringLength(500)] string? BangCapChungChi = null,
+    [StringLength(500)] string? UrlHoSo = null,
+    [StringLength(1000)] string? GioiThieu = null);
+public sealed record CurrentUserDto(int MaNguoiDung, int MaTaiKhoan, string HoTen, string Email, string Role, int? MaHoSoHocSinh, int? MaHoSoGiaoVien, bool TeacherApproved);
+public sealed record ProfileDto(string HoTen, string? SoDienThoai, string? DiaChi, string? AnhDaiDien, DateTime? NgaySinh, string? GioiTinh, string Timezone);
+public sealed record ChangePasswordRequest([Required] string OldPassword, [Required, StringLength(128, MinimumLength = 8)] string NewPassword, [Required] string ConfirmPassword);
+public sealed record TeacherSubjectRequest(int MaMonHoc, [Required, StringLength(150)] string TrinhDo, [Range(1,100000000)] decimal GiaTienMoiGio);
+public sealed record TeacherProfileRequest([Required, StringLength(500)] string BangCapChungChi, [Required, StringLength(500)] string UrlHoSo, [StringLength(1000)] string? GioiThieu);
+public sealed record ReviewTeacherRequest(bool Approve, [StringLength(500)] string? Reason, DateTime? RetryAfter);
+public sealed record LockAccountRequest(bool Locked, [StringLength(500)] string? Reason);
+public sealed record PremiumPurchaseRequest(int PackageId, Guid RequestId);
+public sealed record PremiumDto(int MaGoiPremium, string TenGoi, decimal GiaThang, int SoNgay, string? MoTa, string? UuDai);
+public sealed record NotificationDto(int MaThongBao, string TieuDe, string NoiDung, string? LinkLienKet, DateTime NgayGui, bool DaDoc);
+public sealed record AdminUserDto(int Id, string HoTen, string Email, string Role, bool Active, string? Reason);
+public sealed record TeacherReviewDto(int Id, string HoTen, string? BangCap, string? UrlHoSo, string Status, string? Reason, DateTime? RetryAfter, string[] Subjects);
+public sealed record SettingDto(string Khoa, string GiaTri, string? MoTa);
+public sealed record LookupDto(int Id, string Name);
+public sealed record RegistrationOptionsDto(List<LookupDto> Grades, List<LookupDto> Combinations, List<LookupDto> Subjects);
+public sealed record AccessTokenDto(string AccessToken, long ExpiresIn);

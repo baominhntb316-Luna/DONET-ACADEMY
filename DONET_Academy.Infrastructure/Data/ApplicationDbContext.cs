@@ -75,6 +75,13 @@ namespace DONET_Academy.Infrastructure.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.ApplyConfiguration(new Tv1AccountConfiguration());
+            builder.Entity<ApplicationUser>().HasOne(u => u.NguoiDung).WithMany().HasForeignKey(u => u.MaNguoiDung).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<ApplicationUser>().HasIndex(u => u.MaNguoiDung).IsUnique().HasFilter("[MaNguoiDung] IS NOT NULL");
+            builder.Entity<VaiTro>().HasIndex(v => v.TenVaiTro).IsUnique();
+            builder.Entity<CauHinhHeThong>().HasIndex(c => c.Khoa).IsUnique();
+            builder.Entity<HoSoHocSinh>().Property(x => x.RowVersion).IsRowVersion();
+            builder.Entity<HoSoGiaoVien>().Property(x => x.RowVersion).IsRowVersion();
 
             // Compound Keys
             builder.Entity<TaiKhoan_VaiTro>().HasKey(x => new { x.MaTaiKhoan, x.MaVaiTro });

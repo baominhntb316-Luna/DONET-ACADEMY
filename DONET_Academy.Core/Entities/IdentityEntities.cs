@@ -34,6 +34,7 @@ namespace DONET_Academy.Core.Entities
         public string MatKhauHash { get; set; } = string.Empty;
         public DateTime NgayTao { get; set; } = DateTime.UtcNow;
         public bool TrangThai { get; set; } = true;
+        [MaxLength(500)] public string? LyDoKhoa { get; set; }
 
         public virtual NguoiDung? NguoiDung { get; set; }
         public virtual ICollection<TaiKhoan_VaiTro> TaiKhoan_VaiTros { get; set; } = new List<TaiKhoan_VaiTro>();
@@ -81,6 +82,7 @@ namespace DONET_Academy.Core.Entities
         public string? GioiTinh { get; set; }
         [MaxLength(250)]
         public string? DiaChi { get; set; }
+        [MaxLength(100)] public string Timezone { get; set; } = "Asia/Ho_Chi_Minh";
 
         public virtual HoSoHocSinh? HoSoHocSinh { get; set; }
         public virtual HoSoGiaoVien? HoSoGiaoVien { get; set; }
@@ -104,6 +106,8 @@ namespace DONET_Academy.Core.Entities
         public virtual KhoiLop? KhoiLop { get; set; }
 
         public int DiemXP { get; set; } = 0;
+        public int SoNgayHocLienTiep { get; set; }
+        [Timestamp] public byte[]? RowVersion { get; set; }
 
         public int? MaCapDo { get; set; }
         public virtual CapDo? CapDo { get; set; }
@@ -140,6 +144,10 @@ namespace DONET_Academy.Core.Entities
         public TrangThaiHoSoGiaoVien TrangThaiDuyet { get; set; } = TrangThaiHoSoGiaoVien.ChoDuyet;
         [MaxLength(500)]
         public string? LyDoTuChoi { get; set; }
+        [MaxLength(500)] public string? UrlHoSo { get; set; }
+        public DateTime? NgayDuocThiLai { get; set; }
+        public int? NguoiDuyet { get; set; }
+        [Timestamp] public byte[]? RowVersion { get; set; }
 
         public virtual ICollection<GiaoVien_MonHoc> GiaoVien_MonHocs { get; set; } = new List<GiaoVien_MonHoc>();
         public virtual ICollection<LichRanhGiaoVien> LichRanhGiaoViens { get; set; } = new List<LichRanhGiaoVien>();
@@ -160,6 +168,8 @@ namespace DONET_Academy.Core.Entities
 
         [Column(TypeName = "decimal(18,0)")]
         public decimal GiaTienMoiGio { get; set; } = 150000;
+        [MaxLength(150)] public string? TrinhDo { get; set; }
+        public TrangThaiHoSoGiaoVien TrangThaiDuyet { get; set; } = TrangThaiHoSoGiaoVien.ChoDuyet;
     }
 
     [Table("TaiKhoanNhanTien")]
@@ -183,4 +193,3 @@ namespace DONET_Academy.Core.Entities
         public virtual ICollection<LenhRutTien> LenhRutTiens { get; set; } = new List<LenhRutTien>();
     }
 }
-

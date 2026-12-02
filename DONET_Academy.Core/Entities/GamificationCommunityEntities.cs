@@ -87,6 +87,7 @@ namespace DONET_Academy.Core.Entities
 
         [Column(TypeName = "decimal(18,0)")]
         public decimal GiaThang { get; set; } = 99000;
+        public int SoNgay { get; set; } = 30;
         public string? MoTa { get; set; }
         public string? UuDai { get; set; }
 
@@ -238,4 +239,3 @@ namespace DONET_Academy.Core.Entities
         public DateTime NgayTao { get; set; } = DateTime.UtcNow;
     }
 }
-
