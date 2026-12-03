@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace DONET_Academy.Web.Areas.Student.Controllers;
 
 [Area("Student"), Authorize(Roles="HocSinh")]
-public sealed class DashboardController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class DashboardController(BackendApiClient api) : LegacyDemoController(api)
 {
     public async Task<IActionResult> Index()
     {

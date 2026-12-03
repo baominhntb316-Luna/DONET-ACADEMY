@@ -1,0 +1,33 @@
+using System.Security.Claims;
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DONET_Academy.Backend.Controllers.Tv4;
+
+[ApiController, Route("api/tutoring/sessions"), Authorize]
+public sealed class TutoringSessionsController(
+    ITutoringService tutoringService,
+    ICurrentUserService currentUser) : ControllerBase
+{
+    private string CurrentRole => User.FindFirstValue(ClaimTypes.Role) ?? Tv1Roles.Student;
+
+    [HttpGet("my")]
+    public async Task<IActionResult> GetMySessions(CancellationToken ct) =>
+        Ok(await tutoringService.GetMySessionsAsync(currentUser.GetCurrentUserId(), CurrentRole, ct));
+
+    [HttpPost("{id:int}/join")]
+    public async Task<IActionResult> JoinSession(int id, CancellationToken ct)
+    {
+        var res = await tutoringService.JoinSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, ct);
+        return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+
+    [HttpPost("{id:int}/complete")]
+    public async Task<IActionResult> CompleteSession(int id, [FromBody] CompleteSessionRequest? request, CancellationToken ct)
+    {
+        var res = await tutoringService.CompleteSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, request ?? new CompleteSessionRequest(null), ct);
+        return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+}

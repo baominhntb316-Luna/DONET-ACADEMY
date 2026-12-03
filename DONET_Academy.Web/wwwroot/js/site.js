@@ -99,9 +99,51 @@ document.addEventListener('DOMContentLoaded', function () {
     }, 3800);
   };
 
-  // 3. Logic Auth Modal (Đăng Nhập / Đăng Ký Học Sinh & Giáo Viên)
+  // 3. Logic Auth Modal (Đăng Nhập / Đăng Ký Học Sinh & Giáo Viên — Lazy-load danh mục)
+  let authOptionsLoaded = false;
+  let authOptionsLoading = false;
+
+  function fillSelectOptions(selectId, items, placeholder) {
+    const el = document.getElementById(selectId);
+    if (!el) return;
+    el.innerHTML = '';
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = placeholder;
+    el.appendChild(defaultOpt);
+    (items || []).forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.id ?? item.Id;
+      opt.textContent = item.name ?? item.Name;
+      el.appendChild(opt);
+    });
+  }
+
+  window.loadAuthRegistrationOptions = async function () {
+    if (authOptionsLoaded || authOptionsLoading) return;
+    authOptionsLoading = true;
+    try {
+      const res = await fetch('/Account/RegistrationOptions', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Backend unavailable');
+      const data = await res.json();
+      fillSelectOptions('regStudentGrade', data.grades ?? data.Grades, 'Chọn khối lớp');
+      fillSelectOptions('regStudentCombination', data.combinations ?? data.Combinations, 'Chọn tổ hợp môn');
+      fillSelectOptions('regTeacherSubject', data.subjects ?? data.Subjects, 'Chọn môn giảng dạy');
+      authOptionsLoaded = true;
+    } catch {
+      fillSelectOptions('regStudentGrade', [], 'Không tải được dữ liệu (Kiểm tra Backend)');
+      fillSelectOptions('regStudentCombination', [], 'Không tải được dữ liệu');
+      fillSelectOptions('regTeacherSubject', [], 'Không tải được dữ liệu');
+    } finally {
+      authOptionsLoading = false;
+    }
+  };
+
   window.openAuthModal = function (mode = 'login') {
     window.switchAuthMode(mode);
+    if (mode === 'register') {
+      window.loadAuthRegistrationOptions();
+    }
     window.openModal('donetAuthModal');
   };
 
@@ -130,6 +172,9 @@ document.addEventListener('DOMContentLoaded', function () {
       segmented.classList.add('mode-register');
       tabRegister.classList.add('active');
       tabLogin.classList.remove('active');
+      if (typeof window.loadAuthRegistrationOptions === 'function') {
+        window.loadAuthRegistrationOptions();
+      }
       if (loginForm) loginForm.classList.add('d-none');
       const currentRole = document.getElementById('roleTabTeacher')?.classList.contains('active') ? 'teacher' : 'student';
       if (currentRole === 'teacher') {

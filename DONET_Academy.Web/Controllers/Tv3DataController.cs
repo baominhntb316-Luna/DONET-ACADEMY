@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DONET_Academy.Web.Controllers;
 
 [Authorize, Route("tv3/data")]
-public sealed class Tv3DataController(Tv1ApiClient api) : Controller
+public sealed class Tv3DataController(BackendApiClient api) : Controller
 {
     [HttpGet("{**path}")]
     public Task<IActionResult> Read(string path) => Relay(path,HttpMethod.Get,null);

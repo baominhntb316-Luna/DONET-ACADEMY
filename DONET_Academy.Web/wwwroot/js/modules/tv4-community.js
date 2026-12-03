@@ -1,0 +1,73 @@
+// ========================================================
+// DONET ACADEMY — TV4 COMMUNITY INTERACTION MODULE (evolve_01)
+// Xử lý Vote AJAX 1 phiếu/người (qua Frontend BFF), modal Báo cáo vi phạm & Sửa bài.
+// ========================================================
+(function () {
+  const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function pulseScore(el) {
+    if (!el || prefersReducedMotion) return;
+    el.style.transition = 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1)';
+    el.style.transform = 'scale(1.16)';
+    window.setTimeout(function () {
+      el.style.transform = 'scale(1)';
+    }, 160);
+  }
+
+  function initVoteButtons() {
+    document.querySelectorAll('[data-vote-post-id]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!window.DonetApi) return;
+        const postId = btn.getAttribute('data-vote-post-id');
+        const value = parseInt(btn.getAttribute('data-vote-value') || '1', 10);
+        const box = btn.closest('[data-vote-box]');
+        if (!postId || !box) return;
+
+        btn.disabled = true;
+        const res = await window.DonetApi.post('/Student/Community/Vote/' + postId, { diemVote: value });
+        btn.disabled = false;
+        if (!res.ok || !res.data) return;
+
+        const scoreEl = box.querySelector('[data-vote-score]');
+        if (scoreEl) {
+          scoreEl.textContent = String(res.data.diemVote);
+          pulseScore(scoreEl);
+        }
+
+        const upBtn = box.querySelector('[data-vote-value="1"]');
+        const downBtn = box.querySelector('[data-vote-value="-1"]');
+        const uv = res.data.userVote;
+        if (upBtn) {
+          upBtn.classList.toggle('btn-warning', uv === 1);
+          upBtn.classList.toggle('text-dark', uv === 1);
+          upBtn.classList.toggle('btn-outline-secondary', uv !== 1);
+        }
+        if (downBtn) {
+          downBtn.classList.toggle('btn-danger', uv === -1);
+          downBtn.classList.toggle('text-white', uv === -1);
+          downBtn.classList.toggle('btn-outline-secondary', uv !== -1);
+        }
+      });
+    });
+  }
+
+  function initReportModal() {
+    const modal = document.getElementById('reportViolationModal');
+    if (!modal) return;
+    modal.addEventListener('show.bs.modal', function (event) {
+      const btn = event.relatedTarget;
+      if (!btn) return;
+      const typeInput = modal.querySelector('input[name="loaiDoiTuong"]');
+      const idInput = modal.querySelector('input[name="maDoiTuong"]');
+      const label = modal.querySelector('[data-report-target-label]');
+      if (typeInput) typeInput.value = btn.getAttribute('data-target-type') || 'BaiDang';
+      if (idInput) idInput.value = btn.getAttribute('data-target-id') || '';
+      if (label) label.textContent = btn.getAttribute('data-target-label') || 'Nội dung cộng đồng';
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initVoteButtons();
+    initReportModal();
+  });
+})();

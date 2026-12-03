@@ -1,0 +1,86 @@
+using DONET_Academy.Core.Contracts.Tv3;
+using DONET_Academy.Infrastructure.Services;
+using DONET_Academy.Backend.Services;
+using DONET_Academy.Core.Entities;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DONET_Academy.Backend.Controllers.Tv3;
+
+public sealed partial class Tv3Controller
+{
+    [HttpGet("settings"), Authorize(Roles="Admin")]
+    public async Task<IActionResult> Settings() => Ok(new {
+        templates=await db.MauNhiemVus.Select(x=>new {id=x.MaMauNhiemVu,name=x.TenNhiemVu,x.Condition,reward=x.PhanThuongXP}).ToListAsync(),
+        levels=await db.CapDos.OrderBy(x=>x.DiemXPToiThieu).Select(x=>new {id=x.MaCapDo,name=x.TenCapDo,threshold=x.DiemXPToiThieu}).ToListAsync(),
+        daily=await db.NhiemVuNgays.Where(x=>x.Condition!=null).Select(x=>new {id=x.MaNhiemVuNgay,name=x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,target=x.SoLuongYeuCau,x.Reward,
+            progress=x.TienDoNhiemVus.Select(p=>new {student=p.HoSoHocSinh!.NguoiDung!.HoTen,count=p.TienDoHienTai,claimed=p.DaNhanThuong})}).ToListAsync()});
+
+    [HttpPost("templates"), HttpPut("templates/{id:int}"), Authorize(Roles="Admin")]
+    public async Task<IActionResult> Template(TemplateInput input,int? id=null)
+    {
+        if(input.Condition is not (MissionProgressService.Exam or MissionProgressService.Assignment) || string.IsNullOrWhiteSpace(input.Name) ||
+            input.Name.Length>150 || input.Reward is <1 or >100000) return BadRequest();
+        var row=id.HasValue ? await db.MauNhiemVus.FindAsync(id.Value) : new MauNhiemVu();
+        if(row==null) return NotFound();
+        if(!id.HasValue) db.Add(row);
+        row.TenNhiemVu=input.Name; row.Condition=input.Condition; row.PhanThuongXP=input.Reward;
+        await db.SaveChangesAsync(); return Ok(new {id=row.MaMauNhiemVu});
+    }
+
+    [HttpPost("daily"), Authorize(Roles="Admin")]
+    public async Task<IActionResult> ScheduleMission(DailyInput input)
+    {
+        var template=await db.MauNhiemVus.FindAsync(input.TemplateId);
+        if(template?.Condition==null || input.Target<1) return BadRequest();
+        var day=input.Day.ToDateTime(TimeOnly.MinValue);
+        if(await db.NhiemVuNgays.AnyAsync(x=>x.MaMauNhiemVu==input.TemplateId && x.NgayApDung==day)) return Conflict();
+        var row=new NhiemVuNgay {MaMauNhiemVu=input.TemplateId,NgayApDung=day,SoLuongYeuCau=input.Target,
+            Condition=template.Condition,Reward=template.PhanThuongXP};
+        db.Add(row); await db.SaveChangesAsync(); return Ok(new {id=row.MaNhiemVuNgay});
+    }
+
+    [HttpPost("levels"), HttpPut("levels/{id:int}"), Authorize(Roles="Admin")]
+    public async Task<IActionResult> Level(LevelInput input,int? id=null)
+    {
+        if(string.IsNullOrWhiteSpace(input.Name) || input.Name.Length>50 || input.Threshold<0 ||
+            await db.CapDos.AnyAsync(x=>x.MaCapDo!=id && x.DiemXPToiThieu==input.Threshold)) return BadRequest();
+        var row=id.HasValue ? await db.CapDos.FindAsync(id.Value) : new CapDo();
+        if(row==null) return NotFound();
+        if(!id.HasValue) db.Add(row);
+        row.TenCapDo=input.Name; row.DiemXPToiThieu=input.Threshold;
+        await db.SaveChangesAsync(); return Ok(new {id=row.MaCapDo});
+    }
+
+    [HttpGet("me/missions"), Authorize(Roles="HocSinh")]
+    public async Task<IActionResult> Missions()
+    {
+        var student=Student;
+        var profile=await db.HoSoHocSinhs.Include(x=>x.CapDo).SingleAsync(x=>x.MaHoSoHocSinh==student);
+        var day=MissionProgressService.VietnameseDay(DateTime.UtcNow);
+        var rows=await db.NhiemVuNgays.Where(x=>x.Condition!=null && (x.NgayApDung==day ||
+            x.TienDoNhiemVus.Any(p=>p.MaHoSoHocSinh==student))).OrderByDescending(x=>x.NgayApDung)
+            .Select(x=>new {id=x.MaNhiemVuNgay,name=x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,target=x.SoLuongYeuCau,x.Reward,
+                count=x.TienDoNhiemVus.Where(p=>p.MaHoSoHocSinh==student).Select(p=>p.TienDoHienTai).FirstOrDefault(),
+                claimed=x.TienDoNhiemVus.Any(p=>p.MaHoSoHocSinh==student && p.DaNhanThuong)}).ToListAsync();
+        return Ok(new {xp=profile.DiemXP,level=profile.CapDo?.TenCapDo,missions=rows});
+    }
+
+    [HttpPost("me/missions/{id:int}/claim"), Authorize(Roles="HocSinh")]
+    public async Task<IActionResult> Claim(int id)
+    {
+        var student=Student;
+        var progress=await db.TienDoNhiemVus.Include(x=>x.NhiemVuNgay).FirstOrDefaultAsync(x=>x.MaNhiemVuNgay==id && x.MaHoSoHocSinh==student && x.NhiemVuNgay!.Condition!=null);
+        if(progress==null || !progress.DaHoanThanh) return Conflict();
+        var profile=await db.HoSoHocSinhs.FindAsync(student);
+        if(!progress.DaNhanThuong)
+        {
+            progress.DaNhanThuong=true;
+            profile!.DiemXP=checked(profile.DiemXP+progress.NhiemVuNgay!.Reward);
+            profile.MaCapDo=await db.CapDos.Where(x=>x.DiemXPToiThieu<=profile.DiemXP).OrderByDescending(x=>x.DiemXPToiThieu).Select(x=>(int?)x.MaCapDo).FirstOrDefaultAsync();
+            await db.SaveChangesAsync();
+        }
+        return Ok(new {xp=profile!.DiemXP,levelId=profile.MaCapDo});
+    }
+}

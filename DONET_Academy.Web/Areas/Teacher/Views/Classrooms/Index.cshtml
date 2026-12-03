@@ -1,44 +1,125 @@
-@model List<DONET_Academy.Core.Entities.PhienHoc1V1>
+@model List<DONET_Academy.Core.Contracts.SessionDto>
 @{
-    ViewData["Title"] = "Phòng Học Trực Tuyến 1-1";
+    ViewData["Title"] = "Phòng Học Trực Tuyến 1-1 & Nghiệm Thu";
 }
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Phòng Học Trực Tuyến 1-1</h2>
-            <p class="text-muted mb-0">Quản lý các buổi dạy đang diễn ra và kích hoạt quyết toán doanh thu</p>
+            <h2 class="fw-bold mb-1">Phòng Học Trực Tuyến 1-1 &amp; Nghiệm Thu</h2>
+            <p class="text-muted mb-0">Điểm danh mở lớp và xác nhận hoàn thành buổi dạy để tự động quyết toán thu nhập vào ví.</p>
         </div>
+        <a href="/Teacher/Schedule" class="btn-outline-donet text-decoration-none">Quản lý lịch rảnh</a>
     </div>
 
-    <div class="row g-4">
-        @foreach (var p in Model)
-        {
-            <div class="col-md-6">
-                <div class="card-donet h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <span class="badge bg-warning text-dark">@p.DatLich?.LichRanhGiaoVien?.MonHoc?.TenMonHoc</span>
-                        <span class="badge bg-light text-dark border">Phòng #@p.MaPhienHoc</span>
-                    </div>
+    <partial name="_ErrorBanner" />
 
-                    <h5 class="fw-bold mb-2">Học sinh: @p.DatLich?.HoSoHocSinh?.NguoiDung?.HoTen</h5>
-                    <p class="text-muted small mb-2">Thời gian: @p.DatLich?.LichRanhGiaoVien?.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm")</p>
-                    <p class="text-muted small mb-3">Ghi chú: @p.GhiChuBuoiHoc</p>
+    @if (Model.Count == 0)
+    {
+        ViewData["EmptyTitle"] = "Chưa có phiên học 1-1 nào";
+        ViewData["EmptyDescription"] = "Khi học sinh đặt lịch rảnh của bạn, phòng học trực tuyến 1-1 sẽ tự động xuất hiện tại đây.";
+        ViewData["EmptyActionText"] = "Mở thêm lịch rảnh";
+        ViewData["EmptyActionUrl"] = "/Teacher/Schedule";
+        <partial name="_EmptyState" />
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var p in Model)
+            {
+                var statusBadge = p.DaHoanThanhNghiemThu
+                    ? "bg-success-subtle text-success border border-success-subtle"
+                    : p.TrangThai == "DangDienRa"
+                        ? "bg-primary-subtle text-primary border border-primary-subtle"
+                        : "bg-warning-subtle text-dark border border-warning";
+                <div class="col-md-6">
+                    <div class="card-donet h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <div>
+                                <div class="small text-muted">Mã phòng: <code>@p.MaPhong</code> · Lịch #@p.MaDatLich</div>
+                                <h5 class="fw-bold mb-0 mt-1">@p.TenMonHoc</h5>
+                            </div>
+                            <span class="badge @statusBadge">@(p.DaHoanThanhNghiemThu ? "Đã nghiệm thu" : p.TrangThai)</span>
+                        </div>
 
-                    <div class="p-3 bg-light rounded-3 mb-3 border">
-                        <div class="d-flex justify-content-between small">
-                            <span>Link phòng học:</span>
-                            <a href="@p.LinkPhongHoc" target="_blank" class="fw-bold text-warning text-truncate" style="max-width: 250px;">@p.LinkPhongHoc</a>
+                        <div class="small text-muted d-flex flex-column gap-1 mb-3">
+                            <div>Học sinh: <strong class="text-dark">@p.TenHocSinh</strong></div>
+                            <div>Lịch học: <strong class="text-dark">@p.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @p.ThoiGianKetThuc.ToString("HH:mm") UTC</strong></div>
+                            <div>Học phí buổi: <strong class="text-dark">@p.GiaTien.ToString("N0") đ</strong></div>
+                            <div>
+                                Phòng trực tuyến:
+                                <a href="@p.LinkPhongHoc" target="_blank" rel="noopener noreferrer">@p.LinkPhongHoc</a>
+                            </div>
+                            @if (p.GioVaoGiaoVien.HasValue || p.GioVaoHocSinh.HasValue)
+                            {
+                                <div>
+                                    Điểm danh:
+                                    GV @(p.GioVaoGiaoVien?.ToString("HH:mm") ?? "Chưa vào") ·
+                                    HS @(p.GioVaoHocSinh?.ToString("HH:mm") ?? "Chưa vào")
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(p.GhiChuBuoiHoc))
+                            {
+                                <div class="p-2 bg-light rounded-3 border mt-1">Ghi chú: @p.GhiChuBuoiHoc</div>
+                            }
+                        </div>
+
+                        <div class="mt-auto pt-3 border-top d-flex flex-wrap gap-2 justify-content-end">
+                            @if (!p.DaHoanThanhNghiemThu)
+                            {
+                                <form method="post" action="/Teacher/Classrooms/Join" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@p.MaPhienHoc" />
+                                    <button type="submit" class="btn-outline-donet py-1 px-3 small">Điểm danh mở phòng</button>
+                                </form>
+
+                                <button type="button"
+                                        class="btn-donet py-1 px-3 small"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#completeSessionModal"
+                                        data-session-id="@p.MaPhienHoc"
+                                        data-subject="@p.TenMonHoc"
+                                        data-student="@p.TenHocSinh">
+                                    Hoàn thành &amp; Quyết toán
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="small text-success fw-semibold">Đã quyết toán học phí thành công</span>
+                            }
                         </div>
                     </div>
-
-                    <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-auto">
-                        <a href="@p.LinkPhongHoc" target="_blank" class="btn-donet py-1 px-3 small">Vào Giảng Dạy</a>
-                        <button onclick="showToast('Buổi học đã hoàn tất! Tiền tạm giữ 180.000 đ đã chuyển thành 153.000 đ vào ví (đã trừ 15% phí sàn).', 'success')" class="btn-outline-donet py-1 px-3 small">Nghiệm Thu Buổi Dạy</button>
-                    </div>
                 </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Modal Nghiệm thu buổi dạy -->
+<div class="modal fade modal-apple-blur" id="completeSessionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Xác Nhận Nghiệm Thu Buổi Dạy</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-        }
+            <p class="small text-muted mb-3" data-complete-summary></p>
+            <form method="post" action="/Teacher/Classrooms/Complete" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="" />
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Ghi chú kết quả buổi học</label>
+                    <textarea name="ghiChuBuoiHoc" class="form-control input-apple" rows="3" maxlength="500" placeholder="Tóm tắt kiến thức đã dạy và bài tập về nhà cho học sinh..."></textarea>
+                </div>
+                <div class="d-flex gap-2 justify-content-end">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Quay lại</button>
+                    <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang quyết toán...">Xác nhận hoàn thành</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+}

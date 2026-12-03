@@ -2,6 +2,7 @@ using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;

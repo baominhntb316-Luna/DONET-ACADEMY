@@ -1,3 +1,94 @@
 @model DONET_Academy.Web.Areas.Admin.Controllers.DashboardController.Overview
-@{ ViewData["Title"]="Tổng quan quản trị"; }
-<div class="container py-3"><h2>Tổng quan quản trị</h2><div class="row g-3"><div class="col-md-4"><div class="card-donet p-4"><h4>Tài khoản</h4><h2>@Model.TotalUsers</h2></div></div><div class="col-md-4"><div class="card-donet p-4"><h4>Học sinh</h4><h2>@Model.TotalStudents</h2></div></div><div class="col-md-4"><div class="card-donet p-4"><h4>Giáo viên</h4><h2>@Model.TotalTeachers</h2></div></div></div><p class="mt-3">Thống kê doanh thu sẽ kết nối module tài chính TV5.</p></div>
+@{
+    ViewData["Title"] = "Bảng Điều Khiển Quản Trị Hệ Thống";
+}
+
+<div class="container py-4">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Cổng Quản Trị Toàn Sàn DONET Academy</h2>
+            <p class="text-muted mb-0">Theo dõi tăng trưởng người dùng, phê duyệt hồ sơ giáo viên và vận hành hệ thống</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Admin/TeacherVerifications" class="btn-donet text-decoration-none">Duyệt Hồ Sơ Giáo Viên</a>
+            <a href="/Admin/Users" class="btn-outline-donet text-decoration-none">Quản Lý Người Dùng</a>
+            <a href="/Admin/Settings" class="btn-outline-donet text-decoration-none">Cấu Hình Sàn</a>
+        </div>
+    </div>
+
+    <!-- Stats KPI Cards (Dữ liệu thật từ GET /api/admin/overview) -->
+    <div class="row g-4 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-donet card-donet-interactive h-100">
+                <span class="text-muted small fw-semibold">TỔNG TÀI KHOẢN HỆ THỐNG</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@Model.TotalUsers</div>
+                <div class="small text-muted">Đồng bộ trực tiếp từ Backend Identity</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-donet card-donet-interactive h-100">
+                <span class="text-muted small fw-semibold">TỔNG HỌC SINH THPT</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@Model.TotalStudents</div>
+                <div class="small text-success">Hồ sơ học sinh đang hoạt động</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-donet card-donet-interactive h-100">
+                <span class="text-muted small fw-semibold">GIÁO VIÊN / GIA SƯ</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@Model.TotalTeachers</div>
+                <div class="small text-warning">Quản lý xác thực bằng cấp &amp; môn dạy</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-donet card-donet-interactive h-100" style="background: linear-gradient(135deg, rgba(252, 183, 18, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
+                <span class="text-muted small fw-semibold">TỶ LỆ PHÂN CHIA CHUẨN UML</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">80 / 20</div>
+                <div class="small text-muted">80% Giáo viên • 20% Nền tảng (TV5)</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Overview & Module Integration Readiness -->
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card-donet mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Báo Cáo Phân Chia Doanh Thu Sàn (BaoCaoDoanhThuAdmin)</h5>
+                    <span class="badge bg-warning text-dark">Chờ nối API TV5</span>
+                </div>
+                <div class="p-4 bg-light rounded-3 border">
+                    <p class="mb-2 fw-semibold text-dark">Khu vực hiển thị biểu đồ dòng tiền toàn sàn (Nạp VietQR, Phí nền tảng 20%, Hoàn tiền, Chi trả GV).</p>
+                    <p class="small text-muted mb-3">
+                        Sau khi Thành viên 5 hoàn tất chuyển đổi API <code>GET /api/revenue/admin</code> theo kiến trúc 2 Host <code>evolve_01</code>, số liệu tổng hợp thực sẽ tự động hiển thị tại đây.
+                    </p>
+                    <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Đi tới Quản lý Rút tiền (TV5)</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card-donet h-100">
+                <h5 class="fw-bold mb-3">Tác Vụ Quản Trị Nhanh</h5>
+                <div class="d-flex flex-column gap-2">
+                    <a href="/Admin/Users" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Quản lý Tài khoản &amp; Khóa/Mở</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/TeacherVerifications" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Xét duyệt Hồ sơ &amp; Môn dạy GV</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Payouts" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Duyệt Lệnh rút tiền Giáo viên</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Settings" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Cấu hình Tham số Hệ thống</span>
+                        <span>&rarr;</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

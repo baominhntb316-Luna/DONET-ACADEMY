@@ -1,3 +1,4 @@
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;

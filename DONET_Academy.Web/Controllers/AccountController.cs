@@ -4,11 +4,29 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace DONET_Academy.Web.Controllers;
 
 public sealed class AccountController(Tv1ApiClient api) : Controller
 {
+    [HttpGet, AllowAnonymous]
+    public async Task<IActionResult> RegistrationOptions([FromServices] IMemoryCache cache)
+    {
+        const string cacheKey = "donet:registration-options";
+        if (cache.TryGetValue(cacheKey, out RegistrationOptionsDto? cached) && cached != null)
+            return Json(cached);
+
+        var result = await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true);
+        if (!result.Success || result.Value == null)
+            return StatusCode((int)result.Status, new { error = result.Error });
+
+        if (result.Value.Grades.Count > 0 || result.Value.Subjects.Count > 0)
+            cache.Set(cacheKey, result.Value, TimeSpan.FromMinutes(5));
+
+        return Json(result.Value);
+    }
+
     [HttpGet, AllowAnonymous]
     public IActionResult Login() => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : View();
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]

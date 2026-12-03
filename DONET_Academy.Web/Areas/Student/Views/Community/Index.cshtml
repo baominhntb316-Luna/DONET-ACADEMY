@@ -1,202 +1,194 @@
-@model List<DONET_Academy.Core.Entities.BaiDang>
+@model DONET_Academy.Core.Contracts.PagedResult<DONET_Academy.Core.Contracts.PostListItemDto>
 @{
-    ViewData["Title"] = "Cộng Đồng Hỏi Đáp Học Tập";
+    ViewData["Title"] = "Diễn Đàn Cộng Đồng Học Tập DONET";
+    string? search = ViewBag.FilterSearch as string;
+    string sort = ViewBag.FilterSort as string ?? "newest";
 }
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Diễn Đàn Thảo Luận & Hỏi Bài THPT</h2>
-            <p class="text-muted mb-0">Chia sẻ bí kíp luyện thi, giải đáp câu hỏi khó cùng bạn bè và thầy cô</p>
+            <h2 class="fw-bold mb-1">Diễn Đàn Cộng Đồng Học Tập</h2>
+            <p class="text-muted mb-0">Trao đổi phương pháp giải đề, chia sẻ mẹo học tập cùng học sinh và giáo viên DONET</p>
         </div>
-        <button onclick="openModal('createPostModal')" class="btn-donet">+ Đặt Câu Hỏi Mới</button>
+        <button type="button" class="btn-donet" data-bs-toggle="modal" data-bs-target="#createPostModal">+ Đăng Bài Thảo Luận</button>
     </div>
 
-    <div class="row g-4">
-        <div class="col-lg-8">
-            <div class="d-flex flex-column gap-3">
-                @foreach (var post in Model)
-                {
-                    <div class="card-donet">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-warning text-dark">Hỏi bài</span>
-                                <span class="fw-semibold text-dark">@post.NguoiDung?.HoTen</span>
-                                <span class="text-muted small">&bull; @post.NgayDang.ToString("dd/MM/yyyy HH:mm")</span>
-                            </div>
-                            <span class="text-muted small">@post.LuotXem lượt xem</span>
-                        </div>
+    <partial name="_ErrorBanner" />
 
-                        <h5 class="fw-bold mb-2">@post.TieuDe</h5>
-                        <p class="text-muted small mb-3">@post.NoiDung</p>
+    <!-- Token dùng cho AJAX Vote -->
+    <form class="d-none" id="communityAntiforgeryForm">@Html.AntiForgeryToken()</form>
 
-                        <!-- Comments Section -->
-                        @if (post.BinhLuans.Any())
-                        {
-                            <div class="p-3 bg-light rounded-3 mb-3 border">
-                                <div class="small fw-bold text-muted mb-2">BÌNH LUẬN NỔI BẬT:</div>
-                                @foreach (var c in post.BinhLuans)
-                                {
-                                    <div class="small">
-                                        <strong>@c.NguoiDung?.HoTen:</strong> <span class="text-dark">@c.NoiDung</span>
-                                    </div>
-                                }
-                            </div>
-                        }
-
-                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                            <div class="d-flex gap-2">
-                                <button onclick="showToast('Đã vote hữu ích cho bài viết! +5 XP', 'success')" class="btn-outline-donet py-1 px-3 small">▲ Hữu ích (@post.Votes.Count)</button>
-                                <button class="btn-outline-donet py-1 px-3 small">Bình luận (@post.BinhLuans.Count)</button>
-                            </div>
-                            <button onclick="showToast('Báo cáo vi phạm đã được gửi đến ban quản trị.', 'warning')" class="btn btn-sm btn-link text-muted small p-0 text-decoration-none">Báo cáo</button>
-                        </div>
-                    </div>
-                }
+    <!-- Bộ lọc & sắp xếp -->
+    <form method="get" action="/Student/Community" class="card-donet mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label small fw-bold">Tìm kiếm bài viết</label>
+                <input type="text" name="search" value="@search" class="form-control input-apple" placeholder="Nhập tiêu đề hoặc từ khóa môn học..." />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-bold">Sắp xếp theo</label>
+                <select name="sort" class="form-select input-apple">
+                    <option value="newest" selected="@(sort == "newest")">Mới nhất</option>
+                    <option value="votes" selected="@(sort == "votes")">Điểm bình chọn cao nhất</option>
+                    <option value="views" selected="@(sort == "views")">Lượt xem nhiều nhất</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn-donet w-100 py-2">Tìm</button>
             </div>
         </div>
+    </form>
 
-        <!-- Community Sidebar -->
-        <div class="col-lg-4">
-            <div class="card-donet mb-3">
-                <h5 class="fw-bold mb-3">Nội Quy Diễn Đàn</h5>
-                <ul class="text-muted small ps-3 mb-0">
-                    <li>Đặt tiêu đề rõ ràng, nêu rõ môn học và chuyên đề.</li>
-                    <li>Không spam nội dung hoặc chia sẻ tài liệu có bản quyền trái phép.</li>
-                    <li>Mỗi câu trả lời hữu ích được giáo viên duyệt sẽ nhận được 20 XP.</li>
+    @if (Model.Items.Count == 0)
+    {
+        ViewData["EmptyTitle"] = "Chưa có bài viết nào";
+        ViewData["EmptyDescription"] = "Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ kinh nghiệm học tập với cộng đồng!";
+        <partial name="_EmptyState" />
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var p in Model.Items)
+            {
+                <article class="card-donet card-donet-interactive">
+                    <div class="d-flex gap-3">
+                        <!-- Cột Vote 1 phiếu/người -->
+                        <div class="d-flex flex-column align-items-center justify-content-start gap-1" style="min-width: 56px;" data-vote-box>
+                            <button type="button"
+                                    class="btn btn-sm rounded-pill px-2 py-0 @(p.UserVote == 1 ? "btn-warning text-dark" : "btn-outline-secondary")"
+                                    data-vote-post-id="@p.MaBaiDang"
+                                    data-vote-value="1"
+                                    title="Bình chọn hữu ích (+1)">
+                                +1
+                            </button>
+                            <span class="fw-bold fs-6 text-dark" data-vote-score>@p.DiemVote</span>
+                            <button type="button"
+                                    class="btn btn-sm rounded-pill px-2 py-0 @(p.UserVote == -1 ? "btn-danger text-white" : "btn-outline-secondary")"
+                                    data-vote-post-id="@p.MaBaiDang"
+                                    data-vote-value="-1"
+                                    title="Không hữu ích (-1)">
+                                -1
+                            </button>
+                        </div>
+
+                        <!-- Nội dung bài viết -->
+                        <div class="flex-grow-1">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+                                <a href="/Student/Community/Details/@p.MaBaiDang" class="text-decoration-none text-dark">
+                                    <h5 class="fw-bold mb-0">@p.TieuDe</h5>
+                                </a>
+                                <span class="small text-muted">@p.NgayDang.ToString("dd/MM/yyyy HH:mm") UTC</span>
+                            </div>
+                            <div class="small text-muted mb-2">
+                                Đăng bởi <strong class="text-dark">@p.TenTacGia</strong>
+                                @if (p.LaCuaToi)
+                                {
+                                    <span class="badge bg-warning-subtle text-dark border border-warning ms-1">Bài của bạn</span>
+                                }
+                            </div>
+                            <p class="small text-muted mb-3">@p.NoiDungTomTat</p>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top small">
+                                <div class="d-flex gap-3 text-muted">
+                                    <span>@p.SoBinhLuan bình luận</span>
+                                    <span>@p.LuotXem lượt xem</span>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <a href="/Student/Community/Details/@p.MaBaiDang" class="btn-outline-donet py-1 px-3 small text-decoration-none">Xem &amp; Thảo luận</a>
+                                    @if (!p.LaCuaToi)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#reportViolationModal"
+                                                data-target-type="BaiDang"
+                                                data-target-id="@p.MaBaiDang"
+                                                data-target-label="Bài đăng: @p.TieuDe">
+                                            Báo cáo
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav class="mt-4 d-flex justify-content-center" aria-label="Phân trang diễn đàn">
+                <ul class="pagination gap-1">
+                    @for (var i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : "")">
+                            <a class="page-link rounded-pill px-3 @(i == Model.Page ? "bg-warning border-warning text-dark fw-bold" : "text-dark")"
+                               href="/Student/Community?search=@Uri.EscapeDataString(search ?? "")&sort=@sort&page=@i">@i</a>
+                        </li>
+                    }
                 </ul>
+            </nav>
+        }
+    }
+</div>
+
+<!-- Modal Đăng Bài Mới -->
+<div class="modal fade modal-apple-blur" id="createPostModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h4 class="fw-bold mb-0">Đăng Bài Thảo Luận Mới</h4>
+                    <p class="small text-muted mb-0">Đặt câu hỏi rõ ràng để nhận được lời giải nhanh từ thầy cô và bạn bè.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
+            <form method="post" action="/Student/Community/Create" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Tiêu đề bài viết <span class="text-danger">*</span></label>
+                    <input type="text" name="tieuDe" class="form-control input-apple" minlength="5" maxlength="250" required placeholder="Ví dụ: Cách giải nhanh phương trình mũ chứa tham số m?" />
+                </div>
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Nội dung chi tiết <span class="text-danger">*</span></label>
+                    <textarea name="noiDung" class="form-control input-apple" rows="5" minlength="10" maxlength="5000" required placeholder="Trình bày câu hỏi, hướng bạn đang làm và chỗ đang vướng mắc..."></textarea>
+                </div>
+                <div class="d-flex gap-2 justify-content-end pt-2 border-top">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn-donet px-4 fw-bold">Đăng bài viết</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
 
-<!-- Modal Đặt câu hỏi chuẩn Bootstrap 5 & Apple Design (Giống _AuthModal và topupModal) -->
-<div class="modal fade modal-apple-blur" id="createPostModal" tabindex="-1" aria-labelledby="createPostModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
-            <div class="modal-header border-0 pb-0 position-relative">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%); border: 1.5px solid #FCD34D;">
-                        <span class="fs-5">💬</span>
-                    </div>
-                    <div>
-                        <h4 class="modal-title fw-bold text-dark mb-0" id="createPostModalLabel">Đặt Câu Hỏi Học Tập Mới</h4>
-                        <p class="small text-muted mb-0">Hỏi bài và nhận lời giải đáp nhanh chóng từ giáo viên và cộng đồng THPT</p>
-                    </div>
-                </div>
-                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" aria-label="Đóng" onclick="closeModal('createPostModal')">✕</button>
+<!-- Modal Báo cáo vi phạm -->
+<div class="modal fade modal-apple-blur" id="reportViolationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Báo Cáo Nội Dung Vi Phạm</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            
-            <div class="modal-body px-0 pt-3 pb-2">
+            <p class="small text-muted mb-3" data-report-target-label></p>
+            <form method="post" action="/Student/Community/Report">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
+                <input type="hidden" name="maDoiTuong" value="" />
                 <div class="mb-3">
-                    <label class="form-label small fw-bold text-dark">Môn học & Chuyên đề:</label>
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <select class="form-select input-apple" id="newPostSubject">
-                                <option value="Toán học" selected>Toán học (Giải tích, Oxyz)</option>
-                                <option value="Vật lí">Vật lí (Dao động, Sóng, Điện)</option>
-                                <option value="Hóa học">Hóa học (Hữu cơ, Este, Kim loại)</option>
-                                <option value="Sinh học">Sinh học (Di truyền, Tiến hóa)</option>
-                                <option value="Tiếng Anh">Tiếng Anh (Ngữ pháp, Đọc hiểu)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <select class="form-select input-apple" id="newPostCategory">
-                                <option value="Hỏi bài tập về nhà" selected>Hỏi bài tập về nhà</option>
-                                <option value="Thảo luận đề thi thử">Thảo luận đề thi thử</option>
-                                <option value="Mẹo bấm máy tính Casio">Mẹo bấm máy tính Casio</option>
-                                <option value="Kinh nghiệm ôn thi THPT">Kinh nghiệm ôn thi THPT</option>
-                            </select>
-                        </div>
-                    </div>
+                    <label class="form-label small fw-bold">Lý do báo cáo <span class="text-danger">*</span></label>
+                    <textarea name="lyDo" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Mô tả nội dung spam, ngôn từ không phù hợp hoặc vi phạm quy định..."></textarea>
                 </div>
-                
-                <div class="mb-3">
-                    <label class="form-label small fw-bold text-dark">Tiêu đề câu hỏi *</label>
-                    <input type="text" class="form-control input-apple" id="newPostTitle" placeholder="Ví dụ: Cách bấm máy tính Casio 580VNX giải nhanh bài toán hàm số..." required />
+                <div class="d-flex gap-2 justify-content-end">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold">Gửi báo cáo</button>
                 </div>
-                
-                <div class="mb-3">
-                    <label class="form-label small fw-bold text-dark">Nội dung chi tiết hoặc đề bài *</label>
-                    <textarea class="form-control input-apple" id="newPostContent" rows="4" placeholder="Nhập chi tiết bài toán, công thức hoặc thắc mắc của bạn..." required></textarea>
-                </div>
-                
-                <div class="p-3 rounded-3 mb-2" style="background: #FFFDF7; border: 1px dashed #FCD34D;">
-                    <div class="small text-muted d-flex align-items-center gap-2">
-                        <span>💡</span>
-                        <span>Mẹo: Đặt câu hỏi rõ ràng giúp giáo viên và các bạn thủ khoa giải đáp nhanh hơn. Bạn sẽ nhận được <strong>+10 XP</strong> khi câu hỏi được gửi lên diễn đàn!</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="d-flex gap-3 pt-3 border-top">
-                <button type="button" class="btn-outline-donet flex-grow-1 py-2" data-bs-dismiss="modal" onclick="closeModal('createPostModal')">Hủy</button>
-                <button type="button" onclick="submitCommunityPost()" class="btn btn-donet-gold flex-grow-1 py-2 fs-6 fw-bold shadow-sm">🚀 Đăng Câu Hỏi Ngay</button>
-            </div>
+            </form>
         </div>
     </div>
 </div>
 
 @section Scripts {
-    <script>
-        function submitCommunityPost() {
-            const titleInput = document.getElementById('newPostTitle');
-            const contentInput = document.getElementById('newPostContent');
-            const subjectSelect = document.getElementById('newPostSubject');
-            
-            const title = titleInput?.value?.trim();
-            const content = contentInput?.value?.trim();
-            const subject = subjectSelect?.value || 'Hỏi bài';
-
-            if (!title) {
-                showToast('Vui lòng nhập tiêu đề câu hỏi!', 'error');
-                titleInput?.focus();
-                return;
-            }
-
-            closeModal('createPostModal');
-
-            // Tạo thẻ bài đăng mới chèn vào đầu diễn đàn
-            const feedContainer = document.querySelector('.col-lg-8 .d-flex.flex-column');
-            if (feedContainer) {
-                const now = new Date();
-                const timeStr = String(now.getDate()).padStart(2, '0') + '/' + 
-                                String(now.getMonth() + 1).padStart(2, '0') + '/' + 
-                                now.getFullYear() + ' ' + 
-                                String(now.getHours()).padStart(2, '0') + ':' + 
-                                String(now.getMinutes()).padStart(2, '0');
-
-                const postCard = document.createElement('div');
-                postCard.className = 'card-donet card-donet-interactive';
-                postCard.style.animation = 'pageFadeIn 0.35s var(--ease-apple) forwards';
-                postCard.innerHTML = `
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-warning text-dark">${subject}</span>
-                            <span class="fw-semibold text-dark">Nguyễn Văn An (Bạn)</span>
-                            <span class="text-muted small">&bull; ${timeStr}</span>
-                        </div>
-                        <span class="text-muted small">1 lượt xem</span>
-                    </div>
-                    <h5 class="fw-bold mb-2">${title}</h5>
-                    <p class="text-muted small mb-3">${content || 'Câu hỏi đang chờ câu trả lời từ cộng đồng và giáo viên...'}</p>
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                        <div class="d-flex gap-2">
-                            <button onclick="showToast('Đã vote hữu ích cho bài viết! +5 XP', 'success')" class="btn-outline-donet py-1 px-3 small">▲ Hữu ích (0)</button>
-                            <button class="btn-outline-donet py-1 px-3 small">Bình luận (0)</button>
-                        </div>
-                        <button onclick="showToast('Báo cáo vi phạm đã được gửi đến ban quản trị.', 'warning')" class="btn btn-sm btn-link text-muted small p-0 text-decoration-none">Báo cáo</button>
-                    </div>
-                `;
-                feedContainer.insertBefore(postCard, feedContainer.firstChild);
-            }
-
-            // Reset form
-            if (titleInput) titleInput.value = '';
-            if (contentInput) contentInput.value = '';
-
-            showToast('Đăng câu hỏi thành công! Bạn nhận được +10 XP thảo luận. ✨', 'success');
-        }
-    </script>
+    <script src="~/js/modules/tv4-community.js" asp-append-version="true"></script>
 }
-

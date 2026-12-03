@@ -34,7 +34,7 @@ Backend lấy ID từ `ICurrentUserService`. Với thao tác biên soạn hoặc
 | Thành phần | Công nghệ và trách nhiệm |
 |---|---|
 | Trình duyệt | Razor Views, Bootstrap hiện có và JavaScript. Hiển thị đồng hồ, ghi lựa chọn nháp, phục hồi khi refresh, báo trạng thái sau khi gửi. |
-| DONET_Academy.Web | ASP.NET Core MVC trên .NET 10. Controller theo Area nhận form có antiforgery token, dùng `Tv1ApiClient` gọi Backend bằng phiên đăng nhập hiện tại, chuyển DTO sang màn hình. |
+| DONET_Academy.Web | ASP.NET Core MVC trên .NET 10. Controller theo Area mở màn hình. JavaScript gửi yêu cầu có antiforgery token tới Web. Web dùng `BackendApiClient` gọi Backend bằng phiên đăng nhập hiện tại. |
 | DONET_Academy.Core | Entities và DTO C#. Tách DTO biên soạn, DTO đề đang thi và DTO kết quả để kiểm soát trường dữ liệu được gửi. |
 | DONET_Academy.Backend | ASP.NET Core API, Identity và các service nghiệp vụ. Backend xác định người thao tác, giờ UTC, quyền, điểm thi, XP và trạng thái cuối. |
 | DONET_Academy.Infrastructure | EF Core và SQL Server. Khóa ngoại, chỉ mục unique, transaction và kiểm soát ghi đồng thời bảo vệ kết quả. InMemory phục vụ trình diễn nhanh. |

@@ -1,6 +1,15 @@
 # Chạy phần TV3 trên máy cá nhân
 
-Nhánh local **TV3**, nền TV1 `0ba69b6`. Dùng .NET SDK 10, hai host Web và Backend theo [hướng dẫn TV1](TV1_INTEGRATION.md). Khi chạy Development bằng InMemoryDemo, dữ liệu được tạo lại mỗi lần mở Backend. Dùng mật khẩu demo do người chạy đặt ở biến môi trường TV1.
+Nhánh **TV3** đã tích hợp `main` tại `7a17211` theo [kiến trúc hai host của nhóm](EVOLVE_01_TEAM_GUIDE.md). Dùng .NET SDK 10 và khởi động Web cùng Backend theo [hướng dẫn TV1](TV1_INTEGRATION.md). Khi chạy Development bằng InMemoryDemo, dữ liệu được tạo lại mỗi lần mở Backend. Dùng mật khẩu demo do người chạy đặt ở biến môi trường TV1.
+
+### Vị trí sửa code
+
+| Công việc | Vị trí |
+|---|---|
+| Trang học sinh, giáo viên và Admin | Controller theo màn hình trong `DONET_Academy.Web/Areas`, view `Views/Shared/Tv3.cshtml`, JavaScript trong `wwwroot/js/modules/tv3-*.js` |
+| Chuyển yêu cầu từ Web tới API | `Tv3DataController` dùng `BackendApiClient`. Trình duyệt gửi yêu cầu cùng origin tới Web, Web chuyển bearer token tới Backend. |
+| API và kiểm tra quyền | `DONET_Academy.Backend/Controllers/Tv3`, route `/api/tv3`. Đăng ký dịch vụ trong `AddTv3Module()`. |
+| DTO, chấm điểm và lưu tiến độ | DTO trong `DONET_Academy.Core/Contracts/Tv3Contracts.cs`. Quy tắc chấm và ghi nhận tiến độ trong `DONET_Academy.Infrastructure/Services`. Cấu hình EF trong `Configurations/Tv3Configuration.cs`. |
 
 ## Chạy và kiểm tra
 
@@ -28,7 +37,7 @@ Mở Web ở cổng 5128 và Backend ở cổng 5129 như hướng dẫn TV1. Đ
 
 Để demo bền vững, đặt DatabaseProvider__Mode=SqlServer và ConnectionStrings__DefaultConnection trỏ đến **database mới dành riêng cho TV3**. Bật Tv1__CreateSchema=true ở lần chạy đầu để EF tạo schema. Chỉ bật Tv1__SeedDemo khi chạy Development cần dữ liệu mẫu. Kiểm thử SQL sử dụng đúng cách khởi tạo này.
 
-Với bản sao SQL Server từ TV1 ở commit `0ba69b6`, chạy `sqlcmd -I -b -S <instance> -d <database-copy> -i scripts/TV3_Upgrade_From_TV1.sql` khi ứng dụng đã dừng ghi. Script đối chiếu khóa ngoại cũ, điền khóa còn thiếu từ quan hệ đã lưu và hủy giao dịch nếu hai mã mâu thuẫn hoặc vi phạm ràng buộc mới. Với database đã có schema TV3 của vòng demo trước, dùng `scripts/TV3_Upgrade_Drafts.sql`. Bản tạo mới dùng EnsureCreated. Đề và câu hỏi cũ thiếu chủ sở hữu hoặc bản đề đã chốt cần được Admin rà soát trước khi công bố.
+Với bản sao SQL Server từ TV1 ở commit `0ba69b6` hoặc từ mô hình `main` ở `7a17211` chưa có TV3, chạy `sqlcmd -I -b -S <instance> -d <database-copy> -i scripts/TV3_Upgrade_From_TV1.sql` khi ứng dụng đã dừng ghi. Script đối chiếu khóa ngoại cũ, điền khóa còn thiếu từ quan hệ đã lưu và hủy giao dịch nếu hai mã mâu thuẫn hoặc vi phạm ràng buộc mới. Với database đã có schema TV3 của vòng demo trước, dùng `scripts/TV3_Upgrade_Drafts.sql` để bổ sung cột TV3. Các script này chỉ nâng cấp schema của TV3. Bản tạo mới dùng EnsureCreated. Đề và câu hỏi cũ thiếu chủ sở hữu hoặc bản đề đã chốt cần được Admin rà soát trước khi công bố.
 
 ## Cách lưu và áp dụng quy tắc
 

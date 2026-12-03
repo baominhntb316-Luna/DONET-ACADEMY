@@ -56,5 +56,27 @@ namespace DONET_Academy.Core.Enums
         VanDung = 3,
         VanDungCao = 4
     }
+
+    public enum TrangThaiPhienHoc
+    {
+        ChuaDienRa = 0,
+        DangDienRa = 1,
+        DaHoanThanh = 2,
+        VangMat = 3
+    }
+
+    public enum TrangThaiYeuCauHuy
+    {
+        ChoDuyet = 0,
+        DaDuyet = 1,
+        TuChoi = 2
+    }
+
+    public enum TrangThaiBaoCao
+    {
+        ChoXuLy = 0,
+        DaXuLy = 1,
+        TuChoi = 2
+    }
 }
 

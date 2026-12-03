@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Core.Entities
 {
@@ -111,6 +112,8 @@ namespace DONET_Academy.Core.Entities
         public string NoiDung { get; set; } = string.Empty;
         public DateTime NgayDang { get; set; } = DateTime.UtcNow;
         public int LuotXem { get; set; } = 0;
+        public int DiemVote { get; set; } = 0;
+        public bool DaXoaAn { get; set; } = false;
         public bool TrangThai { get; set; } = true;
 
         public virtual ICollection<BinhLuan> BinhLuans { get; set; } = new List<BinhLuan>();
@@ -131,6 +134,7 @@ namespace DONET_Academy.Core.Entities
         [Required]
         public string NoiDung { get; set; } = string.Empty;
         public DateTime NgayBinhLuan { get; set; } = DateTime.UtcNow;
+        public bool DaXoaAn { get; set; } = false;
     }
 
     [Table("Vote")]
@@ -187,6 +191,10 @@ namespace DONET_Academy.Core.Entities
         public int MaDoiTuong { get; set; }
         [Required, MaxLength(500)]
         public string LyDo { get; set; } = string.Empty;
+        public TrangThaiBaoCao TrangThai { get; set; } = TrangThaiBaoCao.ChoXuLy;
+        public int? AdminXuLy { get; set; }
+        [MaxLength(500)]
+        public string? GhiChuXuLy { get; set; }
         public bool DaXuLy { get; set; } = false;
         public DateTime NgayTao { get; set; } = DateTime.UtcNow;
     }

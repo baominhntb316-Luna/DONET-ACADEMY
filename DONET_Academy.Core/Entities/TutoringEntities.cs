@@ -42,6 +42,11 @@ namespace DONET_Academy.Core.Entities
         public double TiLeHoanTien { get; set; } = 1.0; // 100%
         [MaxLength(250)]
         public string? MoTa { get; set; }
+        public DateTime HieuLucTu { get; set; } = DateTime.UtcNow;
+        public bool TrangThai { get; set; } = true;
+
+        public bool DuDieuKienHoan(DateTime thoiGianBatDauBuoiHoc, DateTime thoiDiemYeuCau) =>
+            (thoiGianBatDauBuoiHoc - thoiDiemYeuCau).TotalHours >= SoGioTruocBuoiHoc;
 
         public virtual ICollection<DatLich> DatLichs { get; set; } = new List<DatLich>();
     }
@@ -66,6 +71,7 @@ namespace DONET_Academy.Core.Entities
         public decimal GiaTien { get; set; }
 
         public TrangThaiDatLich TrangThai { get; set; } = TrangThaiDatLich.DaDat;
+        public int? NguoiHuy { get; set; }
 
         public virtual PhienHoc1V1? PhienHoc1V1 { get; set; }
         public virtual KhoanTamGiu? KhoanTamGiu { get; set; }
@@ -81,10 +87,15 @@ namespace DONET_Academy.Core.Entities
         public int MaDatLich { get; set; }
         public virtual DatLich? DatLich { get; set; }
 
+        [MaxLength(100)]
+        public string MaPhong { get; set; } = string.Empty;
         [MaxLength(500)]
         public string LinkPhongHoc { get; set; } = "https://meet.donet.academy/room-101";
+        public DateTime? GioVaoHocSinh { get; set; }
+        public DateTime? GioVaoGiaoVien { get; set; }
         public DateTime? ThoiGianVaoThucTe { get; set; }
         public DateTime? KetThucThucTe { get; set; }
+        public TrangThaiPhienHoc TrangThai { get; set; } = TrangThaiPhienHoc.ChuaDienRa;
         public bool DaHoanThanhNghiemThu { get; set; } = false;
         [MaxLength(500)]
         public string? GhiChuBuoiHoc { get; set; }
@@ -105,7 +116,10 @@ namespace DONET_Academy.Core.Entities
 
         [Column(TypeName = "decimal(18,0)")]
         public decimal SoTienDuocHoan { get; set; } = 0;
-        public bool DaDuyet { get; set; } = true;
+        public bool DungHan { get; set; } = false;
+        public TrangThaiYeuCauHuy TrangThai { get; set; } = TrangThaiYeuCauHuy.ChoDuyet;
+        public int? NguoiDuyet { get; set; }
+        public bool DaDuyet { get; set; } = false;
 
         public virtual HoanTien? HoanTien { get; set; }
     }

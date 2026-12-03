@@ -1,0 +1,57 @@
+using DONET_Academy.Backend.BackgroundJobs;
+using DONET_Academy.Backend.Services;
+using DONET_Academy.Core.Interfaces;
+using DONET_Academy.Infrastructure.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace DONET_Academy.Backend.Extensions;
+
+/// <summary>
+/// Điểm đăng ký DI tách biệt theo từng thành viên (TV1–TV5) trong kiến trúc evolve_01.
+/// Mỗi thành viên chỉ cần mở rộng hàm AddTvXModule của riêng mình (hoặc tạo file TvXModuleExtensions.cs riêng)
+/// để hạn chế tối đa xung đột Git trong Program.cs.
+/// </summary>
+public static class TeamModuleExtensions
+{
+    public static IServiceCollection AddTv1Module(this IServiceCollection services)
+    {
+        services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped<AccountService>();
+        services.AddScoped<AccountEmailService>();
+        services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        return services;
+    }
+
+    public static IServiceCollection AddTv2Module(this IServiceCollection services)
+    {
+        // TV2: Đăng ký LearningService, CombinationService, AiTutorService tại đây.
+        return services;
+    }
+
+    public static IServiceCollection AddTv3Module(this IServiceCollection services)
+    {
+        services.AddScoped<MissionProgressService>();
+        services.AddScoped<AttemptCompletion>();
+        services.AddScoped<Tv3Transaction>();
+        services.AddHostedService<ExpiredDraftWorker>();
+        return services;
+    }
+
+    public static IServiceCollection AddTv4Module(this IServiceCollection services)
+    {
+        // TV4 (Minh): Gia sư 1-1, Lịch rảnh, Đặt lịch + Escrow, Phiên học, Hủy 48h, Đánh giá, Cộng đồng & Kiểm duyệt
+        services.AddScoped<ITutoringService, TutoringService>();
+        services.AddScoped<ICancellationService, CancellationService>();
+        services.AddScoped<ICommunityService, CommunityService>();
+        services.TryAddScoped<IWalletService, FallbackWalletServiceAdapter>();
+        services.AddHostedService<SessionAutoCompletionService>();
+        return services;
+    }
+
+    public static IServiceCollection AddTv5Module(this IServiceCollection services)
+    {
+        // TV5: Đăng ký IWalletService, IPremiumWalletService, IRevenueReportService tại đây.
+        return services;
+    }
+}
