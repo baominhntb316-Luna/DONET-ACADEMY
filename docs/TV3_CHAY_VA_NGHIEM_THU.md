@@ -1,5 +1,21 @@
 # Chạy phần TV3 trên máy cá nhân
 
+## Đánh giá bản `03e19f7` trên nhánh TV3
+
+Thang điểm 10 đánh giá mức sẵn sàng cho đồ án. Điểm dựa trên đọc code và thao tác Chrome bằng tài khoản thử. Góc nhìn giáo viên và học sinh là đánh giá mô phỏng. Bài thử dùng khung máy tính 1280 px và điện thoại 390 px.
+
+| Vai trò | Hạng mục | Điểm | Căn cứ |
+|---|---|---:|---|
+| Dev senior | Tách FE/BE và bảo trì | 8,5 | Web chỉ tham chiếu Core, gọi Backend qua HTTP. Chấm thi và ghi tiến độ có service riêng. Một số quy tắc giao bài, kiểm tra quyền và truy vấn EF vẫn nằm cùng action. |
+| Dev senior | Toàn vẹn dữ liệu và khả năng chịu tải | 7 | Gửi lại bài và nhận thưởng lặp cho kết quả nhất quán. Hai học sinh có thể nộp đồng thời. Còn lỗi ghi đè nháp giữa hai tab, truy vấn danh sách chưa phân trang và chưa đo thời gian phản hồi của cả lớp. |
+| Giáo viên | Soạn và xuất bản đề | 7 | Có mức độ, hình minh họa, lời giải và lưu trữ câu hỏi. Phải nhập thứ tự, trọng số từng câu và lưu nháp rồi xuất bản. Màn hình ghép đề chưa cho thấy ngay mỗi câu quy ra bao nhiêu điểm. |
+| Giáo viên | Giao và chấm bài | 8 | Đã giao hai loại bài và chấm 8,5/10 kèm nhận xét. API chặn giáo viên khác và lượt lưu điểm từ tab cũ. Việc chọn từng người trong danh sách toàn trường khó kiểm soát khi có nhiều học sinh trùng tên. |
+| Học sinh | Luyện thi và nộp đề | 7 | Một tab giữ đáp án khi tải lại, hỗ trợ nhảy đến câu và cảnh báo trước khi nộp thiếu. Cùng lượt thi ở hai tab có thể mất đáp án đã báo lưu thành công. |
+| Học sinh | Bài tập và phản hồi | 8,5 | Nộp đề một lần, thấy trạng thái đã gửi, nhận được điểm và nhận xét của giáo viên. Nháp tự luận khôi phục trên cùng trình duyệt, chưa theo học sinh sang thiết bị khác. |
+| Học sinh | Nhiệm vụ và XP | 8 | Có tiến độ và nút nhận thưởng. Bộ tích hợp xác nhận 90 lên 110 XP khi gửi yêu cầu nhận lặp. Trang chưa cho biết còn thiếu bao nhiêu XP để đạt cấp kế tiếp. |
+
+**Lỗi cần ưu tiên trước kỳ thi tính điểm.** Mở cùng lượt thi trong hai tab trước khi chọn đáp án. Ở tab A chọn đúng câu đầu trị giá 4 điểm và chờ báo đã lưu trên máy chủ. Ở tab B chọn đúng câu thứ hai trị giá 3 điểm và chờ cùng thông báo. API chỉ còn đáp án câu thứ hai. Nộp từ tab B được 3/10. Mỗi tab gửi toàn bộ bản nháp đang giữ và máy chủ thay thế toàn bộ danh sách. Tiêu chí sửa là hai thay đổi trên hai câu khác nhau đều được giữ; nếu hai tab đổi cùng một câu, người dùng cần biết lựa chọn nào được dùng.
+
 Nhánh **TV3** đã tích hợp `main` tại `7a17211` theo [kiến trúc hai host của nhóm](EVOLVE_01_TEAM_GUIDE.md). Dùng .NET SDK 10 và khởi động Web cùng Backend theo [hướng dẫn TV1](TV1_INTEGRATION.md). Khi chạy Development bằng InMemoryDemo, dữ liệu được tạo lại mỗi lần mở Backend. Dùng mật khẩu demo do người chạy đặt ở biến môi trường TV1.
 
 ### Vị trí sửa code
