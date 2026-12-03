@@ -1,11 +1,7 @@
+using DONET_Academy.Core.Interfaces;
+
 namespace DONET_Academy.Backend.Services;
 
-public interface ICurrentUserService
-{
-    int GetCurrentUserId();
-    int GetCurrentStudentId();
-    int GetCurrentTeacherId();
-}
 public sealed class CurrentUserService(IHttpContextAccessor accessor) : ICurrentUserService
 {
     private int Read(string claim)
@@ -15,6 +11,7 @@ public sealed class CurrentUserService(IHttpContextAccessor accessor) : ICurrent
             throw new UnauthorizedAccessException("Không có hồ sơ phù hợp.");
         return id;
     }
+
     public int GetCurrentUserId() => Read("donet:user");
     public int GetCurrentStudentId() => Read("donet:student");
     public int GetCurrentTeacherId() => Read("donet:teacher");

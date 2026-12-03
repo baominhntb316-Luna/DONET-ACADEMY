@@ -1,10 +1,4 @@
-@using DONET_Academy.Core.Contracts
-@inject DONET_Academy.Web.Services.Tv1ApiClient Tv1Api
-@{
-    var optionsResult = await Tv1Api.SendAsync<RegistrationOptionsDto>(System.Net.Http.HttpMethod.Get,"api/profiles/options",anonymous:true);
-    var options = optionsResult.Value ?? new RegistrationOptionsDto(new(),new(),new());
-}
-@* Partial View: Modal Đăng Nhập & Đăng Ký Tài Khoản DONET ACADEMY *@
+@* Partial View: Modal Đăng Nhập & Đăng Ký Tài Khoản DONET ACADEMY (Lazy-load danh mục qua /Account/RegistrationOptions để không chặn render trang) *@
 <div class="modal fade modal-apple-blur" id="donetAuthModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content auth-modal-content border-0 shadow-lg">
@@ -88,11 +82,15 @@
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-dark">Khối lớp *</label>
-                                <select name="MaKhoiLop" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Grades){<option value="@item.Id">@item.Name</option>}</select>
+                                <select name="MaKhoiLop" id="regStudentGrade" class="form-select input-apple" required>
+                                    <option value="">Đang tải khối lớp...</option>
+                                </select>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-dark">Tổ hợp môn quan tâm *</label>
-                                <select name="MaToHopMon" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Combinations){<option value="@item.Id">@item.Name</option>}</select>
+                                <select name="MaToHopMon" id="regStudentCombination" class="form-select input-apple" required>
+                                    <option value="">Đang tải tổ hợp...</option>
+                                </select>
                             </div>
                         </div>
                         <div class="row g-3 mb-4">
@@ -133,7 +131,9 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-dark">Môn giảng dạy chính *</label>
-                                <select name="MaMonHoc" class="form-select input-apple" required><option value="">Chọn</option>@foreach(var item in options.Subjects){<option value="@item.Id">@item.Name</option>}</select>
+                                <select name="MaMonHoc" id="regTeacherSubject" class="form-select input-apple" required>
+                                    <option value="">Đang tải môn học...</option>
+                                </select>
                             </div>
                         </div>
                         <div class="row g-3 mb-3">

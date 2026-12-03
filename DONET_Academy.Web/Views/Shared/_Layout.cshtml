@@ -4,6 +4,9 @@
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var isTeacher = currentArea == "Teacher";
     var isStudent = currentArea == "Student";
+    var isAuthenticatedUser = User.Identity?.IsAuthenticated == true && !User.IsInRole("Admin");
+    var userDisplayName = User.Identity?.Name ?? (isTeacher ? "Giảng Viên" : "Học Sinh");
+    var userHomeDashboard = User.IsInRole("GiaoVien") ? "/Teacher/Dashboard" : "/Student/Dashboard";
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -66,27 +69,35 @@
 
                 <!-- Khu vực 3: Cụm Bé Chim Hoàng Anh & Auth Capsule (ĐẶT BÊN TRÁI NÚT TRANG CHỦ / MENU ĐIỀU HƯỚNG) -->
                 <div class="auth-mascot-capsule me-auto my-1" id="authMascotCapsule">
-                    <!-- Bong bóng lời nhắc thông minh: Căn phía trên, tự động tắt ngay khi hover hoặc click -->
-                    <div class="mascot-speech-bubble" id="mascotBubble">
+                    <!-- Bong bóng lời nhắc thông minh: Căn góc 3 giờ, tự động tắt ngay khi hover/click hoặc đã đăng nhập -->
+                    <div class="mascot-speech-bubble @(isAuthenticatedUser ? "bubble-hidden" : "")" id="mascotBubble">
                         <span class="bubble-text">Học cùng tớ nhé! ✨</span>
                         <div class="bubble-tail"></div>
                     </div>
 
                     <!-- Khung chứa dạng viên nang (Capsule) chứa Bé Chim 2D Rigging và dải nút Auth -->
                     <div class="mascot-dock-container" id="mascotDockContainer">
-                        <!-- Bé Chim Hoàng Anh 2D SVG Rigging: Click sẽ yên vị bên trái nút Đăng Nhập -->
-                        <div class="mascot-avatar-trigger oriole-rig-trigger" id="mascotHeaderAvatar" title="Bé Chim Hoàng Anh — Bấm để mở Đăng Nhập / Đăng Ký">
+                        <!-- Bé Chim Hoàng Anh 2D SVG Rigging: Click sẽ yên vị bên trái dải nút -->
+                        <div class="mascot-avatar-trigger oriole-rig-trigger" id="mascotHeaderAvatar" title="Bé Chim Hoàng Anh — Bấm để mở thao tác nhanh">
                             @await Html.PartialAsync("_MascotOrioleRig", new ViewDataDictionary(ViewData) { { "Size", "header" } })
                         </div>
 
-                        <!-- Dải nút Đăng Nhập / Đăng Ký mở rộng khi click hoặc hover -->
+                        <!-- Dải nút mở rộng khi click hoặc hover -->
                         <div class="auth-buttons-reveal" id="authButtonsReveal">
-                            <button type="button" class="btn-auth-switch" onclick="openAuthModal('login')">
-                                Đăng Nhập
-                            </button>
-                            <button type="button" class="btn-auth-switch btn-auth-register" onclick="openAuthModal('register')">
-                                Đăng Ký
-                            </button>
+                            @if (isAuthenticatedUser)
+                            {
+                                <a href="/Account/Profile" class="btn-auth-switch text-decoration-none">Hồ Sơ</a>
+                                <a href="@userHomeDashboard" class="btn-auth-switch btn-auth-register text-decoration-none">Cổng Học</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn-auth-switch" onclick="openAuthModal('login')">
+                                    Đăng Nhập
+                                </button>
+                                <button type="button" class="btn-auth-switch btn-auth-register" onclick="openAuthModal('register')">
+                                    Đăng Ký
+                                </button>
+                            }
                         </div>
                     </div>
                 </div>
@@ -161,16 +172,34 @@
                             </li>
                         }
 
-                        @if (isStudent || isTeacher)
+                        @if (isAuthenticatedUser)
                         {
-                            <!-- Profile Pill khi đã trong phân hệ -->
+                            <!-- Thông báo thời gian thực (SignalR -> SSE) tích hợp gọn trên Navbar -->
                             <li class="nav-item ms-xl-2">
-                                <a href="@(isTeacher ? "/Teacher/Dashboard" : "/Student/Dashboard")" class="d-inline-flex align-items-center gap-2 p-1 pe-3 bg-white border rounded-pill shadow-sm text-dark text-decoration-none">
-                                    <span class="badge bg-warning text-dark rounded-circle p-1">👤</span>
-                                    <span class="fw-bold small">
-                                        @(isTeacher ? "ThS. Văn Bình" : "Nguyễn Văn An")
-                                    </span>
+                                <a href="/Account/Notifications" class="nav-link-dynamic d-inline-flex align-items-center gap-1" title="Trung tâm thông báo">
+                                    <span>Thông báo</span>
+                                    <span id="tv1Unread" class="badge bg-danger rounded-pill d-none" style="font-size: 0.72rem;"></span>
                                 </a>
+                            </li>
+
+                            <!-- Dropdown Hồ sơ & Đăng xuất chuẩn DONET -->
+                            <li class="nav-item dropdown ms-xl-1">
+                                <button type="button" class="d-inline-flex align-items-center gap-2 p-1 pe-3 bg-white border rounded-pill shadow-sm text-dark dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <span class="badge bg-warning text-dark rounded-circle px-2 py-1 fw-bold">@(string.IsNullOrEmpty(userDisplayName) ? "U" : userDisplayName[..1].ToUpperInvariant())</span>
+                                    <span class="fw-bold small">@userDisplayName</span>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" style="border-radius: 16px;">
+                                    <li><a class="dropdown-item small fw-semibold" href="@userHomeDashboard">Bảng Điều Khiển</a></li>
+                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Profile">Hồ Sơ Cá Nhân</a></li>
+                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Notifications">Thông Báo</a></li>
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <form action="/Account/Logout" method="post" class="px-2">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="dropdown-item small text-danger fw-bold rounded-2">Đăng Xuất</button>
+                                        </form>
+                                    </li>
+                                </ul>
                             </li>
                         }
                     </ul>
@@ -188,19 +217,30 @@
 
     <!-- Partial View Modal Đăng nhập / Đăng ký chi tiết -->
     @await Html.PartialAsync("_AuthModal")
-    @if (User.Identity?.IsAuthenticated == true && !User.IsInRole("Admin"))
+    @if (isAuthenticatedUser)
     {
-        <div class="position-fixed bottom-0 end-0 m-3 p-2 bg-white shadow rounded d-flex gap-2 align-items-center" style="z-index:1030">
-            <a href="/Account/Profile" class="btn btn-sm btn-outline-dark">Hồ sơ</a>
-            <a href="/Account/Notifications" class="btn btn-sm btn-outline-dark">Thông báo <span id="tv1Unread"></span></a>
-            <form action="/Account/Logout" method="post">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Đăng xuất</button></form>
-        </div>
         <script>
-            async function refreshTv1Count(){
-                try { const r=await fetch('/Account/NotificationCount',{cache:'no-store'}); if(r.ok){const d=await r.json();document.getElementById('tv1Unread').textContent=d.unread||'';} } catch {}
+            async function refreshTv1Count() {
+                try {
+                    const r = await fetch('/Account/NotificationCount', { cache: 'no-store' });
+                    if (r.ok) {
+                        const d = await r.json();
+                        const badge = document.getElementById('tv1Unread');
+                        if (badge) {
+                            const count = d.unread || 0;
+                            badge.textContent = count > 0 ? count : '';
+                            badge.classList.toggle('d-none', count <= 0);
+                        }
+                    }
+                } catch {}
             }
-            refreshTv1Count(); setInterval(refreshTv1Count,30000);
-            if(window.EventSource){ const stream=new EventSource('/Account/NotificationStream'); stream.onmessage=refreshTv1Count; window.addEventListener('pagehide',()=>stream.close(),{once:true}); }
+            refreshTv1Count();
+            setInterval(refreshTv1Count, 30000);
+            if (window.EventSource) {
+                const stream = new EventSource('/Account/NotificationStream');
+                stream.onmessage = refreshTv1Count;
+                window.addEventListener('pagehide', () => stream.close(), { once: true });
+            }
         </script>
     }
 

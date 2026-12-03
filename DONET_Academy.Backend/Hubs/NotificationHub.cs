@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
-using DONET_Academy.Backend.Services;
+using DONET_Academy.Core.Interfaces;
 
 namespace DONET_Academy.Backend.Hubs;
 

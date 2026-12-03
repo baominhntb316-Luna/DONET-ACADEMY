@@ -1,5 +1,6 @@
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using DONET_Academy.Backend.Hubs;
 using Microsoft.AspNetCore.SignalR;
