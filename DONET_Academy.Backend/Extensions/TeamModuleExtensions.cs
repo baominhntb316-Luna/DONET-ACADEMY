@@ -1,5 +1,8 @@
+using DONET_Academy.Backend.BackgroundJobs;
 using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Interfaces;
+using DONET_Academy.Infrastructure.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DONET_Academy.Backend.Extensions;
 
@@ -34,7 +37,12 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv4Module(this IServiceCollection services)
     {
-        // TV4 (Minh): Đăng ký TutoringService, CancellationService, CommunityService tại đây.
+        // TV4 (Minh): Gia sư 1-1, Lịch rảnh, Đặt lịch + Escrow, Phiên học, Hủy 48h, Đánh giá, Cộng đồng & Kiểm duyệt
+        services.AddScoped<ITutoringService, TutoringService>();
+        services.AddScoped<ICancellationService, CancellationService>();
+        services.AddScoped<ICommunityService, CommunityService>();
+        services.TryAddScoped<IWalletService, FallbackWalletServiceAdapter>();
+        services.AddHostedService<SessionAutoCompletionService>();
         return services;
     }
 

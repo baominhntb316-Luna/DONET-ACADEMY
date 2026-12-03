@@ -51,12 +51,12 @@
                 <div class="card-donet">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h6 class="fw-bold mb-0">Chính Sách Hủy Buổi 48 Giờ (ChinhSachHuy)</h6>
-                        <span class="badge bg-warning text-dark">Module TV4</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối API TV4</span>
                     </div>
-                    <p class="small text-muted mb-2">
+                    <p class="small text-muted mb-3">
                         Quy tắc chuẩn UML: Hủy trước <strong>48 giờ</strong> hoàn <strong>100%</strong> về ví; hủy muộn sau 48 giờ hoàn <strong>0%</strong> (quyết toán đền bù giáo viên).
                     </p>
-                    <div class="small text-muted">Sẽ kết nối trực tiếp tới <code>PUT /api/tutoring/cancellations/admin/policy</code> khi triển khai TV4.</div>
+                    <a href="/Admin/Moderation?tab=cancellations" class="btn-donet py-1 px-3 small text-decoration-none">Quản lý Chính sách &amp; Duyệt hủy 48h</a>
                 </div>
 
                 <div class="card-donet">
@@ -73,11 +73,12 @@
                 <div class="card-donet">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h6 class="fw-bold mb-0">Kiểm Duyệt Vi Phạm &amp; Cấp Độ XP</h6>
-                        <span class="badge bg-light text-dark border">TV3 &amp; TV4</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">TV4 Sẵn sàng</span>
                     </div>
-                    <p class="small text-muted mb-0">
-                        Xử lý <code>BaoCaoViPham</code> (ẩn mềm bài đăng/bình luận) do TV4 đảm nhiệm; cấu hình mốc <code>CapDo</code> XP do TV3 đảm nhiệm.
+                    <p class="small text-muted mb-3">
+                        Xử lý <code>BaoCaoViPham</code> (ẩn mềm bài đăng/bình luận) đã nối trực tiếp Backend API TV4; cấu hình mốc <code>CapDo</code> XP do TV3 đảm nhiệm.
                     </p>
+                    <a href="/Admin/Moderation?tab=reports" class="btn-outline-donet py-1 px-3 small text-decoration-none">Mở Hàng chờ Báo cáo Vi phạm</a>
                 </div>
             </div>
         </div>

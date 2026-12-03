@@ -1,73 +1,315 @@
-@model List<DONET_Academy.Core.Entities.HoSoGiaoVien>
+@model List<DONET_Academy.Core.Contracts.TutorListItemDto>
+@using DONET_Academy.Core.Contracts
 @{
     ViewData["Title"] = "Tìm Gia Sư Luyện Thi 1-1";
+    var myBookings = ViewBag.MyBookings as List<BookingDto> ?? new();
+    var subjects = ViewBag.Subjects as List<LookupDto> ?? new();
+    int? filterMonHoc = ViewBag.FilterMonHoc as int?;
+    string? filterSearch = ViewBag.FilterSearch as string;
+    decimal? filterMaxPrice = ViewBag.FilterMaxPrice as decimal?;
+    var activeTab = ViewBag.ActiveTab as string ?? "tutors";
 }
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Dịch Vụ Gia Sư Luyện Thi 1-1 Trực Tuyến</h2>
-            <p class="text-muted mb-0">Học trực tiếp cùng giáo viên trường chuyên và thủ khoa đại học</p>
+            <h2 class="fw-bold mb-1">Gia Sư Luyện Thi 1-1 Trực Tuyến</h2>
+            <p class="text-muted mb-0">Học trực tiếp cùng giáo viên đã xác minh, học phí tạm giữ an toàn qua ví DONET</p>
         </div>
-        <div class="card p-2 px-3 border-0 bg-warning text-dark small rounded-pill fw-semibold">
-            Chính sách hoàn tiền: Hủy trước 48 giờ hoàn 100%
+        <div class="px-3 py-2 rounded-pill small fw-semibold" style="background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;">
+            Chính sách hủy: Trước 48 giờ hoàn 100% học phí
         </div>
     </div>
 
-    <div class="row g-4">
-        @foreach (var gv in Model)
-        {
-            <div class="col-md-6">
-                <div class="card-donet card-donet-interactive h-100">
-                    <div class="d-flex gap-3 mb-3">
-                        <img src="~/images/avatar_teacher1.png" onerror="this.src='/images/mascot_oriole.png'" class="rounded-circle border" width="70" height="70" style="object-fit:cover;" />
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <h5 class="fw-bold mb-0">@gv.NguoiDung?.HoTen</h5>
-                                <span class="badge bg-success small">Đã xác minh</span>
-                            </div>
-                            <div class="text-warning small my-1">
-                                ★ @gv.DanhGiaTB <span class="text-muted">(@gv.SoNamKinhNghiem năm kinh nghiệm)</span>
-                            </div>
-                            <div class="text-muted small">@gv.BangCapChungChi</div>
-                        </div>
-                    </div>
-                    
-                    <p class="text-muted small mb-3">@gv.GioiThieu</p>
+    <partial name="_ErrorBanner" />
 
-                    <!-- Subjects & Rate -->
-                    <div class="d-flex flex-wrap gap-2 mb-3">
-                        @foreach (var m in gv.GiaoVien_MonHocs)
-                        {
-                            <span class="badge bg-light text-dark border">
-                                @m.MonHoc?.TenMonHoc: <strong>@m.GiaTienMoiGio.ToString("N0") đ/buổi</strong>
-                            </span>
-                        }
-                    </div>
+    <!-- Điều hướng 2 tab: Tìm gia sư / Lịch học 1-1 của tôi -->
+    <ul class="nav nav-pills gap-2 mb-4" id="tutorTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link rounded-pill px-4 fw-semibold @(activeTab == "tutors" ? "active bg-warning text-dark" : "bg-white text-dark border")"
+                    id="tab-tutors-btn" data-bs-toggle="pill" data-bs-target="#tab-tutors" type="button" role="tab">
+                Tìm Gia Sư (@Model.Count)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link rounded-pill px-4 fw-semibold @(activeTab == "bookings" ? "active bg-warning text-dark" : "bg-white text-dark border")"
+                    id="tab-bookings-btn" data-bs-toggle="pill" data-bs-target="#tab-bookings" type="button" role="tab">
+                Lịch Học 1-1 Của Tôi (@myBookings.Count)
+            </button>
+        </li>
+    </ul>
 
-                    <!-- Available Slots -->
-                    <h6 class="fw-bold small text-muted mb-2">LỊCH RẢNH TUẦN NÀY:</h6>
-                    <div class="d-flex flex-column gap-2 mb-4">
-                        @foreach (var s in gv.LichRanhGiaoViens.Where(l => l.TrangThai == DONET_Academy.Core.Enums.TrangThaiLichRanh.Trong))
-                        {
-                            <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded border">
-                                <span class="small fw-semibold">@s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") - @s.ThoiGianKetThuc.ToString("HH:mm")</span>
-                                <a href="/Student/Tutors/Book/@s.MaLichRanh" class="btn-donet py-1 px-3 small">Đặt ca này</a>
-                            </div>
-                        }
-                        @if (!gv.LichRanhGiaoViens.Any(l => l.TrangThai == DONET_Academy.Core.Enums.TrangThaiLichRanh.Trong))
-                        {
-                            <div class="small text-muted py-2">Hiện tại giáo viên đã kín lịch tuần này.</div>
-                        }
+    <div class="tab-content">
+        <!-- TAB 1: DANH SÁCH GIA SƯ & CA RẢNH -->
+        <div class="tab-pane fade @(activeTab == "tutors" ? "show active" : "")" id="tab-tutors" role="tabpanel">
+            <form method="get" action="/Student/Tutors" class="card-donet mb-4">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Từ khóa (tên giáo viên, môn học)</label>
+                        <input type="text" name="search" value="@filterSearch" class="form-control input-apple" placeholder="Ví dụ: Toán, ThS. Bình..." />
                     </div>
-
-                    <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
-                        <span class="small text-muted">Bảo lãnh ví: Tạm giữ tiền an toàn</span>
-                        <button class="btn-outline-donet py-1 px-3 small">Xem hồ sơ đầy đủ</button>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Môn học</label>
+                        <select name="maMonHoc" class="form-select input-apple">
+                            <option value="">Tất cả môn học</option>
+                            @foreach (var s in subjects)
+                            {
+                                <option value="@s.Id" selected="@(filterMonHoc == s.Id)">@s.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Học phí tối đa (VNĐ)</label>
+                        <input type="number" name="maxPrice" value="@filterMaxPrice" min="50000" step="10000" class="form-control input-apple" placeholder="Ví dụ: 250000" />
+                    </div>
+                    <div class="col-md-2 d-flex gap-2">
+                        <button type="submit" class="btn-donet w-100 py-2">Lọc</button>
+                        <a href="/Student/Tutors" class="btn-outline-donet py-2 px-3 text-decoration-none">Xóa</a>
                     </div>
                 </div>
-            </div>
-        }
+            </form>
+
+            @if (Model.Count == 0)
+            {
+                ViewData["EmptyTitle"] = "Chưa tìm thấy gia sư phù hợp";
+                ViewData["EmptyDescription"] = "Hãy thử thay đổi bộ lọc môn học hoặc mức học phí tối đa.";
+                ViewData["EmptyActionText"] = "Xem tất cả gia sư";
+                ViewData["EmptyActionUrl"] = "/Student/Tutors";
+                <partial name="_EmptyState" />
+            }
+            else
+            {
+                <div class="row g-4">
+                    @foreach (var gv in Model)
+                    {
+                        <div class="col-md-6">
+                            <div class="card-donet card-donet-interactive h-100 d-flex flex-column">
+                                <div class="d-flex gap-3 mb-3">
+                                    <img src="~/images/avatar_teacher1.png" onerror="this.src='/images/mascot_oriole.png'" class="rounded-circle border" width="68" height="68" style="object-fit:cover;" alt="@gv.HoTen" />
+                                    <div class="flex-grow-1">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <h5 class="fw-bold mb-0">@gv.HoTen</h5>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đã xác minh</span>
+                                        </div>
+                                        <div class="small my-1 fw-semibold" style="color: #D97706;">
+                                            @gv.DanhGiaTB.ToString("0.0") / 5.0
+                                            <span class="text-muted fw-normal">(@gv.TongDanhGia đánh giá · @gv.SoNamKinhNghiem năm kinh nghiệm)</span>
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(gv.BangCapChungChi))
+                                        {
+                                            <div class="text-muted small">@gv.BangCapChungChi</div>
+                                        }
+                                    </div>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(gv.GioiThieu))
+                                {
+                                    <p class="text-muted small mb-3">@gv.GioiThieu</p>
+                                }
+
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    @foreach (var m in gv.MonDays)
+                                    {
+                                        <span class="badge bg-light text-dark border fw-normal px-2 py-1">
+                                            @m.TenMonHoc: <strong>@m.GiaTienMoiGio.ToString("N0") đ/buổi</strong>
+                                        </span>
+                                    }
+                                </div>
+
+                                <h6 class="fw-bold small text-muted mb-2 text-uppercase">Ca rảnh sắp tới (@gv.LichRanhs.Count)</h6>
+                                <div class="d-flex flex-column gap-2 mb-3">
+                                    @foreach (var s in gv.LichRanhs.Take(4))
+                                    {
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 bg-light rounded-3 border">
+                                            <div class="small">
+                                                <div class="fw-semibold text-dark">@s.TenMonHoc — @s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @s.ThoiGianKetThuc.ToString("HH:mm") UTC</div>
+                                                <div class="text-muted">@s.GiaTien.ToString("N0") đ / buổi</div>
+                                            </div>
+                                            <a href="/Student/Tutors/Book/@s.MaLichRanh" class="btn-donet py-1 px-3 small text-decoration-none">Đặt ca này</a>
+                                        </div>
+                                    }
+                                    @if (gv.LichRanhs.Count == 0)
+                                    {
+                                        <div class="small text-muted py-2">Giáo viên hiện chưa mở thêm ca trống mới.</div>
+                                    }
+                                </div>
+
+                                <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center small text-muted">
+                                    <span>Ký quỹ Escrow an toàn qua ví DONET</span>
+                                    <span>Quyết toán sau nghiệm thu</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- TAB 2: LỊCH HỌC 1-1 CỦA TÔI -->
+        <div class="tab-pane fade @(activeTab == "bookings" ? "show active" : "")" id="tab-bookings" role="tabpanel">
+            @if (myBookings.Count == 0)
+            {
+                ViewData["EmptyTitle"] = "Bạn chưa đặt lịch học 1-1 nào";
+                ViewData["EmptyDescription"] = "Chọn một khung giờ rảnh từ các giáo viên đã xác minh để bắt đầu luyện thi 1-1.";
+                ViewData["EmptyActionText"] = "Tìm gia sư ngay";
+                ViewData["EmptyActionUrl"] = "/Student/Tutors";
+                <partial name="_EmptyState" />
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var b in myBookings)
+                    {
+                        var hoursLeft = (b.ThoiGianBatDau - DateTime.UtcNow).TotalHours;
+                        var statusBadge = b.TrangThai switch
+                        {
+                            "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                            "DangDienRa" => "bg-primary-subtle text-primary border border-primary-subtle",
+                            "HoanThanh" => "bg-success-subtle text-success border border-success-subtle",
+                            "DaHuy" => "bg-secondary-subtle text-secondary border",
+                            _ => "bg-light text-dark border"
+                        };
+                        <div class="card-donet">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                                <div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="fw-bold text-dark">Lịch #@b.MaDatLich — @b.TenMonHoc</span>
+                                        <span class="badge @statusBadge">@b.TrangThai</span>
+                                        @if (b.DaCoYeuCauHuy)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Yêu cầu hủy: @b.TrangThaiYeuCauHuy</span>
+                                        }
+                                    </div>
+                                    <div class="small text-muted">
+                                        Giáo viên: <strong class="text-dark">@b.TenGiaoVien</strong> ·
+                                        Thời gian: <strong class="text-dark">@b.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @b.ThoiGianKetThuc.ToString("HH:mm") UTC</strong> ·
+                                        Học phí: <strong class="text-dark">@b.GiaTien.ToString("N0") đ</strong>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(b.MaPhong))
+                                    {
+                                        <div class="small text-muted mt-1">
+                                            Mã phòng: <code>@b.MaPhong</code>
+                                            @if (!string.IsNullOrWhiteSpace(b.LinkPhongHoc))
+                                            {
+                                                <span> · <a href="@b.LinkPhongHoc" target="_blank" rel="noopener noreferrer">Mở liên kết phòng</a></span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if (b.MaPhienHoc.HasValue && (b.TrangThai == "DaDat" || b.TrangThai == "DangDienRa"))
+                                    {
+                                        <form method="post" action="/Student/Tutors/JoinSession" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maPhienHoc" value="@b.MaPhienHoc.Value" />
+                                            <button type="submit" class="btn-donet py-1 px-3 small">Vào phòng học</button>
+                                        </form>
+                                    }
+
+                                    @if ((b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan") && !b.DaCoYeuCauHuy && hoursLeft > 0)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#cancelBookingModal"
+                                                data-booking-id="@b.MaDatLich"
+                                                data-subject="@b.TenMonHoc"
+                                                data-start="@b.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") UTC"
+                                                data-hours-left="@hoursLeft.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-policy-hours="@b.SoGioBaoTruocHuy">
+                                            Yêu cầu hủy
+                                        </button>
+                                    }
+
+                                    @if (b.TrangThai == "HoanThanh" && !b.DaDanhGia)
+                                    {
+                                        <button type="button"
+                                                class="btn-donet py-1 px-3 small"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#reviewBookingModal"
+                                                data-booking-id="@b.MaDatLich"
+                                                data-teacher="@b.TenGiaoVien"
+                                                data-subject="@b.TenMonHoc">
+                                            Đánh giá buổi học
+                                        </button>
+                                    }
+                                    else if (b.DaDanhGia)
+                                    {
+                                        <span class="badge bg-light text-muted border align-self-center py-2 px-3">Đã đánh giá</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
     </div>
 </div>
 
+<!-- Modal Yêu cầu hủy buổi học 48h -->
+<div class="modal fade modal-apple-blur" id="cancelBookingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Gửi Yêu Cầu Hủy Buổi Học</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <p class="small text-muted mb-2" data-cancel-summary></p>
+            <div data-cancel-policy-hint class="alert alert-light border rounded-4 small mb-3"></div>
+            <form method="post" action="/Student/Tutors/RequestCancel" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDatLich" value="" />
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Lý do hủy buổi học <span class="text-danger">*</span></label>
+                    <textarea name="lyDoHuy" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Nhập lý do cụ thể để Admin xét duyệt hoàn tiền..."></textarea>
+                </div>
+                <div class="d-flex gap-2 justify-content-end">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Quay lại</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi yêu cầu hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Đánh giá buổi học 1-5 sao -->
+<div class="modal fade modal-apple-blur" id="reviewBookingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Đánh Giá Chất Lượng Buổi Học</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <p class="small text-muted mb-3" data-review-title></p>
+            <form method="post" action="/Student/Tutors/SubmitReview" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDatLich" value="" />
+                <input type="hidden" name="soSao" value="5" />
+                <div class="mb-3">
+                    <label class="form-label small fw-bold d-block">Chọn số sao</label>
+                    <div class="d-flex gap-2 mb-2">
+                        @for (var star = 1; star <= 5; star++)
+                        {
+                            <button type="button" class="btn btn-warning text-dark fw-bold rounded-pill px-3" data-star-value="@star">@star sao</button>
+                        }
+                    </div>
+                    <div class="small text-muted" data-star-label>5/5 — Xuất sắc, rất tận tâm</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Nhận xét về giáo viên</label>
+                    <textarea name="binhLuan" class="form-control input-apple" rows="3" maxlength="1000" placeholder="Chia sẻ cảm nhận về cách giảng bài, sự nhiệt tình của giáo viên..."></textarea>
+                </div>
+                <div class="d-flex gap-2 justify-content-end">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Để sau</button>
+                    <button type="submit" class="btn-donet px-4" data-loading-text="Đang gửi...">Gửi đánh giá</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+}
