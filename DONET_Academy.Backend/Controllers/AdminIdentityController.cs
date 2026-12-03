@@ -57,13 +57,14 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
     [HttpPut("teachers/{id:int}/subjects/{subjectId:int}/review")]
     public async Task<IActionResult> ReviewSubject(int id, int subjectId, ReviewTeacherRequest request)
     {
-        var subject = await db.GiaoVien_MonHocs.Include(x => x.HoSoGiaoVien).SingleOrDefaultAsync(x => x.MaHoSoGiaoVien == id && x.MaMonHoc == subjectId);
-        if (subject == null) return NotFound();
-        if (subject.HoSoGiaoVien!.TrangThaiDuyet != TrangThaiHoSoGiaoVien.DaDuyet) return Conflict("Hồ sơ giáo viên chưa được duyệt.");
+        var teacher = await db.HoSoGiaoViens.FindAsync(id);
+        var subject = await db.GiaoVien_MonHocs.FindAsync(id, subjectId);
+        if (teacher == null || subject == null) return NotFound();
+        if (teacher.TrangThaiDuyet != TrangThaiHoSoGiaoVien.DaDuyet) return Conflict("Hồ sơ giáo viên chưa được duyệt.");
         if (subject.TrangThaiDuyet != TrangThaiHoSoGiaoVien.ChoDuyet) return Conflict("Môn dạy đã được xử lý.");
         subject.TrangThaiDuyet = request.Approve ? TrangThaiHoSoGiaoVien.DaDuyet : TrangThaiHoSoGiaoVien.TuChoi;
         await db.SaveChangesAsync();
-        await notifications.TaoThongBaoAsync(subject.HoSoGiaoVien.MaNguoiDung,"Kết quả duyệt môn dạy",request.Approve ? "Môn dạy đã được duyệt." : "Môn dạy chưa được duyệt.");
+        await notifications.TaoThongBaoAsync(teacher.MaNguoiDung,"Kết quả duyệt môn dạy",request.Approve ? "Môn dạy đã được duyệt." : "Môn dạy chưa được duyệt.");
         return NoContent();
     }
     [HttpGet("settings")]
