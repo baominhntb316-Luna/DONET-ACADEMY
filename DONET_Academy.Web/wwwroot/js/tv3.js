@@ -1,0 +1,426 @@
+import { layout } from './tv3-layout.js';
+const host = document.querySelector('#tv3');
+const root = document.querySelector('#tv3-content');
+const status = document.querySelector('#tv3-status');
+const page = host.dataset.page;
+const setHeading=layout(host,page);
+const defaultHeading=host.querySelector('h1').textContent;
+const defaultTip=host.querySelector('.study-heading p').textContent;
+const token = host.querySelector('input[name="__RequestVerificationToken"]').value;
+
+async function api(path, body, update = false) {
+    const response = await fetch('/tv3/data/' + path + (update ? '?update=true' : ''), body === undefined ? {} : {
+        method: 'POST', headers: {'Content-Type':'application/json', RequestVerificationToken:token}, body:JSON.stringify(body)
+    });
+    if (!response.ok || response.redirected) {
+        const error = await response.json().catch(() => ({}));
+        const failure=new Error(error.message || 'Phiên đăng nhập đã hết hoặc yêu cầu chưa thành công.');
+        failure.status=response.status;
+        throw failure;
+    }
+    return response.json();
+}
+function el(tag, text, parent) {
+    const node = document.createElement(tag);
+    if (text !== null) node.textContent = text;
+    parent.append(node);
+    return node;
+}
+function panel(title) {
+    const section = el('section', null, root);
+    section.className = 'study-panel';
+    el('h2',title,section).className = 'h5 mb-3';
+    return section;
+}
+function button(parent, title, action) {
+    const btn = el('button', title, parent);
+    btn.type = 'button';
+    btn.className = 'study-action me-2 my-2';
+    btn.onclick = async () => {
+        btn.disabled = true;
+        try { status.textContent = ''; await action(); }
+        catch (err) { status.textContent = err.message; status.scrollIntoView({block:'nearest'}); }
+        finally { btn.disabled = false; }
+    };
+    return btn;
+}
+function field(parent, label, type='text', initial='') {
+    const wrap = el('label',label,parent);
+    wrap.className = 'd-block mb-2';
+    const input = el(type==='textarea'?'textarea':'input',null,wrap);
+    if(type!=='textarea') input.type=type;
+    input.className='form-control'; input.value=initial;
+    return input;
+}
+function select(parent,label,items,multiple=false) {
+    const wrap=el('label',label,parent); wrap.className='d-block mb-2';
+    const node=el('select',null,wrap); node.className='form-select'; node.multiple=multiple;
+    items.forEach(item=>{ el('option',item.name,node).value=item.id; });
+    return node;
+}
+function navigate(hash) { location.hash=hash; }
+async function saved(path,body,update=false) {
+    await api(path,body,update); await render(); status.textContent='Đã lưu.';
+}
+async function start(examId,assignmentId=null) {
+    const data=await api('exams/'+examId+'/attempts',{assignmentId});
+    navigate('room/'+data.id);
+}
+async function historyList(examNames=new Map(), recent=null) {
+    const box=panel('Lịch sử làm bài');
+    const rows=recent??await api('attempts');
+    if(!rows.length) el('p','Chưa có lượt thi.',box);
+    for(const row of rows) {
+        const line=el('article',null,box); line.className='study-row';
+        const info=el('div',null,line); el('h3',examNames.get(row.examId)??('Lượt thi '+row.id),info);
+        el('p',(page==='admin'?row.student+' · ':'')+(row.submitted?'Đã nộp · '+row.score+' điểm':row.expired?'Đã hết giờ':'Đang làm')+' · Lượt '+row.id,info).className='study-meta';
+        if(row.submitted) button(line,'Xem kết quả',()=>navigate('result/'+row.id));
+        else if(page==='exams' && (!row.expired || row.hasDraft)) button(line,row.expired?'Chấm bản đã lưu':'Làm tiếp',()=>navigate('room/'+row.id));
+    }
+}
+let timer;
+function questionImage(parent,url) {
+    if (!url) return;
+    const image=el('img',null,parent);
+    image.alt='Hình minh họa của câu hỏi'; image.style.maxWidth='100%'; image.src=url;
+}
+async function room(id) {
+    const data=await api('attempts/'+id);
+    const key='tv3:draft:'+data.student+':'+id;
+    function discardDraft() { try { localStorage.removeItem(key); } catch {} }
+    if(data.submitted) {discardDraft(); return navigate('result/'+id);}
+    function showExpired() {
+        clearInterval(timer);
+        root.replaceChildren();
+        discardDraft();
+        setHeading(data.title,'Thời gian làm bài đã kết thúc.');
+        const ended=panel('Lượt thi đã hết hạn');
+        el('p','Hệ thống chưa ghi nhận bài nộp trong thời gian làm bài.',ended);
+        button(ended,'Về danh sách',()=>navigate('')).classList.add('primary');
+    }
+    if(data.expired && data.draft?.length) {
+        await api('attempts/'+id+'/submit',{answers:[]});
+        discardDraft(); return navigate('result/'+id);
+    }
+    if(data.expired) return showExpired();
+    setHeading(data.title,'Hết giờ, hệ thống chấm các đáp án đã được máy chủ lưu.'+
+        (data.assignmentId?' Khi nộp, bài được gửi cho giáo viên.':''));
+    const box=panel('Bài làm của bạn');
+    const tools=el('div',null,box);tools.className='study-tools';
+    const count=el('strong','',tools), clock=el('strong','',tools);
+    const jump=el('nav',null,box);jump.className='jump-list';jump.setAttribute('aria-label','Chuyển đến câu hỏi');
+    const jumps=[];
+    function updateCount() {
+        const answered=data.questions.filter(q=>q.options.some(o=>o.id===draft[q.id])).length;
+        count.textContent='Đã chọn '+answered+'/'+data.questions.length+' câu';
+        jumps.forEach(({q,i,btn})=>{
+            const done=q.options.some(o=>o.id===draft[q.id]);
+            btn.classList.toggle('answered',done);btn.textContent=(i+1)+(done?' ✓':'');
+            btn.setAttribute('aria-label','Đến câu '+(i+1)+(done?', đã chọn':', còn trống'));
+        });
+        return answered;
+    }
+    let draft=Object.fromEntries((data.draft??[]).map(a=>[a.questionId,a.optionId]));
+    try { draft=JSON.parse(localStorage.getItem(key)) ?? draft; } catch { /* use server draft */ }
+    const syncNotice=el('p','',box); syncNotice.setAttribute('role','status');
+    const serialize=()=>Object.entries(draft).map(([q,o])=>({questionId:+q,optionId:o}));
+    let sync=Promise.resolve(), version=0;
+    function saveDraft() {
+        const change=++version;
+        syncNotice.textContent='Đang lưu đáp án…';
+        sync=sync.then(async()=>{
+            if(change!==version) return;
+            try {
+                await api('attempts/'+id+'/draft',{answers:serialize()});
+                if(change===version) syncNotice.textContent='Đã lưu đáp án trên máy chủ.';
+            } catch {
+                if(change===version) syncNotice.textContent='Chưa đồng bộ được đáp án. Kiểm tra mạng và nộp lại trước hạn.';
+            }
+        });
+    }
+    data.questions.forEach((q,i)=>{
+        const group=el('fieldset',null,box);group.className='study-question';group.tabIndex=-1;
+        el('legend','Câu '+(i+1)+'. '+q.text,group);
+        questionImage(group,q.image);
+        const btn=el('button','',jump);btn.type='button';btn.onclick=()=>group.focus();
+        jumps.push({q,i,btn});
+        for(const o of q.options) {
+            const label=el('label',null,group); label.className='study-option';
+            const option=el('input',null,label); option.type='radio'; option.name='q'+q.id;
+            option.checked=draft[q.id]===o.id; label.append(' '+o.text);
+            option.onchange=()=>{draft[q.id]=o.id; try { localStorage.setItem(key,JSON.stringify(draft)); } catch { status.textContent='Trình duyệt không lưu được nháp trên máy này.'; } updateCount(); saveDraft();};
+        }
+    });
+    updateCount();
+    let sending=false;
+    async function submit() {
+        if(sending) return;
+        sending=true;
+        try {
+            await api('attempts/'+id+'/submit',{answers:Object.entries(draft).map(([q,o])=>({questionId:+q,optionId:o}))});
+            discardDraft(); navigate('result/'+id);
+        } catch(error) {
+            const actual=await api('attempts/'+id).catch(()=>null);
+            if(actual?.submitted) { discardDraft(); navigate('result/'+id); return; }
+            if(actual?.expired && box.isConnected) return showExpired();
+            throw error;
+        } finally {sending=false;}
+    }
+    button(box,data.assignmentId?'Nộp bài cho giáo viên':'Nộp bài thi',()=>{
+        const missing=data.questions.length-updateCount();
+        if(confirm(missing?'Còn '+missing+' câu trống. Nộp bài với các câu này được 0 điểm?':'Bạn đã trả lời đủ. Nộp bài để xem kết quả?')) return submit();
+    }).classList.add('primary');
+    const deadline=performance.now()+Date.parse(data.expires)-Date.parse(data.serverNow);
+    function tick() {
+        const seconds=Math.max(0,Math.ceil((deadline-performance.now())/1000));
+        clock.textContent='Thời gian còn lại '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+        clock.classList.toggle('time-low',seconds<=60);
+        if(seconds===0) {clearInterval(timer); submit().catch(e=>status.textContent=e.message);}
+    }
+    timer=setInterval(tick,500); tick();
+}
+async function result(id) {
+    const r=await api('attempts/'+id+'/result'), box=panel(r.title);
+    setHeading('Kết quả bài thi',r.title);
+    el('strong',r.score+'/'+r.maxScore+' điểm',box).className='score-value';
+    if(r.assignmentId) {
+        el('p',r.delivered?'Đã gửi bài cho giáo viên.':'Bài thi đã chấm. Bài tập chưa được gửi cho giáo viên.',box);
+        if(!r.delivered && (page==='assignments'||page==='exams'))
+            button(box,'Nộp bài cho giáo viên',()=>saved('assignments/'+r.assignmentId+'/submissions',{attemptId:+id})).classList.add('primary');
+    }
+    el('p','Trả lời đúng '+r.correct+' trong '+r.total+' câu. Mở từng câu để xem lời giải.',box);
+    for(const [index,q] of r.questions.entries()) {
+        const item=el('details',null,box);item.className='review-answer';
+        const summary=el('summary',null,item);
+        const state=q.selected==null?'skipped':(q.isCorrect??(q.points>0))?'correct':'incorrect';
+        const labels={skipped:'Bỏ trống',correct:'Đúng',incorrect:'Chưa đúng'};
+        el('span',labels[state],summary).className='study-state '+state;
+        summary.append(' Câu '+(index+1)+'. '+q.text);
+        questionImage(item,q.image);
+        el('p','Bạn chọn: '+(q.selected??'Bỏ trống')+' · Đáp án đúng: '+q.answer,item);
+        el('p',q.explanation+' · '+Number(q.points.toFixed(2))+' điểm',item);
+    }
+    button(box,'Quay lại danh sách',()=>navigate(page==='admin'?(location.hash.endsWith('/grading')?'grading':'history'):''));
+}
+async function assignmentList(staff=false) {
+    const rows=await api('assignments');
+    if(!rows.length) el('p','Chưa có bài tập.',panel('Danh sách bài tập'));
+    for(const row of rows) {
+        const box=panel(row.title); el('p',row.instructions,box);
+        el('p','Hạn nộp '+new Date(/Z$/.test(row.due)?row.due:row.due+'Z').toLocaleString('vi-VN'),box);
+        const overdue=Date.parse(row.due.replace(/Z?$/,'Z'))<Date.now();
+        if(!staff && !row.submissions.length && overdue) el('strong','Đã hết hạn nộp',box);
+        if(!staff && !row.submissions.length && !overdue) {
+            if(row.examId) {
+                if(!row.attemptId) button(box,'Làm bài thi của bài tập',()=>start(row.examId,row.id)).classList.add('primary');
+                if(row.attemptId) {
+                    el('p','Đã làm xong đề. Bấm xác nhận để gửi bài tập cho giáo viên.',box);
+                    button(box,'Xác nhận nộp bài tập',()=>saved('assignments/'+row.id+'/submissions',{attemptId:row.attemptId})).classList.add('primary');
+                }
+            } else {
+                const essay=field(box,'Nội dung bài nộp','textarea');
+                const key='tv3:essay:'+host.dataset.account+':'+row.id;
+                const notice=el('small','',box);
+                try { essay.value=localStorage.getItem(key)??''; } catch {}
+                if(essay.value) notice.textContent='Đã khôi phục nháp trên máy này.';
+                essay.oninput=()=>{
+                    try { localStorage.setItem(key,essay.value); notice.textContent='Đã lưu nháp trên máy này.'; }
+                    catch { notice.textContent='Trình duyệt chưa lưu được nháp. Giữ trang mở đến khi nộp.'; }
+                };
+                button(box,'Nộp bài tập',async()=>{
+                    if(!essay.value.trim()){essay.focus();throw Error('Nhập lời giải trước khi nộp bài.');}
+                    await api('assignments/'+row.id+'/submissions',{essay:essay.value});
+                    try { localStorage.removeItem(key); } catch {}
+                    await render(); status.textContent='Đã gửi bài tự luận cho giáo viên.';
+                }).classList.add('primary');
+            }
+        }
+        if(staff && !row.submissions.length) el('p','Chưa có bài nộp.',box);
+        for(const sub of row.submissions) {
+            el('h3','Bài nộp của '+sub.student,box).className='h6 mt-3';
+            if(sub.essay) el('p',sub.essay,box);
+            if(sub.attemptId) button(box,'Bài thi liên kết',()=>navigate('result/'+sub.attemptId+(page==='admin'?'/grading':'')));
+            el('p',sub.score===null?'Chờ chấm':'Điểm '+sub.score+'/10 · '+sub.comment,box);
+            if(staff) {
+                const score=field(box,'Điểm (0–10)','number',sub.score??''), comment=field(box,'Nhận xét','textarea',sub.comment??'');
+                button(box,'Lưu điểm',async()=>{
+                    if(score.value==='' || +score.value<0 || +score.value>10) {score.focus();throw Error('Nhập điểm từ 0 đến 10.');}
+                    try {
+                        await saved('submissions/'+sub.id+'/grade',{score:+score.value,comment:comment.value,revision:sub.revision},true);
+                    } catch(error) {
+                        if(error.status===409) throw Error('Điểm đã được sửa ở phiên khác. Tải lại trang để xem điểm mới trước khi chấm tiếp.');
+                        throw error;
+                    }
+                });
+            }
+        }
+    }
+}
+async function assignmentsStaff() {
+    const [subjects,roster,exams]=await Promise.all([api('subjects'),api('roster'),api('exams')]);
+    const rows=await api('assignments');
+    const box=panel('Giao bài tập');
+    const pick=select(box,'Bài giao',[{id:0,name:'Tạo mới'},...rows.map(r=>({id:r.id,name:r.title}))]);
+    const title=field(box,'Tiêu đề'), subject=select(box,'Môn học',subjects);
+    const teacher=page==='admin'?select(box,'Giáo viên phụ trách',roster.teachers):null;
+    const recipients=el('fieldset',null,box);
+    el('legend','Người nhận bài',recipients).className='h6';
+    const list=el('div',null,recipients);list.className='recipient-list';
+    const students=roster.students.map(s=>{
+        const label=el('label',null,list), input=el('input',null,label);
+        input.type='checkbox';input.value=s.id;label.append(s.name);return input;
+    });
+    const exam=select(box,'Loại bài',[{id:'',name:'Tự luận văn bản'},...exams.filter(e=>e.published).map(e=>({id:e.id,name:e.title}))]);
+    const due=field(box,'Hạn nộp theo giờ địa phương','datetime-local'), instructions=field(box,'Hướng dẫn','textarea');
+    pick.onchange=()=>{
+        const row=rows.find(x=>x.id===+pick.value);
+        title.value=row?.title??''; instructions.value=row?.instructions??'';
+        if(row) {
+            subject.value=row.subjectId; exam.value=row.examId??''; if(teacher) teacher.value=row.teacherId;
+            const time=new Date(row.due.replace(/Z?$/,'Z'));
+            due.value=new Date(time-time.getTimezoneOffset()*60000).toISOString().slice(0,16);
+        } else due.value='';
+        for(const item of students) item.checked=row?.recipients.includes(+item.value)??false;
+    };
+    button(box,'Lưu bài giao',()=>{
+        if(!title.value.trim()) {title.focus();throw Error('Nhập tiêu đề bài tập.');}
+        if(!students.some(s=>s.checked)) {list.querySelector('input')?.focus();throw Error('Chọn ít nhất một người nhận bài.');}
+        if(!due.value || new Date(due.value)<=new Date()) {due.focus();throw Error('Chọn hạn nộp trong tương lai.');}
+        return saved('assignments'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+subject.value,teacherId:teacher?+teacher.value:null,
+        students:students.filter(o=>o.checked).map(o=>+o.value),examId:exam.value?+exam.value:null,
+        due:new Date(due.value).toISOString(),instructions:instructions.value},!!+pick.value);
+    }).classList.add('primary');
+    await assignmentList(true);
+}
+async function bank() {
+    const [subjects,questions,exams]=await Promise.all([api('subjects'),api('questions'),api('exams')]);
+    const qbox=panel('Biên soạn câu hỏi');
+    const qsel=select(qbox,'Câu hỏi',[{id:0,name:'Tạo mới'},...questions.map(q=>({id:q.id,name:q.text}))]);
+    const subject=select(qbox,'Môn',subjects), text=field(qbox,'Nội dung','textarea');
+    const difficulty=select(qbox,'Mức độ',['Nhận biết','Thông hiểu','Vận dụng','Vận dụng cao'].map((name,i)=>({id:i+1,name})));
+    difficulty.value=2;
+    const image=field(qbox,'Đường dẫn ảnh HTTPS (tùy chọn)','url');
+    const opts=['A','B','C','D'].map(c=>field(qbox,'Lựa chọn '+c));
+    const correct=select(qbox,'Đáp án đúng',['A','B','C','D'].map((name,id)=>({id,name})));
+    const explanation=field(qbox,'Giải thích','textarea');
+    qsel.onchange=()=>{
+        const q=questions.find(x=>x.id===+qsel.value);
+        text.value=q?.text??''; explanation.value=q?.explanation??'';
+        difficulty.value=q?.difficulty??2; image.value=q?.image??''; archive.disabled=!q;
+        if(q?.subjectId) subject.value=q.subjectId;
+        opts.forEach((v,i)=>v.value=q?.options[i]?.text??'');
+        correct.value=q?Math.max(0,q.options.findIndex(o=>o.correct)):0;
+    };
+    button(qbox,'Lưu câu hỏi',()=>saved('questions'+(+qsel.value?'/'+qsel.value:''),{subjectId:+subject.value,text:text.value,
+        options:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value},!!+qsel.value));
+    const archive=button(qbox,'Lưu trữ câu hỏi',()=>{
+        if(confirm('Ngừng dùng câu hỏi này trong đề mới? Các lượt thi cũ vẫn xem được.'))
+            return saved('questions/'+qsel.value+'/archive',{});
+    });
+    archive.disabled=true;
+    const box=panel('Ghép đề thi');
+    const pick=select(box,'Đề',[{id:0,name:'Tạo mới'},...exams.map(x=>({id:x.id,name:x.title}))]);
+    const title=field(box,'Tên đề'), course=select(box,'Môn',subjects), minutes=field(box,'Số phút','number',45), max=field(box,'Điểm tối đa','number',10);
+    el('p','Nhập thứ tự và trọng số cho các câu muốn đưa vào đề.',box);
+    const items=questions.map(q=>{
+        const line=el('div',q.text,box); line.className='border-top py-2';
+        return {q,order:field(line,'Thứ tự','number'),weight:field(line,'Trọng số','number',1)};
+    });
+    pick.onchange=()=>{
+        const exam=exams.find(e=>e.id===+pick.value);
+        title.value=exam?.title??''; if(exam) course.value=exam.subjectId;
+        minutes.value=exam?.minutes??45; max.value=exam?.maxScore??10;
+        items.forEach(item=>{
+            const index=exam?.items.findIndex(e=>e.questionId===item.q.id)??-1;
+            item.order.value=index<0?'':index+1; item.weight.value=exam?.items[index]?.weight??1;
+        });
+        if(exam?.items.some(i=>!questions.some(q=>q.id===i.questionId)))
+            status.textContent='Đề có câu đã lưu trữ. Khi lưu nháp lại, hãy chọn câu thay thế.';
+    };
+    button(box,'Lưu đề nháp',()=>{
+        const picked=items.filter(i=>i.order.value).sort((a,b)=>a.order.value-b.order.value);
+        if(new Set(picked.map(i=>+i.order.value)).size!==picked.length || picked.some(i=>+i.order.value<=0)) throw Error('Thứ tự phải dương và khác nhau.');
+        return saved('exams'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+course.value,minutes:+minutes.value,
+            maxScore:+max.value,items:picked.map(i=>({questionId:i.q.id,weight:+i.weight.value}))},!!+pick.value);
+    });
+    exams.filter(e=>!e.published).forEach(e=>button(box,'Xuất bản '+e.title,()=>saved('exams/'+e.id+'/publish',{})));
+}
+async function settings() {
+    const data=await api('settings'), box=panel('Nhiệm vụ ngày');
+    const template=select(box,'Mẫu nhiệm vụ',[{id:0,name:'Tạo mẫu mới'},...data.templates]);
+    const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',[{id:'exam',name:'Hoàn thành đề'},{id:'assignment',name:'Nộp bài tập'}]);
+    const reward=field(box,'XP thưởng','number',20);
+    template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
+    button(box,'Lưu mẫu',async()=>{
+        const result=await api('templates'+(+template.value?'/'+template.value:''),{name:name.value,condition:condition.value,reward:+reward.value},!!+template.value);
+        const item={id:result.id,name:name.value,condition:condition.value,reward:+reward.value};
+        const previous=data.templates.find(t=>t.id===item.id);
+        if(previous) Object.assign(previous,item); else data.templates.push(item);
+        let option=[...template.options].find(o=>+o.value===item.id);
+        if(!option) option=el('option',item.name,template);
+        option.value=item.id; option.textContent=item.name; template.value=item.id;
+        template.dispatchEvent(new Event('change')); status.textContent='Đã lưu mẫu nhiệm vụ.';
+    });
+    const date=field(box,'Ngày áp dụng','date',new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()));
+    const target=field(box,'Số lần cần hoàn thành','number',1);
+    const schedule=button(box,'Giao mẫu đang chọn cho ngày này',()=>saved('daily',{templateId:+template.value,day:date.value,target:+target.value}));
+    schedule.disabled=!+template.value;
+    template.addEventListener('change',()=>schedule.disabled=!+template.value);
+    data.daily.forEach(m=>{el('h3',m.name+' · '+m.day.slice(0,10),box).className='h6';m.progress.forEach(p=>el('p',p.student+' · '+p.count+'/'+m.target+(p.claimed?' · Đã nhận':''),box));});
+    const levels=panel('Cấp độ'), level=select(levels,'Chọn cấp',[{id:0,name:'Tạo cấp mới'},...data.levels]);
+    const levelName=field(levels,'Tên cấp'), threshold=field(levels,'XP tối thiểu','number');
+    level.onchange=()=>{const l=data.levels.find(l=>l.id===+level.value);levelName.value=l?.name??'';threshold.value=l?.threshold??0;};
+    button(levels,'Lưu cấp độ',()=>saved('levels'+(+level.value?'/'+level.value:''),{name:levelName.value,threshold:+threshold.value},!!+level.value));
+}
+async function render() {
+    clearInterval(timer); root.replaceChildren(); status.textContent=''; setHeading(defaultHeading,defaultTip);
+    const [mode,id]=location.hash.slice(1).split('/');
+    if(mode==='room' && /^\d+$/.test(id)) return room(id);
+    if(mode==='result' && /^\d+$/.test(id)) return result(id);
+    if(page==='assignments') return assignmentList();
+    if(page==='grading') return assignmentsStaff();
+    if(page==='bank') return bank();
+    if(page==='admin') {
+        const sections=[['settings','Nhiệm vụ & cấp độ'],['bank','Ngân hàng đề'],['grading','Bài tập'],['history','Bài làm']];
+        const active=sections.some(([key])=>key===mode)?mode:'settings';
+        const nav=el('nav',null,root);nav.className='task-switch';nav.setAttribute('aria-label','Quản lý học tập');
+        sections.forEach(([key,label])=>{const a=el('a',label,nav);a.href='#'+key;if(key===active)a.setAttribute('aria-current','page');});
+        if(active==='settings') return settings();if(active==='bank')return bank();if(active==='grading')return assignmentsStaff();return historyList();
+    }
+    if(page==='missions') {
+        const data=await api('me/missions'),box=panel(data.xp+' XP · '+(data.level??'Chưa có cấp'));
+        if(!data.missions.length) el('p','Chưa có nhiệm vụ.',box);
+        data.missions.forEach(m=>{
+            const entry=el('article',null,box);entry.className='review-answer';el('h3',m.name,entry).className='h6';
+            const progress=el('progress',null,entry);progress.max=m.target;progress.value=m.count;progress.setAttribute('aria-label',m.name);
+            el('p',m.count+'/'+m.target+' lần hoàn thành · Thưởng '+m.reward+' XP · '+m.day.slice(0,10),entry);
+            if(m.claimed) el('span','Đã nhận thưởng',entry).className='study-state correct';
+            else if(m.count>=m.target) button(entry,'Nhận XP',()=>saved('me/missions/'+m.id+'/claim',{})).classList.add('primary');
+        });
+        return;
+    }
+    const [exams,recent]=await Promise.all([api('exams'),api('attempts')]);
+    const box=panel('Đề luyện tập');
+    if(!exams.length) {
+        el('p','Chưa có đề luyện tập được xuất bản.',box);
+        const tasks=el('a','Xem bài tập được giao',box);
+        tasks.href='/Student/Assignments';tasks.className='study-action';
+    }
+    for(const exam of exams) {
+        const line=el('article',null,box);line.className='study-row';
+        const info=el('div',null,line);el('h3',exam.title,info);
+        el('p',exam.items.length+' câu hỏi · '+exam.minutes+' phút · Thang điểm '+exam.maxScore,info).className='study-meta';
+        button(line,'Vào làm bài',()=>start(exam.id)).classList.add('primary');
+    }
+    const help=el('details',null,box);help.className='study-help';el('summary','Lần đầu luyện thi?',help);
+    el('p','Chọn “Vào làm bài” để bắt đầu tính giờ hoặc mở lại lượt luyện còn hạn. Chọn đáp án rồi bấm “Nộp bài thi” để xem điểm.',help);
+    await historyList(new Map(exams.map(e=>[e.id,e.title])),recent);
+}
+function refresh() {
+    render().catch(e=>{
+        status.textContent=e.message;
+        button(status,'Thử tải lại',refresh);
+    });
+}
+window.addEventListener('hashchange',refresh);
+refresh();

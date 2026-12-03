@@ -62,7 +62,9 @@ app.Use(async (context, next) =>
     var action = context.GetRouteValue("action")?.ToString();
     var tv1 = area == "Admin" && controller is ("Account" or "Users" or "TeacherVerifications" or "Settings" or "Dashboard");
     var legacy = (area is "Student" or "Teacher") || (area == "Admin" && !tv1);
-    if (legacy)
+    var tv3 = area == "Student" && controller is ("Exams" or "Missions" or "Assignments" or "Dashboard") ||
+        area == "Teacher" && controller is ("Grading" or "ExamBank") || area == "Admin" && controller == "Academics";
+    if (legacy && !tv3)
     {
         var role = area == "Student" ? Tv1Roles.Student : area == "Teacher" ? Tv1Roles.Teacher : Tv1Roles.Admin;
         if (context.User.Identity?.IsAuthenticated != true) { await context.ChallengeAsync(); return; }

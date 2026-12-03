@@ -75,6 +75,7 @@ namespace DONET_Academy.Infrastructure.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            Tv3Configuration.Configure(builder);
             builder.ApplyConfiguration(new Tv1AccountConfiguration());
             builder.Entity<ApplicationUser>().HasOne(u => u.NguoiDung).WithMany().HasForeignKey(u => u.MaNguoiDung).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<ApplicationUser>().HasIndex(u => u.MaNguoiDung).IsUnique().HasFilter("[MaNguoiDung] IS NOT NULL");

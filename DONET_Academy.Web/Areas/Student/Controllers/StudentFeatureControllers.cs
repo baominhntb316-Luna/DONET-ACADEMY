@@ -12,12 +12,9 @@ public sealed class CoursesController(Tv1ApiClient api) : LegacyDemoController(a
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]
-public sealed class ExamsController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class ExamsController : Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<BoDe>>("Index", null);
-    public Task<IActionResult> Take(int id) => DemoAsync<BoDe>("Take", $"?id={id}");
-    public Task<IActionResult> Result(int id) => DemoAsync<BoDe>("Result", $"?id={id}");
-    [HttpPost] public IActionResult Submit(int examId) => RedirectToAction("Result",new { id=examId });
+    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "exams");
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]
@@ -28,9 +25,9 @@ public sealed class TutorsController(Tv1ApiClient api) : LegacyDemoController(ap
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]
-public sealed class AssignmentsController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class AssignmentsController : Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<BaiTapGiao>>("Index", null);
+    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "assignments");
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]
@@ -40,9 +37,9 @@ public sealed class WalletController(Tv1ApiClient api) : LegacyDemoController(ap
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]
-public sealed class MissionsController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class MissionsController : Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<TienDoNhiemVu>>("Index", null, ("Student",typeof(HoSoHocSinh)));
+    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "missions");
 }
 
 [Area("Student"), Authorize(Roles="HocSinh")]

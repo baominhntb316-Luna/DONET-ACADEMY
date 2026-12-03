@@ -1,0 +1,150 @@
+using System.Text.Json;
+using DONET_Academy.Backend.Services;
+using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Enums;
+using DONET_Academy.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DONET_Academy.Backend.Controllers;
+
+public record QuestionInput(int SubjectId, string Text, string Explanation, string[] Options, int Correct,
+    MucDoCauHoi? Difficulty = null, string? Image = null);
+public record ExamInput(int SubjectId, string Title, int Minutes, decimal MaxScore, ItemWeight[] Items);
+public record ItemWeight(int QuestionId, decimal Weight);
+public record SubmitInput(Selection[] Answers);
+public record StartInput(int? AssignmentId);
+
+[Authorize, ApiController, Route("api/tv3"), TypeFilter(typeof(Tv3WriteFilter))]
+public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserService current,
+    ITeacherEligibilityService teachers, MissionProgressService missions, AttemptCompletion completion) : ControllerBase
+{
+    private const string Staff = "GiaoVien,Admin";
+    private bool Admin => User.IsInRole("Admin");
+    private int? Owner => Admin ? null : current.GetCurrentTeacherId();
+    private int Student => current.GetCurrentStudentId();
+    private async Task<bool> CanEdit(int? owner, int subject) => Admin ||
+        (Owner == owner && await teachers.CanTeachAsync(Owner!.Value, subject));
+    private static Paper ReadPaper(string json) => JsonSerializer.Deserialize<Paper>(json)!;
+
+    [HttpGet("subjects")]
+    public async Task<IActionResult> Subjects() => Ok(await db.MonHocs.OrderBy(x => x.TenMonHoc)
+        .Select(x => new { id=x.MaMonHoc, name=x.TenMonHoc }).ToListAsync());
+
+    [HttpGet("questions"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> Questions()
+    {
+        var owner = Owner;
+        return Ok(await db.CauHois.Where(x => !x.Archived && (Admin || x.OwnerTeacherId == owner))
+            .Select(x => new { id=x.MaCauHoi, subjectId=x.SubjectId, text=x.NoiDung,
+                difficulty=(int)x.MucDo, image=x.HinhAnh, explanation=x.GiaiThichChiTiet, options=x.DapAns.OrderBy(a=>a.ThuTu).Select(a=>new {text=a.NoiDung,correct=a.LaDapAnDung}) }).ToListAsync());
+    }
+
+    [HttpPost("questions"), HttpPut("questions/{id:int}"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> SaveQuestion(QuestionInput input, int? id=null)
+    {
+        if (string.IsNullOrWhiteSpace(input.Text) || string.IsNullOrWhiteSpace(input.Explanation) ||
+            input.Options.Length != 4 || input.Options.Any(string.IsNullOrWhiteSpace) ||
+            input.Options.Select(s=>s.Trim()).Distinct().Count()!=4 || input.Correct is <0 or >3)
+            return BadRequest("Cần bốn lựa chọn khác nhau và một đáp án đúng.");
+        if (!await db.MonHocs.AnyAsync(x=>x.MaMonHoc==input.SubjectId)) return BadRequest();
+        var q = id.HasValue ? await db.CauHois.Include(x=>x.DapAns).FirstOrDefaultAsync(x=>x.MaCauHoi==id)
+            : new CauHoi { OwnerTeacherId=Owner, SubjectId=input.SubjectId };
+        if (q == null || q.Archived) return NotFound();
+        if (!await CanEdit(q.OwnerTeacherId,input.SubjectId)) return Forbid();
+        if (q.SubjectId.HasValue && q.SubjectId!=input.SubjectId) return Conflict();
+        if (id.HasValue && q.DapAns.Count!=4) return Conflict("Câu cũ cần chuẩn hóa bốn lựa chọn.");
+        q.SubjectId=input.SubjectId; q.NoiDung=input.Text.Trim(); q.GiaiThichChiTiet=input.Explanation.Trim();
+        if (input.Difficulty is { } difficulty)
+        {
+            if (!Enum.IsDefined(difficulty)) return BadRequest("Mức độ câu hỏi không hợp lệ.");
+            q.MucDo = difficulty;
+        }
+        if (input.Image is { } image)
+        {
+            image = image.Trim();
+            if (image.Length > 500 || (image.Length > 0 &&
+                (!Uri.TryCreate(image, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)))
+                return BadRequest("Ảnh cần đường dẫn HTTPS tối đa 500 ký tự.");
+            q.HinhAnh = image.Length == 0 ? null : image;
+        }
+        if (!id.HasValue) db.CauHois.Add(q);
+        var choices=q.DapAns.OrderBy(x=>x.ThuTu).ToArray();
+        for(int i=0;i<4;i++)
+        {
+            var option=id.HasValue ? choices[i] : new DapAn { ThuTu=i+1 };
+            option.NoiDung=input.Options[i].Trim(); option.LaDapAnDung=i==input.Correct;
+            if(!id.HasValue) q.DapAns.Add(option);
+        }
+        await db.SaveChangesAsync(); return Ok(new { id=q.MaCauHoi });
+    }
+
+    [HttpPost("questions/{id:int}/archive"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> ArchiveQuestion(int id)
+    {
+        var question = await db.CauHois.FindAsync(id);
+        if (question == null) return NotFound();
+        if (!Admin && (question.SubjectId is not int subject || !await CanEdit(question.OwnerTeacherId, subject)))
+            return Forbid();
+        // Even a question removed from all current exams can be referenced in an old paper snapshot.
+        question.Archived = true;
+        await db.SaveChangesAsync();
+        return Ok(new { id });
+    }
+
+    [HttpGet("exams")]
+    public async Task<IActionResult> Exams()
+    {
+        var student=User.IsInRole("HocSinh");
+        var owner=student ? null : Owner;
+        return Ok(await db.BoDes.Where(x=>student ? x.DaXuatBan && x.PublishedPaper!=null : Admin || x.OwnerTeacherId==owner)
+            .Select(x=>new { id=x.MaBoDe,title=x.TieuDe,subjectId=x.MaMonHoc,minutes=x.ThoiGianLamBaiPhut,
+                published=x.PublishedPaper!=null && x.DaXuatBan, maxScore=x.DiemToiDa,
+                items=x.ChiTietDes.OrderBy(i=>i.ThuTu).Select(i=>new {questionId=i.MaCauHoi,weight=i.DiemCau}) }).ToListAsync());
+    }
+
+    [HttpPost("exams"), HttpPut("exams/{id:int}"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> SaveExam(ExamInput input,int? id=null)
+    {
+        if(string.IsNullOrWhiteSpace(input.Title) || input.Title.Length>200 || input.Minutes is <1 or >1440 ||
+           input.MaxScore is <=0 or >1000 || input.Items.Length>500 ||
+           input.Items.Any(x=>x.Weight<=0 || x.Weight>1000) || input.Items.DistinctBy(x=>x.QuestionId).Count()!=input.Items.Length)
+            return BadRequest();
+        var exam=id.HasValue ? await db.BoDes.Include(x=>x.ChiTietDes).FirstOrDefaultAsync(x=>x.MaBoDe==id)
+            : new BoDe { OwnerTeacherId=Owner };
+        if(exam==null) return NotFound();
+        if(!await CanEdit(exam.OwnerTeacherId,input.SubjectId)) return Forbid();
+        if(id.HasValue && exam.MaMonHoc!=input.SubjectId) return Conflict();
+        if(!await db.MonHocs.AnyAsync(x=>x.MaMonHoc==input.SubjectId)) return BadRequest();
+        var ids=input.Items.Select(x=>x.QuestionId).ToArray();
+        var owner=Owner;
+        if(await db.CauHois.CountAsync(x=>ids.Contains(x.MaCauHoi) && !x.Archived && x.SubjectId==input.SubjectId && (Admin || x.OwnerTeacherId==owner))!=ids.Length) return BadRequest();
+        if(id.HasValue) { db.ChiTietDes.RemoveRange(exam.ChiTietDes); await db.SaveChangesAsync(); }
+        else db.BoDes.Add(exam);
+        exam.MaMonHoc=input.SubjectId; exam.TieuDe=input.Title.Trim(); exam.ThoiGianLamBaiPhut=input.Minutes;
+        exam.SoCauHoi=ids.Length; exam.DiemToiDa=(double)input.MaxScore;
+        exam.DaXuatBan=false;
+        for(int i=0;i<ids.Length;i++) exam.ChiTietDes.Add(new ChiTietDe {MaCauHoi=ids[i],ThuTu=i+1,DiemCau=(double)input.Items[i].Weight});
+        await db.SaveChangesAsync(); return Ok(new {id=exam.MaBoDe});
+    }
+
+    [HttpPost("exams/{id:int}/publish"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> Publish(int id)
+    {
+        var exam=await db.BoDes.Include(x=>x.ChiTietDes).ThenInclude(i=>i.CauHoi).ThenInclude(q=>q!.DapAns)
+            .FirstOrDefaultAsync(x=>x.MaBoDe==id);
+        if(exam==null) return NotFound();
+        if(!await CanEdit(exam.OwnerTeacherId,exam.MaMonHoc)) return Forbid();
+        if(exam.ChiTietDes.Any(x=>x.CauHoi?.Archived==true)) return Conflict("Hãy thay câu đã lưu trữ trước khi xuất bản.");
+        if(exam.ChiTietDes.Count==0 || exam.ChiTietDes.Any(x=>x.DiemCau<=0 || x.CauHoi?.DapAns.Count!=4 ||
+            x.CauHoi.DapAns.Count(o=>o.LaDapAnDung)!=1)) return BadRequest();
+        var items=exam.ChiTietDes.OrderBy(x=>x.ThuTu).Select(x=>{
+            var q=x.CauHoi!;
+            return new PaperItem(q.MaCauHoi,q.NoiDung,q.DapAns.OrderBy(a=>a.ThuTu).Select(a=>new Choice(a.MaDapAn,a.NoiDung)).ToArray(),
+                q.DapAns.Single(a=>a.LaDapAnDung).MaDapAn,q.GiaiThichChiTiet??"", (decimal)x.DiemCau, q.HinhAnh);
+        }).ToArray();
+        exam.PublishedPaper=JsonSerializer.Serialize(new Paper(exam.TieuDe,exam.ThoiGianLamBaiPhut,(decimal)exam.DiemToiDa,items));
+        exam.DaXuatBan=true; await db.SaveChangesAsync(); return Ok(new {id});
+    }
+}

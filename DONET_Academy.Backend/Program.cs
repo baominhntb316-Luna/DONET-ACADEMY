@@ -45,6 +45,10 @@ builder.Services.AddAuthentication("Tv1Bearer").AddBearerToken("Tv1Bearer", o =>
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<MissionProgressService>();
+builder.Services.AddScoped<AttemptCompletion>();
+builder.Services.AddScoped<Tv3Transaction>();
+builder.Services.AddHostedService<ExpiredDraftWorker>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<AccountEmailService>();
 builder.Services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();

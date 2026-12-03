@@ -22,15 +22,15 @@ public sealed class ClassroomsController(Tv1ApiClient api) : LegacyDemoControlle
 }
 
 [Area("Teacher"), Authorize(Roles="GiaoVien")]
-public sealed class ExamBankController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class ExamBankController : Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<BoDe>>("Index", null, ("Questions",typeof(List<CauHoi>)));
+    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "bank");
 }
 
 [Area("Teacher"), Authorize(Roles="GiaoVien")]
-public sealed class GradingController(Tv1ApiClient api) : LegacyDemoController(api)
+public sealed class GradingController : Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<BaiTapGiao>>("Index", null);
+    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "grading");
 }
 
 [Area("Teacher"), Authorize(Roles="GiaoVien")]

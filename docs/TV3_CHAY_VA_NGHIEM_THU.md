@@ -1,0 +1,57 @@
+# Chạy phần TV3 trên máy cá nhân
+
+Nhánh local **TV3**, nền TV1 `0ba69b6`. Dùng .NET SDK 10, hai host Web và Backend theo [hướng dẫn TV1](TV1_INTEGRATION.md). Khi chạy Development bằng InMemoryDemo, dữ liệu được tạo lại mỗi lần mở Backend. Dùng mật khẩu demo do người chạy đặt ở biến môi trường TV1.
+
+## Chạy và kiểm tra
+
+Tại thư mục có DONET_Academy.slnx, chạy:
+
+```powershell
+dotnet restore DONET_Academy.slnx
+dotnet build DONET_Academy.slnx --no-restore
+node scripts/Test-TV3.mjs
+```
+
+Trên Windows có SQL Server LocalDB, chạy thêm `node scripts/Test-TV3.mjs --sql`. Script khởi động Web và Backend trên loopback ở cổng 5148 và 5149, dùng Node 24 và cấu hình Development. Mỗi lần kiểm thử SQL tạo một database riêng tên TV3_Test_<mã ngẫu nhiên> trên MSSQLLocalDB. Script dừng hai host sau kiểm thử. Các tài khoản và dữ liệu trong phiên test độc lập với host dùng để trình bày.
+
+## Demo bằng trình duyệt
+
+Mở Web ở cổng 5128 và Backend ở cổng 5129 như hướng dẫn TV1. Đăng xuất hoặc dùng các hồ sơ trình duyệt khác nhau khi chuyển vai trò.
+
+1. Admin vào **/Admin/Academics**, tạo mẫu “Hoàn thành đề Toán”, điều kiện hoàn thành đề, thưởng 20 XP. Sau khi lưu, giao ngay mẫu đang chọn cho ngày hiện tại với mục tiêu 1. Tạo cấp có ngưỡng 100 XP nếu chưa có.
+2. Giáo viên đã được duyệt môn vào **/Teacher/ExamBank**, tạo ba câu và lời giải, mỗi câu chọn một trong bốn đáp án đúng. Ghép đề 10 điểm với trọng số 4, 3, 3 rồi lưu nháp và xuất bản.
+3. Học sinh vào **/Student/Exams**, làm đúng câu đầu và câu cuối, bỏ câu giữa. Mở lại lượt trước khi nộp để kiểm tra nháp và đồng hồ. Nộp và kiểm tra 7/10, hai câu đúng, ba lời giải.
+4. Giáo viên vào **/Teacher/Grading**, giao một bài có đề và một bài tự luận cho học sinh đã chọn. Tại **/Student/Assignments**, học sinh chọn **Nộp bài cho giáo viên** trong phòng thi. Trang điểm xác nhận đã gửi. Với bài tự luận, tải lại để kiểm tra khôi phục nháp rồi nộp. Giáo viên chấm và ghi nhận xét trên trang giao bài.
+5. Học sinh vào **/Student/Missions** nhận thưởng, đối chiếu số XP và cấp với **/Account/Profile**. Script kiểm thử tạo HS mới, thưởng 90 XP qua một nhiệm vụ khởi động, rồi xác nhận lần nhận 20 XP chuyển tổng lên 110.
+
+## Dữ liệu SQL
+
+Để demo bền vững, đặt DatabaseProvider__Mode=SqlServer và ConnectionStrings__DefaultConnection trỏ đến **database mới dành riêng cho TV3**. Bật Tv1__CreateSchema=true ở lần chạy đầu để EF tạo schema. Chỉ bật Tv1__SeedDemo khi chạy Development cần dữ liệu mẫu. Kiểm thử SQL sử dụng đúng cách khởi tạo này.
+
+Với bản sao SQL Server từ TV1 ở commit `0ba69b6`, chạy `sqlcmd -I -b -S <instance> -d <database-copy> -i scripts/TV3_Upgrade_From_TV1.sql` khi ứng dụng đã dừng ghi. Script đối chiếu khóa ngoại cũ, điền khóa còn thiếu từ quan hệ đã lưu và hủy giao dịch nếu hai mã mâu thuẫn hoặc vi phạm ràng buộc mới. Với database đã có schema TV3 của vòng demo trước, dùng `scripts/TV3_Upgrade_Drafts.sql`. Bản tạo mới dùng EnsureCreated. Đề và câu hỏi cũ thiếu chủ sở hữu hoặc bản đề đã chốt cần được Admin rà soát trước khi công bố.
+
+## Cách lưu và áp dụng quy tắc
+
+Phiên bản này lưu nội dung đề đã chốt dưới dạng JSON trên đề, bài giao và lượt thi. Màn hình kết quả đọc bản chốt của chính lượt đó. Đáp án chỉ xuất hiện ở API biên soạn hoặc kết quả sau khi chấm. Bài thi tự động và điểm bài tập giáo viên cho được lưu riêng. Nhiệm vụ dùng ngày Việt Nam; mỗi đề luyện chỉ đóng góp một lần/ngày cho cùng nhiệm vụ.
+
+Trên SQL Server, mỗi lệnh ghi TV3 chạy trong một giao dịch. Học sinh lấy khóa dùng chung trên cấu hình học tập rồi lấy khóa độc quyền theo mã hồ sơ. Hai học sinh có thể nộp cùng lúc. Các lần nộp hoặc nhận XP của cùng một học sinh được xử lý lần lượt. Giáo viên và Admin lấy khóa độc quyền trên cấu hình khi ghi. InMemory dùng một khóa trong tiến trình. Các màn hình tổng hợp hiện tải toàn bộ dữ liệu thuộc quyền truy cập.
+
+Nếu máy đang mở demo Debug, dùng `dotnet build DONET_Academy.slnx -c Release` rồi chạy `node scripts/Test-TV3.mjs --release --sql` để kiểm tra bằng bản Release độc lập.
+
+## Kết quả rà soát trước khi sửa ngày 03/12/2026
+
+**Trạng thái sau khi sửa.** Bài thi gắn với bài tập được nộp cho giáo viên cùng lúc chấm điểm. Phòng thi đồng bộ đáp án trong lúc làm. Backend kiểm tra các nháp hết hạn mỗi 5 giây và chấm bản đã lưu trước hạn, kể cả khi học sinh đóng trang. Nếu chưa có đáp án nào đến máy chủ và học sinh chưa chủ động nộp, lượt sẽ hết hạn. Tự luận lưu nháp trên trình duyệt theo tài khoản và mã bài. Mẫu nhiệm vụ vừa lưu được chọn ngay và nút quay lại kết quả của Admin trở về mục đã mở.
+
+**Ngân hàng câu hỏi.** Giáo viên chọn mức độ, nhập đường dẫn ảnh HTTPS tùy chọn và lưu trữ câu ngừng sử dụng. Các đề đã xuất bản và lượt thi cũ vẫn dùng bản nội dung đã chốt. Khi sửa đề có câu đã lưu trữ, giáo viên chọn câu thay thế trước khi xuất bản lại.
+
+Đã chạy bộ tích hợp Release trên SQL Server LocalDB và InMemory. Lượt kiểm tra giao diện dùng Chrome với ba tài khoản thử riêng, khung máy tính 1280 px và khung điện thoại 390 px. Các quan sát sau là kết quả thao tác trên ứng dụng.
+
+| Ưu tiên | Thao tác | Điều quan sát được | Tiêu chí khắc phục đề xuất |
+|---|---|---|---|
+| Cao | Mở bài tập có đề gần hạn, chọn một đáp án rồi để đồng hồ về 0 | Trang chuyển sang “Lượt thi đã hết hạn”. Bài đang làm không được chấm. Trình duyệt bắt đầu gửi khi đồng hồ về 0, trong khi máy chủ kiểm tra thời điểm nhận. | Quy định rõ hành vi hết giờ ngay trong phòng thi. Nếu yêu cầu tự chấm, lưu nháp trên máy chủ trước hạn rồi chấm bản hợp lệ cuối cùng. |
+| Cao | Từ bài tập có đề, nộp đề và xem kết quả 4/10. Mở cùng bài bằng tài khoản giáo viên | Giáo viên thấy “Chưa có bài nộp”. Trang kết quả chỉ có nút “Quay lại danh sách”. Sau khi học sinh quay lại và chọn “Xác nhận nộp bài tập”, giáo viên mới nhận được bài. | Hiển thị trạng thái “Chưa gửi cho giáo viên” và cho xác nhận nộp ngay ở trang điểm của bài giao. |
+| Cao | Gõ lời giải tự luận rồi tải lại trang trước khi nộp | Ô lời giải trở về trống. Trong cùng lần kiểm tra, phòng trắc nghiệm khôi phục được đáp án sau khi tải lại. | Lưu nháp theo tài khoản và bài giao, hiển thị trạng thái lưu, xóa sau khi máy chủ xác nhận đã nộp. |
+| Vừa | Admin lưu mẫu nhiệm vụ mới rồi bấm giao mẫu ngay | Bộ chọn quay về “Tạo mẫu mới”. Hệ thống báo “Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.” Chọn lại mẫu theo tên thì giao được và học sinh thấy nhiệm vụ. | Giữ mẫu vừa lưu ở trạng thái được chọn. Chỉ bật nút giao khi có mẫu đã lưu. |
+| Thấp | Admin mở mục Bài làm, xem kết quả rồi chọn “Quay lại danh sách” | Trang mở mục Nhiệm vụ & cấp độ. | Quay lại đúng danh sách Bài làm. |
+
+Luồng đã hoạt động gồm hủy xác nhận nộp và tiếp tục làm, chấm 7/10 khi bỏ trống một câu của đề mẫu, trả 0 khi bỏ trắng cả đề, nộp lại và nhận XP lặp. Giáo viên chấm bài giao 8,5/10 và nhập nhận xét, học sinh tải lại thấy cả hai. Sau khi khởi động lại backend SQL, điểm thi và XP vẫn đọc được. Lần kiểm tra này chưa khảo sát sinh viên thật hoặc đo tải cả lớp.
