@@ -75,7 +75,8 @@ namespace DONET_Academy.Infrastructure.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
-            builder.ApplyConfiguration(new Tv1AccountConfiguration());
+            // Tự động nạp toàn bộ cấu hình Fluent API (IEntityTypeConfiguration<T>) từ các file riêng của TV1–TV5
+            builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
             builder.Entity<ApplicationUser>().HasOne(u => u.NguoiDung).WithMany().HasForeignKey(u => u.MaNguoiDung).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<ApplicationUser>().HasIndex(u => u.MaNguoiDung).IsUnique().HasFilter("[MaNguoiDung] IS NOT NULL");
             builder.Entity<VaiTro>().HasIndex(v => v.TenVaiTro).IsUnique();

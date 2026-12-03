@@ -12,6 +12,7 @@ if (!Uri.TryCreate(backend, UriKind.Absolute, out var endpoint) || (!builder.Env
 builder.Services.AddHttpClient("Backend", c => { c.BaseAddress = new Uri(backend.TrimEnd('/') + "/"); c.Timeout = TimeSpan.FromSeconds(20); });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<BackendApiClient>();
 builder.Services.AddScoped<Tv1ApiClient>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
@@ -55,20 +56,20 @@ app.UseRouting();
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
-// Chặn các màn hình demo chưa chuyển API ở production. Không đọc dữ liệu người mẫu như dữ liệu người đăng nhập.
+// Chặn các màn hình còn gắn [LegacyDemoOnly] ở Production; khi từng thành viên hoàn tất API thật chỉ cần bỏ attribute trên Controller của mình.
 app.Use(async (context, next) =>
 {
-    var area = context.GetRouteValue("area")?.ToString();
-    var controller = context.GetRouteValue("controller")?.ToString();
-    var action = context.GetRouteValue("action")?.ToString();
-    var tv1 = area == "Admin" && controller is ("Account" or "Users" or "TeacherVerifications" or "Settings" or "Dashboard");
-    var legacy = (area is "Student" or "Teacher") || (area == "Admin" && !tv1);
-    if (legacy)
+    var legacyAttr = context.GetEndpoint()?.Metadata.GetMetadata<LegacyDemoOnlyAttribute>();
+    if (legacyAttr != null)
     {
-        var role = area == "Student" ? Tv1Roles.Student : area == "Teacher" ? Tv1Roles.Teacher : Tv1Roles.Admin;
         if (context.User.Identity?.IsAuthenticated != true) { await context.ChallengeAsync(); return; }
-        if (!context.User.IsInRole(role)) { await context.ForbidAsync(); return; }
-        if (!app.Environment.IsDevelopment()) { context.Response.StatusCode = 503; await context.Response.WriteAsync("Module chưa chuyển sang Backend API."); return; }
+        if (!context.User.IsInRole(legacyAttr.RequiredRole)) { await context.ForbidAsync(); return; }
+        if (!app.Environment.IsDevelopment())
+        {
+            context.Response.StatusCode = 503;
+            await context.Response.WriteAsync("Module này chưa chuyển sang Backend API thật.");
+            return;
+        }
     }
     await next();
 });
