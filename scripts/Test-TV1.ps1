@@ -37,7 +37,34 @@ Call PUT "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.a
 Call GET "/api/profiles/following" $null $student.accessToken
 Call DELETE "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.accessToken 204
 Call PUT "/api/admin/settings" @{khoa="Announcement";giaTri="Smoke test";moTa="Demo"} $admin.accessToken 204
-Call POST "/api/premium/purchase" @{packageId=1;requestId=[guid]::NewGuid()} $student.accessToken 503
+$packages=Call GET "/api/premium"
+if(@($packages).Count -lt 2){throw "Expected demo premium packages"}
+$package=@($packages)[0]
+Call POST "/api/premium/purchase" @{packageId=$package.maGoiPremium;requestId=[guid]::NewGuid()} $student.accessToken 409
+Call POST "/api/premium/purchase" @{packageId=$package.maGoiPremium;requestId=[guid]::NewGuid()} $teacher.accessToken 403
+Call POST "/api/premium/purchase" @{packageId=-1;requestId=[guid]::NewGuid()} $student.accessToken 404
+Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
+Call GET "/api/notifications/unread-count" $null $teacher.accessToken
+Call PUT "/api/notifications/read-all" $null $teacher.accessToken 204
+$count=Call GET "/api/notifications/unread-count" $null $teacher.accessToken
+if($count.unread -ne 0){throw "Unread count after mark all"}
+if($env:Tv1__DemoPassword){
+    $demo=Call POST "/api/auth/login" @{username="an.student@donet.academy";password=$env:Tv1__DemoPassword;role="HocSinh"}
+    $before=Call GET "/api/premium/me" $null $demo.accessToken
+    $request=@{packageId=$package.maGoiPremium;requestId=[guid]::NewGuid()}
+    $purchase=Call POST "/api/premium/purchase" $request $demo.accessToken
+    if($purchase.replayed -or $purchase.soDuKhaDung -ne ($before.soDuKhaDung-$package.giaThang)){throw "Wrong first purchase debit"}
+    $retry=Call POST "/api/premium/purchase" $request $demo.accessToken
+    if(!$retry.replayed -or $retry.soDuKhaDung -ne $purchase.soDuKhaDung -or $retry.ngayHetHanPremium -ne $purchase.ngayHetHanPremium){throw "Replay debited or extended"}
+    $other=@($packages)[1]
+    Call POST "/api/premium/purchase" @{packageId=$other.maGoiPremium;requestId=$request.requestId} $demo.accessToken 409
+    Call POST "/api/premium/purchase" @{packageId=$other.maGoiPremium;requestId=[guid]::NewGuid()} $demo.accessToken 409
+    $renew=Call POST "/api/premium/purchase" @{packageId=$package.maGoiPremium;requestId=[guid]::NewGuid()} $demo.accessToken
+    if($renew.soDuKhaDung -ne ($purchase.soDuKhaDung-$package.giaThang)){throw "Wrong renewal debit"}
+    if(([datetime]$renew.ngayHetHanPremium - [datetime]$purchase.ngayHetHanPremium).TotalDays -ne $package.soNgay){throw "Wrong renewal duration"}
+    Write-Host "PASS Premium balance, replay, different package, renewal"
+}
+
 Call PUT "/api/admin/users/$($me.maTaiKhoan)/lock" @{locked=$true;reason="Smoke test"} $admin.accessToken 204
 Call GET "/api/auth/me" $null $student.accessToken 401
 Call PUT "/api/admin/users/$($me.maTaiKhoan)/lock" @{locked=$false} $admin.accessToken 204
