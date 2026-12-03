@@ -30,10 +30,19 @@ async function ready(url,child) {
     }
     throw Error('Host unavailable: '+url);
 }
-async function call(token,path,body,method=body===undefined?'GET':'POST',status=200) {
+async function call(token,path,body,method=body===undefined?'GET':'POST',status=200,retryAuth=true) {
     const res=await fetch('http://127.0.0.1:5149/api/'+path,{method,headers:{'Content-Type':'application/json',
         ...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
     const text=await res.text();
+    if(res.status===429 && retryAuth && process.argv.includes('--class') && ['auth/register','auth/login'].includes(path)) {
+        // The existing auth limiter permits 30 requests per minute. Its setup time is excluded from the class measurement.
+        await wait(61000);
+        return call(token,path,body,method,status,false);
+    }
+    if(Array.isArray(status)) {
+        assert.ok(status.includes(res.status),path+' '+res.status+' '+text.slice(0,300));
+        return res.status;
+    }
     assert.equal(res.status,status,path+' '+text.slice(0,1300));
     return text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text;
 }
@@ -116,10 +125,26 @@ try {
             const linked=await start({assignmentId:task.id});await submit(linked);content={attemptId:linked};
         }
         const submission=await api(student,'assignments/'+task.id+'/submissions',content);
+        if(!withExam) {
+            const replay=await api(student,'assignments/'+task.id+'/submissions',{essay:'  '+content.essay+'  '});
+            assert.equal(replay.id,submission.id);
+            await api(student,'assignments/'+task.id+'/submissions',{essay:'Lời giải khác từ tab thứ hai'},'POST',409);
+        }
         await api(teacher,'submissions/'+submission.id+'/grade',{score:8,comment:'Đạt',revision:0},'PUT');
         await api(secondTeacher,'submissions/'+submission.id+'/grade',{score:1,comment:'Khác GV',revision:1},'PUT',404);
         await api(teacher,'submissions/'+submission.id+'/grade',{score:1,comment:'Tab cũ',revision:0},'PUT',409);
         const graded=(await api(student,'assignments')).find(x=>x.id===task.id).submissions[0];assert.equal(graded.score,8);
+        if(!withExam) {
+            assert.equal(graded.essay,content.essay);
+            const scores=[6.5,9];
+            const outcomes=await Promise.all(scores.map(score=>api(teacher,'submissions/'+submission.id+'/grade',
+                {score,comment:'Điểm '+score,revision:1},'PUT',[200,409])));
+            assert.deepEqual([...outcomes].sort(),[200,409]);
+            const winner=(await api(student,'assignments')).find(x=>x.id===task.id).submissions[0];
+            assert.equal(winner.score,scores[outcomes.indexOf(200)]);
+            assert.equal(winner.comment,'Điểm '+winner.score);
+            assert.equal(winner.revision,2);
+        }
     }
     assert.equal(await progressCount(student),2);
     assert.equal(await progressCount(other),1);
@@ -148,6 +173,37 @@ try {
     await api(student,'attempts/'+shortAttempt+'/submit',{answers});
     const closed=await api(student,'attempts/'+shortAttempt+'/result');
     assert.equal(closed.score,4);assert.equal(closed.delivered,true);
+    await api(student,'attempts/'+shortAttempt+'/choice',{...answers[1],expectedOptionId:null},'POST',409);
+
+    const concurrent=await start();
+    const path='attempts/'+concurrent;
+    const [first,second]=room.questions;
+    const change=(q,option=0,expectedOptionId=null)=>({questionId:q.id,optionId:q.options[option].id,expectedOptionId});
+    const save=(input,status=200)=>api(student,path+'/choice',input,'POST',status);
+    await api(other,path+'/choice',change(first),'POST',404);
+    await save({...change(first), optionId:second.options[0].id},400);
+    assert.deepEqual((await api(student,path)).draft,[]);
+    await Promise.all([save(change(first)),save(change(second)),save(change(first))]);
+    const confirmed=(await api(student,path)).draft;
+    assert.equal(confirmed.length,2);
+    await save(change(first,1),409);
+    await save(change(first,1,first.options[0].id));
+    await api(student,path+'/submit',{answers:[],expectedDraft:confirmed},'POST',409);
+    assert.equal((await api(student,path)).submitted,false);
+    await api(student,path+'/draft',{answers:[answers[0]]},'POST',409);
+    await api(student,path+'/submit',{answers:[answers[0]]},'POST',409);
+    await save(change(first,0,first.options[1].id));
+    await Promise.all([1,2].map(()=>api(student,path+'/submit',{answers:[],expectedDraft:[...confirmed].reverse()})));
+    const concurrentResult=await api(student,path+'/result');
+    assert.equal(concurrentResult.score,7);
+    assert.deepEqual(concurrentResult.questions.map(q=>q.isCorrect),[true,true,false]);
+    await save(change(first,1,first.options[0].id),409);
+    const legacyPath='attempts/'+await start();
+    await api(student,legacyPath+'/draft',{answers:[answers[0]]});
+    await api(student,legacyPath+'/draft',{answers:[]});
+    await api(student,legacyPath+'/submit',{answers:[answers[1]]});
+    assert.equal((await api(student,legacyPath+'/result')).score,7);
+    console.log('PASS concurrent drafts, stale confirmation, conditional update, lost acknowledgement replay, legacy partial submit and closed attempt');
     const extra=await api(teacher,'questions',{subjectId,text:'Câu có hình',explanation:'Lời giải',difficulty:4,
         image:'https://example.test/figure.png',options:['a','b','c','d'],correct:1});
     const created=(await api(teacher,'questions')).find(q=>q.id===extra.id);
@@ -167,11 +223,47 @@ try {
     const html=await screen.text();
     assert(html.includes('data-page="exams"'));
     const pageToken=html.match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
+    const essayConflict=await fetch('http://127.0.0.1:5148/tv3/data/assignments/'+warmTask.id+'/submissions',{
+        method:'POST',headers:{cookie:cookies,'Content-Type':'application/json',RequestVerificationToken:pageToken},
+        body:JSON.stringify({essay:'Một nội dung khác'})});
+    assert.equal(essayConflict.status,409);
+    assert.match((await essayConflict.json()).message,/Nội dung vừa gửi chưa được ghi nhận/);
     const startPage=await fetch('http://127.0.0.1:5148/tv3/data/exams/'+exam+'/attempts',{
         method:'POST',headers:{cookie:cookies,'Content-Type':'application/json',RequestVerificationToken:pageToken},body:'{}'});
-    assert.equal(startPage.status,200); assert((await startPage.json()).id>0);
+    assert.equal(startPage.status,200);
+    const browserAttempt=(await startPage.json()).id;
+    assert(browserAttempt>0);
     const relay=await fetch('http://127.0.0.1:5148/tv3/data/exams',{headers:{cookie:cookies}});
     assert((await relay.json()).some(x=>x.id===exam));
+    if(process.argv.includes('--chrome')) {
+        const {checkExamTabs}=await import('./Test-TV3-exam-tabs.mjs');
+        await checkExamTabs(cookies,browserAttempt,new URL(screen.url).origin);
+    }
+    if(process.argv.includes('--class')) {
+        const pupils=[];
+        // Prepare accounts in small groups, then have all 30 take the same exam together.
+        for(let offset=0;offset<30;offset+=5) {
+            pupils.push(...await Promise.all(Array.from({length:5},async(_,i)=>{
+                const email='class-'+(offset+i)+'-'+salt+'@example.test';
+                await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'HS '+(offset+i),
+                    soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+                return login(email,'HocSinh');
+            })));
+        }
+        const attempts=await Promise.all(pupils.map(pupil=>api(pupil,'exams/'+exam+'/attempts',{})));
+        assert.equal(new Set(attempts.map(a=>a.id)).size,pupils.length);
+        const started=performance.now();
+        await Promise.all(pupils.map(async(pupil,i)=>{
+            const path='attempts/'+attempts[i].id;
+            const choices=answers.slice(0,1+i%2);
+            await Promise.all(choices.map(c=>api(pupil,path+'/choice',{...c,expectedOptionId:null})));
+            const scores=await Promise.all([1,2].map(()=>api(pupil,path+'/submit',{answers:[],expectedDraft:choices})));
+            assert(scores.every(result=>result.score===(i%2?7:4)));
+            assert.equal((await api(pupil,path+'/result')).correct,choices.length);
+        }));
+        console.log('PASS class of 30, 45 saved choices, 60 submissions, 30 verified results; write and review phase '+
+            ((performance.now()-started)/1000).toFixed(2)+'s');
+    }
     if(sql) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;

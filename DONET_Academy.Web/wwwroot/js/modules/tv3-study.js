@@ -1,4 +1,5 @@
 import { layout } from './tv3-layout.js';
+import { examDraft } from './tv3-exam-draft.js';
 const host = document.querySelector('#tv3');
 const root = document.querySelector('#tv3-content');
 const status = document.querySelector('#tv3-status');
@@ -77,6 +78,7 @@ async function historyList(examNames=new Map(), recent=null) {
     }
 }
 let timer;
+let roomEvents;
 function questionImage(parent,url) {
     if (!url) return;
     const image=el('img',null,parent);
@@ -84,8 +86,9 @@ function questionImage(parent,url) {
 }
 async function room(id) {
     const data=await api('attempts/'+id);
+    if(location.hash !== '#room/'+id) return;
     const key='tv3:draft:'+data.student+':'+id;
-    function discardDraft() { try { localStorage.removeItem(key); } catch {} }
+    function discardDraft() { try { sessionStorage.removeItem(key+':pending'); localStorage.removeItem(key); } catch {} }
     if(data.submitted) {discardDraft(); return navigate('result/'+id);}
     function showExpired() {
         clearInterval(timer);
@@ -108,33 +111,51 @@ async function room(id) {
     const count=el('strong','',tools), clock=el('strong','',tools);
     const jump=el('nav',null,box);jump.className='jump-list';jump.setAttribute('aria-label','Chuyển đến câu hỏi');
     const jumps=[];
+    const radios=[];
+    const draft=examDraft(data,key,change=>api('attempts/'+id+'/choice',change),()=>box.isConnected);
     function updateCount() {
-        const answered=data.questions.filter(q=>q.options.some(o=>o.id===draft[q.id])).length;
+        const answered=data.questions.filter(q=>draft.selected(q.id)!==null).length;
         count.textContent='Đã chọn '+answered+'/'+data.questions.length+' câu';
         jumps.forEach(({q,i,btn})=>{
-            const done=q.options.some(o=>o.id===draft[q.id]);
+            const done=draft.selected(q.id)!==null;
             btn.classList.toggle('answered',done);btn.textContent=(i+1)+(done?' ✓':'');
             btn.setAttribute('aria-label','Đến câu '+(i+1)+(done?', đã chọn':', còn trống'));
         });
+        for(const {q,o,option} of radios) option.checked=draft.selected(q.id)===o.id;
         return answered;
     }
-    let draft=Object.fromEntries((data.draft??[]).map(a=>[a.questionId,a.optionId]));
-    try { draft=JSON.parse(localStorage.getItem(key)) ?? draft; } catch { /* use server draft */ }
     const syncNotice=el('p','',box); syncNotice.setAttribute('role','status');
-    const serialize=()=>Object.entries(draft).map(([q,o])=>({questionId:+q,optionId:o}));
-    let sync=Promise.resolve(), version=0;
-    function saveDraft() {
-        const change=++version;
-        syncNotice.textContent='Đang lưu đáp án…';
-        sync=sync.then(async()=>{
-            if(change!==version) return;
-            try {
-                await api('attempts/'+id+'/draft',{answers:serialize()});
-                if(change===version) syncNotice.textContent='Đã lưu đáp án trên máy chủ.';
-            } catch {
-                if(change===version) syncNotice.textContent='Chưa đồng bộ được đáp án. Kiểm tra mạng và nộp lại trước hạn.';
+    const retry=button(box,'Thử lưu lại',()=>saveDraft());
+    retry.hidden=true;
+    let sync;
+    async function synchronize() {
+        try {
+            syncNotice.textContent='Đang lưu đáp án…';
+            await draft.flush();
+            syncNotice.textContent='Đã lưu đáp án trên máy chủ.';
+            retry.hidden=true;
+            return true;
+        } catch(error) {
+            if(error.status===409 && box.isConnected) {
+                const latest=await api('attempts/'+id).catch(()=>null);
+                if(latest && box.isConnected) {
+                    if(latest.submitted || latest.expired) { await render(); return false; }
+                    draft.acceptServer(latest.draft,error.questionId);
+                    updateCount();
+                    const number=1+data.questions.findIndex(q=>q.id===error.questionId);
+                    syncNotice.textContent='Câu '+number+' vừa được sửa ở tab khác. Đã hiển thị đáp án trên máy chủ. Bạn có thể chọn lại.';
+                    retry.hidden=!draft.hasPending();
+                    return false;
+                }
             }
-        });
+            syncNotice.textContent='Chưa lưu được đáp án trên máy chủ. Giữ tab này mở và thử lưu lại trước hạn.';
+            retry.hidden=false;
+            return false;
+        }
+    }
+    function saveDraft() {
+        sync ??= synchronize().finally(()=>{sync=undefined;});
+        return sync;
     }
     data.questions.forEach((q,i)=>{
         const group=el('fieldset',null,box);group.className='study-question';group.tabIndex=-1;
@@ -145,35 +166,57 @@ async function room(id) {
         for(const o of q.options) {
             const label=el('label',null,group); label.className='study-option';
             const option=el('input',null,label); option.type='radio'; option.name='q'+q.id;
-            option.checked=draft[q.id]===o.id; label.append(' '+o.text);
-            option.onchange=()=>{draft[q.id]=o.id; try { localStorage.setItem(key,JSON.stringify(draft)); } catch { status.textContent='Trình duyệt không lưu được nháp trên máy này.'; } updateCount(); saveDraft();};
+            radios.push({q,o,option}); label.append(' '+o.text);
+            option.onchange=()=>{
+                try { draft.choose(q.id,o.id); } catch { status.textContent='Trình duyệt không giữ được nháp khi tải lại. Hãy chờ đồng bộ.'; }
+                updateCount(); saveDraft();
+            };
         }
     });
     updateCount();
+    if(draft.hasPending()) saveDraft();
+    roomEvents=new AbortController();
+    window.addEventListener('online',()=>{if(draft.hasPending()) saveDraft();},{signal:roomEvents.signal});
     let sending=false;
-    async function submit() {
+    async function submit(timedOut=false) {
         if(sending) return;
         sending=true;
+        radios.forEach(({option})=>option.disabled=true);
         try {
-            await api('attempts/'+id+'/submit',{answers:Object.entries(draft).map(([q,o])=>({questionId:+q,optionId:o}))});
-            discardDraft(); navigate('result/'+id);
+            let body={answers:[]};
+            if(!timedOut) {
+                if((sync || draft.hasPending()) && !await saveDraft()) return;
+                const latest=await api('attempts/'+id);
+                if(!box.isConnected) return;
+                if(latest.submitted) {discardDraft(); return navigate('result/'+id);}
+                if(!latest.expired) {
+                    draft.acceptServer(latest.draft);
+                    const missing=data.questions.length-updateCount();
+                    if(!confirm(missing?'Còn '+missing+' câu trống. Nộp bài với các câu này được 0 điểm?':'Bạn đã trả lời đủ. Nộp bài để xem kết quả?')) return;
+                    body.expectedDraft=latest.draft;
+                }
+            }
+            await api('attempts/'+id+'/submit',body);
+            discardDraft(); if(box.isConnected) navigate('result/'+id);
         } catch(error) {
             const actual=await api('attempts/'+id).catch(()=>null);
+            if(!box.isConnected) return;
             if(actual?.submitted) { discardDraft(); navigate('result/'+id); return; }
-            if(actual?.expired && box.isConnected) return showExpired();
+            if(actual?.expired && !actual.draft.length) return showExpired();
+            if(actual && error.status===409) {
+                draft.acceptServer(actual.draft); updateCount();
+                throw Error('Đáp án đã thay đổi. Hãy kiểm tra lại các câu đã chọn rồi bấm nộp.');
+            }
             throw error;
-        } finally {sending=false;}
+        } finally {sending=false; radios.forEach(({option})=>option.disabled=false);}
     }
-    button(box,data.assignmentId?'Nộp bài cho giáo viên':'Nộp bài thi',()=>{
-        const missing=data.questions.length-updateCount();
-        if(confirm(missing?'Còn '+missing+' câu trống. Nộp bài với các câu này được 0 điểm?':'Bạn đã trả lời đủ. Nộp bài để xem kết quả?')) return submit();
-    }).classList.add('primary');
+    button(box,data.assignmentId?'Nộp bài cho giáo viên':'Nộp bài thi',()=>submit()).classList.add('primary');
     const deadline=performance.now()+Date.parse(data.expires)-Date.parse(data.serverNow);
     function tick() {
         const seconds=Math.max(0,Math.ceil((deadline-performance.now())/1000));
         clock.textContent='Thời gian còn lại '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
         clock.classList.toggle('time-low',seconds<=60);
-        if(seconds===0) {clearInterval(timer); submit().catch(e=>status.textContent=e.message);}
+        if(seconds===0 && !sending) {clearInterval(timer); submit(true).catch(e=>status.textContent=e.message);}
     }
     timer=setInterval(tick,500); tick();
 }
@@ -371,6 +414,7 @@ async function settings() {
     button(levels,'Lưu cấp độ',()=>saved('levels'+(+level.value?'/'+level.value:''),{name:levelName.value,threshold:+threshold.value},!!+level.value));
 }
 async function render() {
+    roomEvents?.abort();
     clearInterval(timer); root.replaceChildren(); status.textContent=''; setHeading(defaultHeading,defaultTip);
     const [mode,id]=location.hash.slice(1).split('/');
     if(mode==='room' && /^\d+$/.test(id)) return room(id);

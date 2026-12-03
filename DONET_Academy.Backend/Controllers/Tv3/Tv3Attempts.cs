@@ -81,15 +81,57 @@ public sealed partial class Tv3Controller
     private static Selection[] ReadDraft(BaiLam row) => row.DraftAnswers == null ? [] :
         JsonSerializer.Deserialize<Selection[]>(row.DraftAnswers)!;
 
+    private Task<BaiLam?> OwnedAttempt(int id)
+    {
+        var student = Student;
+        return db.BaiLams.SingleOrDefaultAsync(x => x.MaBaiLam == id && x.MaHoSoHocSinh == student && x.Paper != null);
+    }
+
+    private bool DraftClosed(BaiLam row) =>
+        row.DaNop || row.Expired || row.ExpiresUtc < Tv3WriteFilter.ReceivedUtc(HttpContext);
+
+    [HttpPost("attempts/{id:int}/choice"), Authorize(Roles="HocSinh")]
+    public async Task<IActionResult> SaveChoice(int id, DraftChange input)
+    {
+        var row = await OwnedAttempt(id);
+        if (row == null) return NotFound();
+        if (DraftClosed(row)) return Conflict("Lượt thi đã kết thúc.");
+        var question = ReadPaper(row.Paper!).Items.FirstOrDefault(q => q.Id == input.QuestionId);
+        if (question == null || !question.Options.Any(o => o.Id == input.OptionId)) return BadRequest();
+
+        var choices = ReadDraft(row).ToDictionary(a => a.QuestionId);
+        var current = choices.GetValueOrDefault(input.QuestionId)?.OptionId;
+        if (current == input.OptionId) return Ok(new { id });
+        if (current != input.ExpectedOptionId) return Conflict("Đáp án câu này đã thay đổi ở tab khác.");
+        choices[input.QuestionId] = new Selection(input.QuestionId, input.OptionId);
+        row.DraftAnswers = JsonSerializer.Serialize(choices.Values);
+        await db.SaveChangesAsync();
+        return Ok(new { id });
+    }
+
+    // Older clients send a list without a baseline. Preserve other saved questions.
+    private static Selection[]? MergeAnswers(Selection[] draft, Selection[] answers)
+    {
+        var merged = draft.ToDictionary(a => a.QuestionId);
+        foreach (var answer in answers)
+        {
+            if (merged.TryGetValue(answer.QuestionId, out var existing) && existing != answer) return null;
+            merged[answer.QuestionId] = answer;
+        }
+        return merged.Values.ToArray();
+    }
+
     [HttpPost("attempts/{id:int}/draft"), Authorize(Roles="HocSinh")]
     public async Task<IActionResult> SaveDraft(int id, SubmitInput input)
     {
-        var student = Student;
-        var row = await db.BaiLams.SingleOrDefaultAsync(x => x.MaBaiLam == id && x.MaHoSoHocSinh == student && x.Paper != null);
+        var row = await OwnedAttempt(id);
         if (row == null) return NotFound();
-        if (row.DaNop || row.Expired || row.ExpiresUtc < Tv3WriteFilter.ReceivedUtc(HttpContext)) return Conflict();
+        if (DraftClosed(row)) return Conflict();
         if (ExamGrader.Grade(ReadPaper(row.Paper!), input.Answers) == null) return BadRequest();
-        row.DraftAnswers = JsonSerializer.Serialize(input.Answers);
+        var merged = MergeAnswers(ReadDraft(row), input.Answers);
+        if (merged == null) return Conflict("Đáp án đã thay đổi. Hãy tải lại phòng thi.");
+        if (merged.Length == 0) return Ok(new { id });
+        row.DraftAnswers = JsonSerializer.Serialize(merged);
         await db.SaveChangesAsync();
         return Ok(new { id });
     }
@@ -97,8 +139,7 @@ public sealed partial class Tv3Controller
     [HttpPost("attempts/{id:int}/submit"), Authorize(Roles="HocSinh")]
     public async Task<IActionResult> Submit(int id,SubmitInput input)
     {
-        var student=Student;
-        var row=await db.BaiLams.FirstOrDefaultAsync(x=>x.MaBaiLam==id && x.MaHoSoHocSinh==student && x.Paper!=null);
+        var row=await OwnedAttempt(id);
         if(row==null) return NotFound();
         if(row.DaNop) return Ok(new {id,score=row.TongDiem});
         var now=Tv3WriteFilter.ReceivedUtc(HttpContext);
@@ -107,7 +148,18 @@ public sealed partial class Tv3Controller
             if(row.DraftAnswers==null) return Conflict("Lượt thi đã hết hạn.");
             return await FinishAttempt(row, ReadDraft(row), row.ExpiresUtc!.Value);
         }
-        return await FinishAttempt(row, input.Answers, now);
+        var draft = ReadDraft(row);
+        if (input.ExpectedDraft != null)
+        {
+            if (input.Answers.Length != 0 || input.ExpectedDraft.Any(a => a == null)) return BadRequest();
+            if (!draft.OrderBy(a => a.QuestionId).SequenceEqual(input.ExpectedDraft.OrderBy(a => a.QuestionId)))
+                return Conflict("Đáp án đã thay đổi sau khi xác nhận. Hãy kiểm tra lại trước khi nộp.");
+            return await FinishAttempt(row, draft, now);
+        }
+        if (draft.Length == 0) return await FinishAttempt(row, input.Answers, now);
+        if (ExamGrader.Grade(ReadPaper(row.Paper!), input.Answers) == null) return BadRequest();
+        var merged = MergeAnswers(draft, input.Answers);
+        return merged == null ? Conflict("Đáp án đã thay đổi. Hãy tải lại phòng thi.") : await FinishAttempt(row, merged, now);
     }
 
     private async Task<IActionResult> FinishAttempt(BaiLam row, Selection[] answers, DateTime now)

@@ -1,5 +1,17 @@
 # Chạy phần TV3 trên máy cá nhân
 
+## Kiểm thử bổ sung cho lượt thi nhiều tab và bài tự luận
+
+Trên bản `f261ebc`, hai tab trả lời đúng hai câu trị giá 4 và 3 điểm nhưng kết quả chỉ còn 3/10. Bản sửa lưu từng câu theo đáp án mà tab đã đọc. Khi hai tab sửa cùng một câu, phòng thi hiển thị đáp án hiện tại trên máy chủ để học sinh quyết định có chọn lại hay không. Lúc nộp, máy chủ đối chiếu bản nháp học sinh vừa xác nhận. Nếu một tab khác vừa thay đổi đáp án, học sinh được xem lại trước khi chấm.
+
+Tab giữ tạm các lựa chọn đang chờ gửi khi tải lại. Trước hạn, học sinh có thể bấm **Thử lưu lại**. Khi hết giờ, chỉ các lựa chọn đã đến máy chủ mới được tính điểm. Với tự luận, gửi lại cùng nội dung trả về bài đã nhận. Gửi nội dung khác cho cùng bài tập sẽ báo xung đột và giữ nguyên bài đầu tiên.
+
+Sau khi build Release, chạy `node scripts/Test-TV3.mjs --release` để kiểm tra trên InMemory hoặc thêm `--sql` để chạy trên SQL Server LocalDB. Thêm `--chrome` để thử hai tab bằng Chrome và Playwright Core. Có thể cài `playwright-core` trong môi trường kiểm thử hoặc đặt `TV3_PLAYWRIGHT_MODULE` thành URL file của module đã có. Các ca Chrome mô phỏng lưu khi mất mạng, tải lại tab, mất phản hồi sau khi lưu hoặc nộp thành công và thay đổi đáp án giữa lúc xác nhận và chấm.
+
+Chạy `node scripts/Test-TV3.mjs --release --sql --class` để mô phỏng 30 học sinh. Bộ thử chuẩn bị các tài khoản theo giới hạn đăng nhập hiện hành, cho cả lớp mở cùng một đề, lưu tổng cộng 45 đáp án và gửi 60 yêu cầu nộp. Mỗi học sinh phải nhận đúng điểm của bài mình ở cả hai lần nộp. Thời gian được đo từ lúc lớp bắt đầu lưu đáp án đến khi đọc đủ 30 kết quả.
+
+Trong lần chạy LocalDB ngày 03/12/2026, cả 30 kết quả khớp với đáp án và giai đoạn lưu, nộp, đọc kết quả mất 0,58 giây. Đây là số đo API cục bộ trong một lượt. Khi chuẩn bị tài khoản, dịch vụ xác thực trả HTTP 429 sau khi hết hạn mức 30 yêu cầu/phút. Bộ thử chờ sang cửa sổ tiếp theo trước khi tiếp tục.
+
 ## Đánh giá bản `03e19f7` trên nhánh TV3
 
 Thang điểm 10 đánh giá mức sẵn sàng cho đồ án. Điểm dựa trên đọc code và thao tác Chrome bằng tài khoản thử. Góc nhìn giáo viên và học sinh là đánh giá mô phỏng. Bài thử dùng khung máy tính 1280 px và điện thoại 390 px.

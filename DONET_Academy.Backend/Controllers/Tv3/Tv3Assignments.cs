@@ -77,7 +77,13 @@ public sealed partial class Tv3Controller
         var student=Student;
         if(!await IsRecipient(id,student)) return NotFound();
         var existing=await db.NopBaiTaps.FirstOrDefaultAsync(x=>x.MaBaiTapGiao==id && x.MaHoSoHocSinh==student);
-        if(existing!=null) return Ok(new {id=existing.MaNopBaiTap});
+        if(existing!=null)
+        {
+            var sameEssay = string.Equals(existing.Essay?.Trim() ?? "", input.Essay?.Trim() ?? "", StringComparison.Ordinal);
+            if(existing.MaBaiLam != input.AttemptId || !sameEssay)
+                return Conflict(new { message = "Bài tập đã nhận một bài nộp khác. Nội dung vừa gửi chưa được ghi nhận." });
+            return Ok(new {id=existing.MaNopBaiTap});
+        }
         var task=await db.BaiTapGiaos.FindAsync(id);
         var now=Tv3WriteFilter.ReceivedUtc(HttpContext);
         if(task==null) return NotFound();
