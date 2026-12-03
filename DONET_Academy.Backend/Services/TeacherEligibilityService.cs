@@ -7,9 +7,19 @@ namespace DONET_Academy.Backend.Services;
 
 public sealed class TeacherEligibilityService(ApplicationDbContext db) : ITeacherEligibilityService
 {
-    public Task<bool> CanTeachAsync(int maHoSoGiaoVien, int maMonHoc, CancellationToken ct = default) =>
-        db.GiaoVien_MonHocs.AnyAsync(x => x.MaHoSoGiaoVien == maHoSoGiaoVien && x.MaMonHoc == maMonHoc &&
-            x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
-            x.HoSoGiaoVien!.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
-            x.HoSoGiaoVien.NguoiDung!.TaiKhoan!.TrangThai, ct);
+    public async Task<bool> CanTeachAsync(int maHoSoGiaoVien, int maMonHoc, CancellationToken ct = default)
+    {
+        var subjectApproved = await db.GiaoVien_MonHocs.AnyAsync(
+            x => x.MaHoSoGiaoVien == maHoSoGiaoVien &&
+                 x.MaMonHoc == maMonHoc &&
+                 x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet, ct);
+        if (!subjectApproved) return false;
+
+        return await db.HoSoGiaoViens.AnyAsync(
+            g => g.MaHoSoGiaoVien == maHoSoGiaoVien &&
+                 g.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+                 g.NguoiDung != null &&
+                 g.NguoiDung.TaiKhoan != null &&
+                 g.NguoiDung.TaiKhoan.TrangThai == true, ct);
+    }
 }

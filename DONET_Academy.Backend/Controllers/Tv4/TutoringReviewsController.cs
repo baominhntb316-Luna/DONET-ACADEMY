@@ -1,0 +1,23 @@
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DONET_Academy.Backend.Controllers.Tv4;
+
+[ApiController, Route("api/tutoring/reviews")]
+public sealed class TutoringReviewsController(
+    ITutoringService tutoringService,
+    ICurrentUserService currentUser) : ControllerBase
+{
+    [HttpPost, Authorize(Roles = Tv1Roles.Student)]
+    public async Task<IActionResult> CreateReview([FromBody] CreateReviewRequest request, CancellationToken ct)
+    {
+        var res = await tutoringService.CreateReviewAsync(currentUser.GetCurrentStudentId(), request, ct);
+        return res.Success ? StatusCode(res.StatusCode, res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+
+    [HttpGet("teacher/{teacherId:int}"), AllowAnonymous]
+    public async Task<IActionResult> GetTeacherReviews(int teacherId, CancellationToken ct) =>
+        Ok(await tutoringService.GetTeacherReviewsAsync(teacherId, ct));
+}

@@ -51,7 +51,7 @@ namespace DONET_Academy.Infrastructure.Data
             var c4 = new CapDo { TenCapDo = "Thủ Khoa DONET", DiemXPToiThieu = 3000, IconHuyHieu = "trophy" };
             context.CapDos.AddRange(c1, c2, c3, c4);
 
-            var csHuy = new ChinhSachHuy { TenChinhSach = "Hủy trước 48 giờ hoàn 100%", SoGioTruocBuoiHoc = 48, TiLeHoanTien = 1.0, MoTa = "Hủy trước 48h hoàn trả 100% ví; sau 48h hoàn 0%." };
+            var csHuy = new ChinhSachHuy { TenChinhSach = "Hủy trước 48 giờ hoàn 100%", SoGioTruocBuoiHoc = 48, TiLeHoanTien = 1.0, MoTa = "Hủy trước 48h hoàn trả 100% ví; sau 48h hoàn 0%.", HieuLucTu = DateTime.UtcNow, TrangThai = true };
             var csHoaHong = new ChinhSachHoaHong { TenChinhSach = "Phí sàn tiêu chuẩn 15%", TiLeSanNhan = 0.15, HieuLuc = true };
             context.ChinhSachHuys.Add(csHuy);
             context.ChinhSachHoaHongs.Add(csHoaHong);
@@ -166,12 +166,23 @@ namespace DONET_Academy.Infrastructure.Data
             {
                 MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien,
                 MaMonHoc = mToan.MaMonHoc,
-                ThoiGianBatDau = today.AddDays(2).AddHours(20),
-                ThoiGianKetThuc = today.AddDays(2).AddHours(21).AddMinutes(30),
+                ThoiGianBatDau = today.AddDays(3).AddHours(19),
+                ThoiGianKetThuc = today.AddDays(3).AddHours(20).AddMinutes(30),
                 GiaTien = 180000,
-                TrangThai = TrangThaiLichRanh.Trong
+                TrangThai = TrangThaiLichRanh.Trong,
+                RowVersion = Guid.NewGuid().ToByteArray().Take(8).ToArray()
             };
-            context.LichRanhGiaoViens.AddRange(slot1, slot2);
+            var slot3 = new LichRanhGiaoVien
+            {
+                MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien,
+                MaMonHoc = mToan.MaMonHoc,
+                ThoiGianBatDau = today.AddDays(5).AddHours(19),
+                ThoiGianKetThuc = today.AddDays(5).AddHours(20).AddMinutes(30),
+                GiaTien = 200000,
+                TrangThai = TrangThaiLichRanh.Trong,
+                RowVersion = Guid.NewGuid().ToByteArray().Take(8).ToArray()
+            };
+            context.LichRanhGiaoViens.AddRange(slot1, slot2, slot3);
             context.SaveChanges();
 
             var datLich1 = new DatLich
@@ -188,7 +199,9 @@ namespace DONET_Academy.Infrastructure.Data
             context.PhienHoc1V1s.Add(new PhienHoc1V1
             {
                 MaDatLich = datLich1.MaDatLich,
+                MaPhong = "DONET-DEMO-101",
                 LinkPhongHoc = "https://meet.donet.academy/phien-101-toan12",
+                TrangThai = TrangThaiPhienHoc.ChuaDienRa,
                 DaHoanThanhNghiemThu = false,
                 GhiChuBuoiHoc = "Luyện đề số 3 & Giải đáp thắc mắc câu 45-50"
             });
@@ -257,7 +270,8 @@ namespace DONET_Academy.Infrastructure.Data
                 MaNguoiDung = ndHS.MaNguoiDung,
                 TieuDe = "Cách bấm máy Casio tìm cực trị hàm số chứa dấu giá trị tuyệt đối?",
                 NoiDung = "Chào mọi người, có bạn nào có mẹo bấm máy tính Casio 580VNX dạng bài f(|x|) nhanh không ạ? Cho mình xin công thức với!",
-                LuotXem = 142
+                LuotXem = 142,
+                DiemVote = 1
             };
             context.BaiDangs.Add(bd1);
             context.SaveChanges();

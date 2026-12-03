@@ -1,131 +1,204 @@
-@model List<DONET_Academy.Core.Entities.LichRanhGiaoVien>
+@model DONET_Academy.Core.Contracts.TeacherSchedulePageDto
 @{
-    ViewData["Title"] = "Quản Lý Lịch Rảnh Giảng Dạy";
-    var subjects = ViewBag.Subjects as List<DONET_Academy.Core.Entities.MonHoc> ?? new();
+    ViewData["Title"] = "Quản Lý Lịch Rảnh Giảng Dạy 1-1";
+    var defaultStart = DateTime.UtcNow.AddDays(3).ToString("yyyy-MM-ddTHH:mm");
+    var defaultEnd = DateTime.UtcNow.AddDays(3).AddMinutes(90).ToString("yyyy-MM-ddTHH:mm");
 }
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Quản Lý Lịch Rảnh Dạy 1-1</h2>
-            <p class="text-muted mb-0">Học sinh sẽ nhìn thấy các ca rảnh này để đặt lịch học trực tuyến</p>
+            <p class="text-muted mb-0">Mở khung giờ dạy cho các môn đã được Admin duyệt. Hệ thống chống đặt trùng bằng khóa lạc quan RowVersion.</p>
         </div>
-        <button onclick="openModal('addSlotModal')" class="btn-donet">+ Mở Thêm Ca Dạy Mới</button>
+        @if (Model.ApprovedSubjects.Count > 0)
+        {
+            <button type="button" class="btn-donet" data-bs-toggle="modal" data-bs-target="#addSlotModal">+ Mở Ca Dạy Mới</button>
+        }
+        else
+        {
+            <span class="badge bg-warning-subtle text-dark border border-warning px-3 py-2 rounded-pill">
+                Hồ sơ hoặc môn dạy của bạn đang chờ Admin phê duyệt
+            </span>
+        }
     </div>
 
-    <!-- Slots Table -->
-    <div class="card-donet">
-        <div class="table-responsive">
-            <table class="table align-middle">
-                <thead>
-                    <tr class="text-muted small">
-                        <th>MÃ CA</th>
-                        <th>MÔN HỌC</th>
-                        <th>THỜI GIAN BẮT ĐẦU</th>
-                        <th>THỜI GIAN KẾT THÚC</th>
-                        <th>HỌC PHÍ / BUỔI</th>
-                        <th>TRẠNG THÁI</th>
-                        <th>HỌC SINH ĐẶT</th>
-                        <th>THAO TÁC</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var s in Model)
-                    {
-                        var booking = s.DatLichs.FirstOrDefault();
-                        <tr>
-                            <td>#LR-@s.MaLichRanh</td>
-                            <td><strong>@s.MonHoc?.TenMonHoc</strong></td>
-                            <td>@s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@s.ThoiGianKetThuc.ToString("HH:mm")</td>
-                            <td class="fw-bold">@s.GiaTien.ToString("N0") đ</td>
-                            <td>
-                                @if (s.TrangThai == DONET_Academy.Core.Enums.TrangThaiLichRanh.DaDat)
-                                {
-                                    <span class="badge bg-warning text-dark">Đã được đặt</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-success">Đang mở (Trống)</span>
-                                }
-                            </td>
-                            <td>
-                                @if (booking != null)
-                                {
-                                    <strong>@booking.HoSoHocSinh?.NguoiDung?.HoTen</strong>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">Chưa có</span>
-                                }
-                            </td>
-                            <td>
-                                @if (s.TrangThai == DONET_Academy.Core.Enums.TrangThaiLichRanh.Trong)
-                                {
-                                    <button onclick="showToast('Đã đóng ca dạy này!', 'info')" class="btn-outline-donet py-1 px-2 small">Đóng ca</button>
-                                }
-                                else
-                                {
-                                    <a href="/Teacher/Classrooms" class="btn-donet py-1 px-2 small">Vào phòng</a>
-                                }
-                            </td>
+    <partial name="_ErrorBanner" />
+
+    @if (Model.Slots.Count == 0)
+    {
+        ViewData["EmptyTitle"] = "Chưa có khung giờ rảnh nào";
+        ViewData["EmptyDescription"] = "Hãy nhấn 'Mở Ca Dạy Mới' để học sinh có thể tìm thấy và đặt lịch học 1-1 với bạn.";
+        <partial name="_EmptyState" />
+    }
+    else
+    {
+        <div class="card-donet">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>MÃ CA</th>
+                            <th>MÔN HỌC</th>
+                            <th>BẮT ĐẦU (UTC)</th>
+                            <th>KẾT THÚC (UTC)</th>
+                            <th>HỌC PHÍ</th>
+                            <th>TRẠNG THÁI</th>
+                            <th>HỌC SINH ĐẶT</th>
+                            <th class="text-end">THAO TÁC</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.Slots)
+                        {
+                            var badgeClass = s.TrangThai switch
+                            {
+                                "Trong" => "bg-success-subtle text-success border border-success-subtle",
+                                "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                "HoanThanh" => "bg-info-subtle text-dark border",
+                                _ => "bg-secondary-subtle text-secondary border"
+                            };
+                            <tr>
+                                <td class="small fw-semibold">#LR-@s.MaLichRanh</td>
+                                <td class="fw-bold">@s.TenMonHoc</td>
+                                <td class="small">@s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="small">@s.ThoiGianKetThuc.ToString("HH:mm")</td>
+                                <td class="fw-bold">@s.GiaTien.ToString("N0") đ</td>
+                                <td><span class="badge @badgeClass">@s.TrangThai</span></td>
+                                <td class="small">@(string.IsNullOrWhiteSpace(s.TenHocSinhDat) ? "Chưa có" : s.TenHocSinhDat)</td>
+                                <td class="text-end">
+                                    @if (s.TrangThai == "Trong")
+                                    {
+                                        <div class="d-inline-flex gap-2">
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editSlotModal"
+                                                    data-slot-id="@s.MaLichRanh"
+                                                    data-subject-id="@s.MaMonHoc"
+                                                    data-start-iso="@s.ThoiGianBatDau.ToString("yyyy-MM-ddTHH:mm")"
+                                                    data-end-iso="@s.ThoiGianKetThuc.ToString("yyyy-MM-ddTHH:mm")"
+                                                    data-price="@s.GiaTien.ToString("0")"
+                                                    data-rowversion="@s.RowVersionBase64">
+                                                Sửa
+                                            </button>
+                                            <form method="post" action="/Teacher/Schedule/Delete" class="d-inline" onsubmit="return confirm('Xác nhận xóa khung giờ trống #LR-@s.MaLichRanh?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@s.MaLichRanh" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Xóa</button>
+                                            </form>
+                                        </div>
+                                    }
+                                    else if (s.TrangThai == "DaDat" || s.TrangThai == "DangHoc")
+                                    {
+                                        <a href="/Teacher/Classrooms" class="btn-donet py-1 px-3 small text-decoration-none">Vào phòng dạy</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">Đã đóng</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
-    </div>
+    }
 </div>
 
-<!-- Modal Mở ca rảnh mới chuẩn Bootstrap 5 & Apple Design -->
+<!-- Modal Mở Ca Dạy Mới -->
 <div class="modal fade modal-apple-blur" id="addSlotModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%); border: 1.5px solid #FCD34D;">
-                        <span class="fs-5">📅</span>
+                <div>
+                    <h4 class="fw-bold mb-0">Mở Ca Dạy 1-1 Mới</h4>
+                    <p class="text-muted small mb-0">Chỉ hiển thị các môn học đã được Admin xác minh cho hồ sơ của bạn.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <form method="post" action="/Teacher/Schedule/Create" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Môn học phụ trách</label>
+                    <select name="maMonHoc" class="form-select input-apple" required>
+                        @foreach (var sub in Model.ApprovedSubjects)
+                        {
+                            <option value="@sub.Id">@sub.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Thời gian bắt đầu (UTC)</label>
+                        <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" value="@defaultStart" required />
                     </div>
-                    <div>
-                        <h4 class="fw-bold mb-0">Mở Ca Dạy 1-1 Mới</h4>
-                        <p class="text-muted small mb-0">Hệ thống áp dụng khóa lạc quan (RowVersion) chống trùng lịch tuyệt đối.</p>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Thời gian kết thúc (UTC)</label>
+                        <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" value="@defaultEnd" required />
                     </div>
                 </div>
-                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('addSlotModal')">✕</button>
-            </div>
-            
-            <div class="mb-3">
-                <label class="form-label small fw-bold">Môn học phụ trách:</label>
-                <select class="form-select input-apple">
-                    @foreach (var sub in subjects)
-                    {
-                        <option value="@sub.MaMonHoc">@sub.TenMonHoc</option>
-                    }
-                </select>
-            </div>
-
-            <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold">Thời gian bắt đầu:</label>
-                    <input type="datetime-local" class="form-control input-apple" value="@DateTime.Now.AddDays(1).ToString("yyyy-MM-ddTHH:mm")" />
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Học phí mỗi buổi (VNĐ)</label>
+                    <input type="number" name="giaTien" class="form-control input-apple" value="180000" min="50000" step="10000" required />
+                    <div class="form-text small text-muted">Tiền sẽ được tạm giữ khi học sinh đặt và quyết toán tự động sau nghiệm thu.</div>
                 </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold">Thời gian kết thúc:</label>
-                    <input type="datetime-local" class="form-control input-apple" value="@DateTime.Now.AddDays(1).AddHours(1).AddMinutes(30).ToString("yyyy-MM-ddTHH:mm")" />
+                <div class="d-flex gap-2 justify-content-end pt-2 border-top">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang mở ca...">Lưu &amp; Mở Ca</button>
                 </div>
-            </div>
-
-            <div class="mb-4">
-                <label class="form-label small fw-bold">Học phí mỗi buổi (VNĐ):</label>
-                <input type="number" class="form-control input-apple" value="180000" />
-                <div class="form-text small text-muted">Sàn trích 15% hoa hồng nền tảng khi quyết toán xong buổi học.</div>
-            </div>
-
-            <div class="d-flex gap-2 pt-2 border-top">
-                <button type="button" data-bs-dismiss="modal" onclick="closeModal('addSlotModal')" class="btn-outline-donet flex-grow-1">Hủy</button>
-                <button type="button" onclick="closeModal('addSlotModal'); showToast('Mở ca rảnh thành công! Học sinh đã có thể đặt lịch.', 'success')" class="btn btn-donet-gold flex-grow-1 py-2 fw-bold shadow-sm">Lưu & Mở Ca</button>
-            </div>
+            </form>
         </div>
     </div>
 </div>
 
+<!-- Modal Sửa Ca Rảnh -->
+<div class="modal fade modal-apple-blur" id="editSlotModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0">Chỉnh Sửa Ca Rảnh</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <form method="post" action="/Teacher/Schedule/Update" data-donet-submit-once="true">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="" />
+                <input type="hidden" name="rowVersionBase64" value="" />
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Môn học</label>
+                    <select name="maMonHoc" class="form-select input-apple" required>
+                        @foreach (var sub in Model.ApprovedSubjects)
+                        {
+                            <option value="@sub.Id">@sub.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Bắt đầu (UTC)</label>
+                        <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Kết thúc (UTC)</label>
+                        <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" required />
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Học phí (VNĐ)</label>
+                    <input type="number" name="giaTien" class="form-control input-apple" min="50000" step="10000" required />
+                </div>
+                <div class="d-flex gap-2 justify-content-end pt-2 border-top">
+                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang lưu...">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+}
