@@ -1,0 +1,17 @@
+@* Partial View chuẩn trạng thái Loading (Skeleton) — AGENTS.md Rule 13 & 40 *@
+@{
+    var count = ViewData["SkeletonCount"] is int c && c > 0 ? c : 3;
+}
+<div class="row g-3" aria-busy="true" aria-label="Đang tải dữ liệu">
+    @for (var i = 0; i < count; i++)
+    {
+        <div class="col-md-4">
+            <div class="card-donet">
+                <div class="donet-skeleton mb-3" style="height: 20px; width: 65%;"></div>
+                <div class="donet-skeleton mb-2" style="height: 14px; width: 100%;"></div>
+                <div class="donet-skeleton mb-3" style="height: 14px; width: 85%;"></div>
+                <div class="donet-skeleton" style="height: 36px; width: 45%; border-radius: 999px;"></div>
+            </div>
+        </div>
+    }
+</div>

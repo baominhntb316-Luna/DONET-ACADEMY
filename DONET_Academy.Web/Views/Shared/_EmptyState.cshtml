@@ -1,0 +1,15 @@
+@* Partial View chuẩn trạng thái Rỗng (Empty State) — AGENTS.md Rule 13 *@
+@{
+    var title = ViewData["EmptyTitle"] as string ?? "Chưa có dữ liệu hiển thị";
+    var description = ViewData["EmptyDescription"] as string ?? "Hiện chưa có mục nào phù hợp với bộ lọc hoặc tài khoản của bạn.";
+    var actionText = ViewData["EmptyActionText"] as string;
+    var actionUrl = ViewData["EmptyActionUrl"] as string;
+}
+<div class="card-donet text-center py-5">
+    <h5 class="fw-bold text-dark mb-2">@title</h5>
+    <p class="small text-muted mb-3">@description</p>
+    @if (!string.IsNullOrWhiteSpace(actionText) && !string.IsNullOrWhiteSpace(actionUrl))
+    {
+        <a href="@actionUrl" class="btn-donet text-decoration-none">@actionText</a>
+    }
+</div>

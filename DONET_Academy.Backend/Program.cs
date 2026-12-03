@@ -1,3 +1,4 @@
+using DONET_Academy.Backend.Extensions;
 using DONET_Academy.Backend.Hubs;
 using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Entities;
@@ -45,11 +46,11 @@ builder.Services.AddAuthentication("Tv1Bearer").AddBearerToken("Tv1Bearer", o =>
 });
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-builder.Services.AddScoped<AccountService>();
-builder.Services.AddScoped<AccountEmailService>();
-builder.Services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();
-builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddTv1Module();
+builder.Services.AddTv2Module();
+builder.Services.AddTv3Module();
+builder.Services.AddTv4Module();
+builder.Services.AddTv5Module();
 builder.Services.AddSignalR();
 builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddProblemDetails();
