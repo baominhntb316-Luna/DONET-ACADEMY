@@ -60,8 +60,11 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
         var subject = await db.GiaoVien_MonHocs.Include(x => x.HoSoGiaoVien).SingleOrDefaultAsync(x => x.MaHoSoGiaoVien == id && x.MaMonHoc == subjectId);
         if (subject == null) return NotFound();
         if (subject.HoSoGiaoVien!.TrangThaiDuyet != TrangThaiHoSoGiaoVien.DaDuyet) return Conflict("Hồ sơ giáo viên chưa được duyệt.");
+        if (subject.TrangThaiDuyet != TrangThaiHoSoGiaoVien.ChoDuyet) return Conflict("Môn dạy đã được xử lý.");
         subject.TrangThaiDuyet = request.Approve ? TrangThaiHoSoGiaoVien.DaDuyet : TrangThaiHoSoGiaoVien.TuChoi;
-        await db.SaveChangesAsync(); return NoContent();
+        await db.SaveChangesAsync();
+        await notifications.TaoThongBaoAsync(subject.HoSoGiaoVien.MaNguoiDung,"Kết quả duyệt môn dạy",request.Approve ? "Môn dạy đã được duyệt." : "Môn dạy chưa được duyệt.");
+        return NoContent();
     }
     [HttpGet("settings")]
     public async Task<IActionResult> Settings() => Ok(await db.CauHinhHeThongs.Select(x => new SettingDto(x.Khoa, x.GiaTri, x.MoTa)).ToListAsync());
@@ -71,6 +74,7 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
         // Chỉ lưu cấu hình nghiệp vụ công khai; không lưu khóa API/mật khẩu ở đây.
         var allowed = new[] { "SiteName", "SupportEmail", "Announcement" };
         if (!allowed.Contains(request.Khoa) || string.IsNullOrWhiteSpace(request.GiaTri) || request.GiaTri.Length > 2000 || request.MoTa?.Length > 250) return BadRequest("Cấu hình không hợp lệ.");
+        if (request.Khoa == "SupportEmail" && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(request.GiaTri.Trim())) return BadRequest(new { message = "Email hỗ trợ không hợp lệ." });
         var row = await db.CauHinhHeThongs.SingleOrDefaultAsync(x => x.Khoa == request.Khoa);
         if (row == null) { row = new CauHinhHeThong { Khoa = request.Khoa }; db.CauHinhHeThongs.Add(row); }
         row.GiaTri = request.GiaTri; row.MoTa = request.MoTa;

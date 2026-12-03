@@ -24,10 +24,27 @@ $student=Call POST "/api/auth/login" @{username=$studentEmail;password=$pass;rol
 $me=Call GET "/api/auth/me" $null $student.accessToken
 Call GET "/api/admin/users" $null $student.accessToken 403
 Call GET "/api/profiles/me" $null $student.accessToken
+Call PUT "/api/profiles/me" @{hoTen="Updated Smoke Student";soDienThoai="0901234567";timezone="Asia/Ho_Chi_Minh"} $student.accessToken 204
+$profile=Call GET "/api/profiles/me" $null $student.accessToken
+if($profile.hoTen -ne "Updated Smoke Student"){throw "Profile update not persisted"}
+Call POST "/api/auth/register" @{hoTen="Duplicate";email=$studentEmail;soDienThoai="0901234567";password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 400
 Call POST "/api/auth/register" @{hoTen="Smoke Teacher";email=$teacherEmail;soDienThoai="0901234568";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
 $teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
 $teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;reason="Bo sung ho so";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
+$rejected=Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
+if($rejected.status -ne "TuChoi" -or $rejected.canResubmit){throw "Rejected teacher status invalid"}
+Call POST "/api/profiles/teacher/resubmit" @{bangCapChungChi="New certificate";urlHoSo="https://example.test/new.pdf"} $teacher.accessToken 409
+# A separate account checks the approved path.
+$teacherEmail="tv1-approved-$suffix@example.test"
+Call POST "/api/auth/register" @{hoTen="Approved Teacher";email=$teacherEmail;soDienThoai="0901234569";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
+$teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
+$teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
 Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$true} $admin.accessToken 204
+Call POST "/api/profiles/teacher/subjects" @{maMonHoc=$opts.subjects[1].id;trinhDo="Thac si";giaTienMoiGio=150000} $teacher.accessToken 201
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$false} $admin.accessToken 204
+Call POST "/api/profiles/teacher/subjects" @{maMonHoc=$opts.subjects[1].id;trinhDo="Thac si updated";giaTienMoiGio=150000} $teacher.accessToken 204
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$true} $admin.accessToken 204
 $notices=Call GET "/api/notifications" $null $teacher.accessToken
 $notice=@($notices)[0]
 if(!$notice){throw "Expected approval notification"}
@@ -37,6 +54,9 @@ Call PUT "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.a
 Call GET "/api/profiles/following" $null $student.accessToken
 Call DELETE "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.accessToken 204
 Call PUT "/api/admin/settings" @{khoa="Announcement";giaTri="Smoke test";moTa="Demo"} $admin.accessToken 204
+$created=Call POST "/api/premium/packages" @{tenGoi="Smoke 365 days";giaVND=999999;soNgay=365} $admin.accessToken 201
+Call PUT "/api/premium/packages/$($created.maGoiPremium)" @{tenGoi="Smoke 366 days";giaVND=999999;soNgay=366} $admin.accessToken 204
+Call POST "/api/premium/packages" @{tenGoi="Unauthorized";giaVND=100;soNgay=1} $student.accessToken 403
 $packages=Call GET "/api/premium"
 if(@($packages).Count -lt 2){throw "Expected demo premium packages"}
 $package=@($packages)[0]

@@ -66,11 +66,21 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     [HttpPost("teacher/subjects"), Authorize(Roles = Tv1Roles.Teacher)]
     public async Task<IActionResult> AddSubject(TeacherSubjectRequest request)
     {
-        if (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc) || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio)) return BadRequest();
+        if (string.IsNullOrWhiteSpace(request.TrinhDo) || !await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc) || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio)) return BadRequest();
         int teacher = current.GetCurrentTeacherId();
-        if (await db.GiaoVien_MonHocs.AnyAsync(x => x.MaHoSoGiaoVien == teacher && x.MaMonHoc == request.MaMonHoc)) return Conflict("Môn đã đăng ký.");
-        db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = teacher, MaMonHoc = request.MaMonHoc, TrinhDo = request.TrinhDo, GiaTienMoiGio = request.GiaTienMoiGio });
-        await db.SaveChangesAsync(); return StatusCode(201);
+        var existing = await db.GiaoVien_MonHocs.FindAsync(teacher, request.MaMonHoc);
+        if (existing != null)
+        {
+            if (existing.TrangThaiDuyet != TrangThaiHoSoGiaoVien.TuChoi) return Conflict("Môn đã đăng ký.");
+            existing.TrinhDo = request.TrinhDo.Trim();
+            existing.GiaTienMoiGio = request.GiaTienMoiGio;
+            existing.TrangThaiDuyet = TrangThaiHoSoGiaoVien.ChoDuyet;
+            await db.SaveChangesAsync();
+            return NoContent();
+        }
+        db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = teacher, MaMonHoc = request.MaMonHoc, TrinhDo = request.TrinhDo.Trim(), GiaTienMoiGio = request.GiaTienMoiGio });
+        try { await db.SaveChangesAsync(); } catch (DbUpdateException) { return Conflict("Môn vừa được đăng ký."); }
+        return StatusCode(201);
     }
     [HttpGet("following"), Authorize(Roles = Tv1Roles.Student)]
     public async Task<IActionResult> Following()

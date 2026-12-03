@@ -75,3 +75,5 @@ Chạy scripts/Test-TV1.ps1 với Backend Development đang chạy, admin đã s
 - GET /api/notifications/unread-count và PUT /api/notifications/read-all: đếm toàn bộ, không giới hạn 100.
 - Health kiểm tra CanConnectAsync. SQL migration tổng thể vẫn cần thống nhất cả nhóm; không xóa DB hiện có. 
 - Kiểm thử SMTP thật và SignalR trình duyệt vẫn cần môi trường cấu hình; không ghi secrets vào repo.
+
+Admin quản lý gói tại /Admin/Settings. Hồ sơ từ chối chỉ được nộp lại sau thời điểm cho phép; môn dạy bị từ chối có thể đăng ký lại. Tên hàm mới: GetPremiumStatusAsync, PurchasePremiumAsync, TruTienMuaPremiumAsync, GetTeacherProfileStatus, GetUnreadCount, MarkAllRead, SavePremiumPackage. Giữ nguyên hàm giao tiếp TV1 để không phá tích hợp TV4.

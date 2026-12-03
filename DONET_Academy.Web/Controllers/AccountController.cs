@@ -100,7 +100,7 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã đăng ký/gia hạn Premium." : result.Error;
         // Retry khi kết quả không chắc chắn: giữ nguyên mã yêu cầu.
-        if (!result.Success && (int)result.Status >= 500)
+        if (!result.Success && ((int)result.Status >= 500 || (int)result.Status == 409))
         {
             TempData["PremiumRetryPackage"] = packageId;
             TempData["PremiumRetryId"] = requestId.ToString();
