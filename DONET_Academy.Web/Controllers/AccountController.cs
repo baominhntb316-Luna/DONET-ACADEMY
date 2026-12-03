@@ -1,0 +1,149 @@
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DONET_Academy.Web.Controllers;
+
+public sealed class AccountController(Tv1ApiClient api) : Controller
+{
+    [HttpGet, AllowAnonymous]
+    public IActionResult Login() => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : View();
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Login(LoginRequest request)
+    {
+        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return RedirectToAction(nameof(Login)); }
+        var result = await api.LoginAsync(request);
+        if (!result.Success) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Login)); }
+        return RedirectToAction(nameof(Profile));
+    }
+    [HttpGet, AllowAnonymous]
+    public async Task<IActionResult> Register()
+    {
+        var result = await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true);
+        if (!result.Success) ViewData["Error"] = result.Error;
+        return View(result.Value ?? new(new(), new(), new()));
+    }
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Register(RegisterRequest request)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Kiểm tra đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự."; return RedirectToAction(nameof(Register)); }
+        var result = await api.SendAsync<object>(HttpMethod.Post, "api/auth/register", request, anonymous: true);
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đăng ký thành công. Hãy đăng nhập." : result.Error;
+        return RedirectToAction(result.Success ? nameof(Login) : nameof(Register));
+    }
+    [HttpGet, Authorize]
+    public async Task<IActionResult> Profile()
+    {
+        var result = await api.SendAsync<ProfileDto>(HttpMethod.Get, "api/profiles/me");
+        if (!result.Success || result.Value == null) { ViewData["Error"] = result.Error; return View(new ProfileDto("",null,null,null,null,null,"Asia/Ho_Chi_Minh")); }
+        var me = await api.SendAsync<CurrentUserDto>(HttpMethod.Get, "api/auth/me");
+        ViewBag.CurrentUser = me.Value;
+        if (User.IsInRole(Tv1Roles.Student))
+        {
+            var teachers = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/teachers");
+            var follows = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/following");
+            ViewBag.Teachers = teachers.Value ?? new List<LookupDto>();
+            ViewBag.Following = follows.Value ?? new List<LookupDto>();
+            ViewBag.Premium = (await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/premium/me")).Value;
+        }
+        if (User.IsInRole(Tv1Roles.Teacher))
+            ViewBag.Options = (await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true)).Value;
+        return View(result.Value);
+    }
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateProfile(ProfileDto request) => await Perform(HttpMethod.Put, "api/profiles/me", request);
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Mật khẩu không hợp lệ."; return RedirectToAction(nameof(Profile)); }
+        var result = await api.SendAsync<object>(HttpMethod.Post, "api/auth/change-password", request);
+        if (!result.Success) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Profile)); }
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        TempData["Success"] = "Đã đổi mật khẩu. Đăng nhập lại.";
+        return RedirectToAction(nameof(Login));
+    }
+    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    public Task<IActionResult> Follow(int teacherId) => Perform(HttpMethod.Put, $"api/profiles/following/{teacherId}");
+    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    public Task<IActionResult> Unfollow(int teacherId) => Perform(HttpMethod.Delete, $"api/profiles/following/{teacherId}");
+    [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
+    public Task<IActionResult> AddSubject(TeacherSubjectRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/subjects",request);
+    [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
+    public Task<IActionResult> Resubmit(TeacherProfileRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/resubmit",request);
+    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Purchase(int packageId, Guid requestId)
+    {
+        var result = await api.SendAsync<object>(HttpMethod.Post, "api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã xử lý yêu cầu Premium." : result.Error;
+        return RedirectToAction("Pricing","Home");
+    }
+    [HttpGet, Authorize]
+    public async Task<IActionResult> Notifications()
+    {
+        var result = await api.SendAsync<List<NotificationDto>>(HttpMethod.Get, "api/notifications");
+        if (!result.Success) ViewData["Error"] = result.Error;
+        return View(result.Value ?? new List<NotificationDto>());
+    }
+    [HttpGet, Authorize]
+    public async Task<IActionResult> NotificationCount()
+    {
+        var result = await api.SendAsync<List<NotificationDto>>(HttpMethod.Get, "api/notifications");
+        return result.Success ? Json(new { unread = result.Value?.Count(x => !x.DaDoc) ?? 0 }) : StatusCode((int)result.Status);
+    }
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReadNotification(int id)
+    {
+        var result = await api.SendAsync<object>(HttpMethod.Put,$"api/notifications/{id}/read");
+        if (!result.Success) TempData["Error"] = result.Error;
+        return RedirectToAction(nameof(Notifications));
+    }
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        await api.SendAsync<object>(HttpMethod.Post,"api/auth/logout");
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction("Index","Home");
+    }
+    [HttpGet, AllowAnonymous] public IActionResult ForgotPassword() => View();
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(EmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/forgot-password",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Nếu tài khoản hợp lệ, hệ thống sẽ gửi email." : result.Error;
+        return RedirectToAction(nameof(ForgotPassword));
+    }
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResendConfirmation(EmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/resend-confirmation",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Nếu tài khoản hợp lệ, hệ thống sẽ gửi email." : result.Error;
+        return RedirectToAction(nameof(ForgotPassword));
+    }
+    [HttpGet, AllowAnonymous] public IActionResult ConfirmEmail(string email,string token) => View(new ConfirmEmailRequest(email,token));
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/confirm-email",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã xác minh email." : result.Error;
+        return RedirectToAction(nameof(Login));
+    }
+    [HttpGet, AllowAnonymous] public IActionResult ResetPassword(string email,string token) => View(new ResetPasswordRequest(email,token,"",""));
+    [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    {
+        var result=await api.SendAsync<object>(HttpMethod.Post,"api/auth/reset-password",request,anonymous:true);
+        TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã đặt lại mật khẩu." : result.Error;
+        return result.Success ? RedirectToAction(nameof(Login)) : View(request with { NewPassword="",ConfirmPassword="" });
+    }
+    [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
+    private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Dữ liệu không hợp lệ."; return RedirectToAction(nameof(Profile)); }
+        var result = await api.SendAsync<object>(method,path,body);
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Cập nhật thành công." : result.Error;
+        return RedirectToAction(nameof(Profile));
+    }
+}

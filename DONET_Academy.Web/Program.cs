@@ -1,156 +1,77 @@
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
-using DONET_Academy.Core.Entities;
-using DONET_Academy.Infrastructure.Data;
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// 1. Dual-Mode Database Bridge with Auto-Detect & Graceful Fallback
-var dbMode = builder.Configuration.GetValue<string>("DatabaseProvider:Mode") ?? "Auto";
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
-bool useSqlServer = false;
-
-if (dbMode.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+var backend = builder.Configuration["Backend:BaseUrl"] ?? "http://localhost:5129/";
+if (!Uri.TryCreate(backend, UriKind.Absolute, out var endpoint) || (!builder.Environment.IsDevelopment() && endpoint.Scheme != "https"))
+    throw new InvalidOperationException("Backend:BaseUrl phải là URL hợp lệ (HTTPS ở production).");
+builder.Services.AddHttpClient("Backend", c => { c.BaseAddress = new Uri(backend.TrimEnd('/') + "/"); c.Timeout = TimeSpan.FromSeconds(20); });
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Tv1ApiClient>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
-    // Bắt buộc dùng SQL Server
-    useSqlServer = true;
-}
-else if (dbMode.Equals("InMemoryDemo", StringComparison.OrdinalIgnoreCase))
-{
-    // Bắt buộc dùng In-Memory Demo
-    useSqlServer = false;
-}
-else // "Auto" (Mặc định: Tự động nhận diện)
-{
-    if (!string.IsNullOrWhiteSpace(connectionString))
+    o.LoginPath = "/Account/Login";
+    o.AccessDeniedPath = "/Account/Denied";
+    o.Cookie.Name = "Donet.Frontend.Auth";
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    o.SlidingExpiration = false;
+    o.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+    o.Events.OnValidatePrincipal = async ctx =>
     {
+        var token = ctx.Properties.GetTokenValue("access_token");
+        if (string.IsNullOrEmpty(token)) { ctx.RejectPrincipal(); return; }
         try
         {
-            var connBuilder = new SqlConnectionStringBuilder(connectionString)
-            {
-                ConnectTimeout = 2 // Thử kết nối trong 2 giây để không làm chậm lúc mở web
-            };
-            using var testConn = new SqlConnection(connBuilder.ConnectionString);
-            testConn.Open();
-            useSqlServer = true;
+            using var req = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var res = await ctx.HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient("Backend").SendAsync(req);
+            if (!res.IsSuccessStatusCode) { ctx.RejectPrincipal(); return; }
+            var me = await res.Content.ReadFromJsonAsync<CurrentUserDto>();
+            if (me == null || ctx.Principal?.IsInRole(me.Role) != true) ctx.RejectPrincipal();
         }
-        catch
-        {
-            useSqlServer = false;
-        }
-    }
-}
-
-if (useSqlServer)
-{
-    builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        options.UseSqlServer(connectionString));
-}
-else
-{
-    // Chế độ In-Memory Demo: Chạy tức thì không cần cài DB ngoài
-    builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        options.UseInMemoryDatabase("DONET_Academy_DemoDb"));
-}
-
-// 2. Identity Configuration
-builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
-{
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = false;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Password.RequireUppercase = false;
-    options.Password.RequiredLength = 4;
-})
-.AddEntityFrameworkStores<ApplicationDbContext>()
-.AddDefaultTokenProviders();
-
-// 3. MVC with Areas & Session
-builder.Services.AddDistributedMemoryCache();
-builder.Services.AddSession(options =>
-{
-    options.IdleTimeout = TimeSpan.FromMinutes(60);
-    options.Cookie.HttpOnly = true;
-    options.Cookie.IsEssential = true;
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { ctx.RejectPrincipal(); }
+    };
+    o.Events.OnRedirectToLogin = ctx =>
+    {
+        ctx.Response.Redirect(ctx.Request.Path.StartsWithSegments("/Admin") ? "/Admin/Account/Login" : "/Account/Login");
+        return Task.CompletedTask;
+    };
 });
+builder.Services.AddAuthorization();
 builder.Services.AddControllersWithViews();
-
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession();
 var app = builder.Build();
-
-// 4. Seed Demo Data on Startup & Log Connection Status
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    if (useSqlServer)
-    {
-        try
-        {
-            db.Database.EnsureCreated();
-            DemoDataSeeder.Seed(db);
-
-            Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("================================================================================");
-            Console.WriteLine(" [DONET ACADEMY] ĐÃ KẾT NỐI SQL SERVER THÀNH CÔNG!");
-            Console.WriteLine(" [Cơ sở dữ liệu] Hệ thống 55 thực thể UML đang lưu trữ trực tiếp vào SQL Server.");
-            Console.WriteLine("================================================================================");
-            Console.ResetColor();
-        }
-        catch (Exception ex)
-        {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("================================================================================");
-            Console.WriteLine($" [DONET ACADEMY - CẢNH BÁO] Không thể khởi tạo database trên SQL Server: {ex.Message}");
-            Console.WriteLine("================================================================================");
-            Console.ResetColor();
-        }
-    }
-    else
-    {
-        DemoDataSeeder.Seed(db);
-
-        Console.ForegroundColor = ConsoleColor.Yellow;
-        Console.WriteLine("================================================================================");
-        Console.WriteLine(" [DONET ACADEMY] CHẾ ĐỘ DEMO IN-MEMORY (RAM) ĐANG HOẠT ĐỘNG");
-        Console.WriteLine(" [Thông báo] Không tìm thấy kết nối SQL Server (hoặc cấu hình chế độ Demo).");
-        Console.WriteLine(" [Trạng thái] Tự động nạp 100% dữ liệu mẫu để bạn và nhóm chạy demo an toàn.");
-        Console.WriteLine("================================================================================");
-        Console.ResetColor();
-    }
-}
-
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Home/Error");
-    app.UseHsts();
-}
-
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/Home/Error"); app.UseHsts(); app.UseHttpsRedirection(); }
 app.UseStaticFiles();
-
 app.UseRouting();
-
 app.UseSession();
-
 app.UseAuthentication();
 app.UseAuthorization();
-
-// Route riêng biệt cho Cổng Quản Trị: Khi gõ /Admin sẽ chuyển vào trang Đăng Nhập Quản Trị
-app.MapAreaControllerRoute(
-    name: "admin_root",
-    areaName: "Admin",
-    pattern: "Admin",
-    defaults: new { controller = "Account", action = "Login" });
-
-// Route for Areas: Student, Teacher, Admin
-app.MapControllerRoute(
-    name: "areas",
-    pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}");
-
-// Default Public Route
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
-
+// Chặn các màn hình demo chưa chuyển API ở production. Không đọc dữ liệu người mẫu như dữ liệu người đăng nhập.
+app.Use(async (context, next) =>
+{
+    var area = context.GetRouteValue("area")?.ToString();
+    var controller = context.GetRouteValue("controller")?.ToString();
+    var action = context.GetRouteValue("action")?.ToString();
+    var tv1 = area == "Admin" && controller is ("Account" or "Users" or "TeacherVerifications" or "Settings" or "Dashboard");
+    var legacy = (area is "Student" or "Teacher") || (area == "Admin" && !tv1);
+    if (legacy)
+    {
+        var role = area == "Student" ? Tv1Roles.Student : area == "Teacher" ? Tv1Roles.Teacher : Tv1Roles.Admin;
+        if (context.User.Identity?.IsAuthenticated != true) { await context.ChallengeAsync(); return; }
+        if (!context.User.IsInRole(role)) { await context.ForbidAsync(); return; }
+        if (!app.Environment.IsDevelopment()) { context.Response.StatusCode = 503; await context.Response.WriteAsync("Module chưa chuyển sang Backend API."); return; }
+    }
+    await next();
+});
+app.MapAreaControllerRoute("admin_root", "Admin", "Admin", new { controller = "Account", action = "Login" });
+app.MapControllerRoute("areas", "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}");
+app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.Run();

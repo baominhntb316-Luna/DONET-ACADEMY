@@ -1,46 +1,31 @@
 using System.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Entities;
 using DONET_Academy.Web.Models;
-using DONET_Academy.Infrastructure.Data;
+using DONET_Academy.Web.Services;
+using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Controllers;
-
-public class HomeController : Controller
+public sealed class HomeController(Tv1ApiClient api) : Controller
 {
-    private readonly ApplicationDbContext _db;
-
-    public HomeController(ApplicationDbContext db)
-    {
-        _db = db;
-    }
-
+    public sealed record HomeData(List<MonHoc> Subjects,List<KhoaHocTriThuc> Courses,List<HoSoGiaoVien> Teachers);
     public async Task<IActionResult> Index()
     {
-        var subjects = await _db.MonHocs.ToListAsync();
-        var courses = await _db.KhoaHocTriThucs.Include(c => c.MonHoc).Take(3).ToListAsync();
-        var teachers = await _db.HoSoGiaoViens.Include(g => g.NguoiDung).Include(g => g.GiaoVien_MonHocs).Take(2).ToListAsync();
-
-        ViewBag.Subjects = subjects;
-        ViewBag.Courses = courses;
-        ViewBag.Teachers = teachers;
+        var result = await api.SendAsync<HomeData>(HttpMethod.Get,"api/public/home",anonymous:true);
+        if (!result.Success) ViewData["Error"] = result.Error;
+        ViewBag.Subjects = result.Value?.Subjects ?? new List<MonHoc>();
+        ViewBag.Courses = result.Value?.Courses ?? new List<KhoaHocTriThuc>();
+        ViewBag.Teachers = result.Value?.Teachers ?? new List<HoSoGiaoVien>();
         return View();
     }
-
-    public IActionResult About()
-    {
-        return View();
-    }
-
+    public IActionResult About() => View();
+    public IActionResult Privacy() => View();
     public async Task<IActionResult> Pricing()
     {
-        var packages = await _db.GoiPremiums.ToListAsync();
-        return View(packages);
+        var result = await api.SendAsync<List<PremiumDto>>(HttpMethod.Get,"api/premium",anonymous:true);
+        if (!result.Success) ViewData["Error"] = result.Error;
+        return View(result.Value ?? new List<PremiumDto>());
     }
-
-    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error()
-    {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
-    }
+    [ResponseCache(Duration=0,Location=ResponseCacheLocation.None,NoStore=true)]
+    public IActionResult Error() => View(new ErrorViewModel { RequestId=Activity.Current?.Id ?? HttpContext.TraceIdentifier });
 }

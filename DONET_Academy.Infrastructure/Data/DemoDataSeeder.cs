@@ -103,7 +103,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.HoSoGiaoViens.Add(hsGV);
             context.SaveChanges();
 
-            context.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, MaMonHoc = mToan.MaMonHoc, GiaTienMoiGio = 180000 });
+            context.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, MaMonHoc = mToan.MaMonHoc, GiaTienMoiGio = 180000, TrangThaiDuyet = TrangThaiHoSoGiaoVien.DaDuyet });
             context.TaiKhoanNhanTiens.Add(new TaiKhoanNhanTien { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, TenNganHang = "Vietcombank", SoTaiKhoan = "0071000998877", TenChuTaiKhoan = "NGUYEN VAN BINH", ChiNhanh = "Bến Thành" });
 
             context.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan = tkGV.MaTaiKhoan, MaVaiTro = rGiaoVien.MaVaiTro });
@@ -302,4 +302,3 @@ namespace DONET_Academy.Infrastructure.Data
         }
     }
 }
-

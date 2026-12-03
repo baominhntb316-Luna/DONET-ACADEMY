@@ -1,0 +1,88 @@
+using DONET_Academy.Backend.Services;
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Enums;
+using DONET_Academy.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DONET_Academy.Backend.Controllers;
+
+[ApiController, Route("api/profiles"), Authorize]
+public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserService current) : ControllerBase
+{
+    [HttpGet("options"), AllowAnonymous]
+    public async Task<RegistrationOptionsDto> Options() => new(
+        await db.KhoiLops.OrderBy(x => x.ThuTu).Select(x => new LookupDto(x.MaKhoiLop, x.TenKhoi)).ToListAsync(),
+        await db.ToHopMons.Select(x => new LookupDto(x.MaToHopMon, x.TenToHop)).ToListAsync(),
+        await db.MonHocs.Select(x => new LookupDto(x.MaMonHoc, x.TenMonHoc)).ToListAsync());
+    [HttpGet("me")]
+    public async Task<IActionResult> Get()
+    {
+        var p = await db.NguoiDungs.FindAsync(current.GetCurrentUserId());
+        return p == null ? NotFound() : Ok(new ProfileDto(p.HoTen, p.SoDienThoai, p.DiaChi, p.AnhDaiDien, p.NgaySinh, p.GioiTinh, p.Timezone));
+    }
+    [HttpPut("me")]
+    public async Task<IActionResult> Update(ProfileDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.HoTen) || request.HoTen.Length > 150 ||
+            request.SoDienThoai?.Length > 20 || request.DiaChi?.Length > 250 || request.GioiTinh?.Length > 10 ||
+            request.Timezone.Length > 100 || request.AnhDaiDien?.Length > 500 ||
+            (request.AnhDaiDien != null && !AccountService.SafeUrl(request.AnhDaiDien)) ||
+            request.NgaySinh > DateTime.UtcNow.Date) return BadRequest("Hồ sơ không hợp lệ.");
+        var p = await db.NguoiDungs.FindAsync(current.GetCurrentUserId());
+        if (p == null) return NotFound();
+        p.HoTen = request.HoTen.Trim(); p.SoDienThoai = request.SoDienThoai; p.DiaChi = request.DiaChi;
+        p.NgaySinh = request.NgaySinh; p.GioiTinh = request.GioiTinh; p.AnhDaiDien = request.AnhDaiDien; p.Timezone = request.Timezone;
+        var identity = await db.Users.SingleAsync(x => x.MaNguoiDung == p.MaNguoiDung);
+        identity.HoTen = p.HoTen; identity.PhoneNumber = p.SoDienThoai;
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+    [HttpPost("teacher/resubmit"), Authorize(Roles = Tv1Roles.Teacher)]
+    public async Task<IActionResult> Resubmit(TeacherProfileRequest request)
+    {
+        if (!AccountService.SafeUrl(request.UrlHoSo)) return BadRequest("URL hồ sơ phải là HTTPS.");
+        var p = await db.HoSoGiaoViens.FindAsync(current.GetCurrentTeacherId());
+        if (p == null) return NotFound();
+        if (p.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet || p.NgayDuocThiLai > DateTime.UtcNow) return Conflict("Chưa thể nộp lại hồ sơ.");
+        p.BangCapChungChi = request.BangCapChungChi; p.UrlHoSo = request.UrlHoSo; p.GioiThieu = request.GioiThieu;
+        p.TrangThaiDuyet = TrangThaiHoSoGiaoVien.ChoDuyet; p.LyDoTuChoi = null; p.NgayDuocThiLai = null; p.NguoiDuyet = null;
+        await db.SaveChangesAsync(); return NoContent();
+    }
+    [HttpPost("teacher/subjects"), Authorize(Roles = Tv1Roles.Teacher)]
+    public async Task<IActionResult> AddSubject(TeacherSubjectRequest request)
+    {
+        if (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc) || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio)) return BadRequest();
+        int teacher = current.GetCurrentTeacherId();
+        if (await db.GiaoVien_MonHocs.AnyAsync(x => x.MaHoSoGiaoVien == teacher && x.MaMonHoc == request.MaMonHoc)) return Conflict("Môn đã đăng ký.");
+        db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = teacher, MaMonHoc = request.MaMonHoc, TrinhDo = request.TrinhDo, GiaTienMoiGio = request.GiaTienMoiGio });
+        await db.SaveChangesAsync(); return StatusCode(201);
+    }
+    [HttpGet("following"), Authorize(Roles = Tv1Roles.Student)]
+    public async Task<IActionResult> Following()
+    {
+        int id = current.GetCurrentStudentId();
+        return Ok(await db.TheoDois.Where(x => x.MaHoSoHocSinh == id).Select(x => new LookupDto(x.MaHoSoGiaoVien, x.HoSoGiaoVien!.NguoiDung!.HoTen)).ToListAsync());
+    }
+    [HttpGet("teachers"), AllowAnonymous]
+    public async Task<IActionResult> Teachers() => Ok(await db.HoSoGiaoViens.Where(x => x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet && x.NguoiDung!.TaiKhoan!.TrangThai).Select(x => new LookupDto(x.MaHoSoGiaoVien, x.NguoiDung!.HoTen)).ToListAsync());
+    [HttpPut("following/{teacherId:int}"), Authorize(Roles = Tv1Roles.Student)]
+    public async Task<IActionResult> Follow(int teacherId)
+    {
+        int id = current.GetCurrentStudentId();
+        if (!await db.HoSoGiaoViens.AnyAsync(x => x.MaHoSoGiaoVien == teacherId && x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet && x.NguoiDung!.TaiKhoan!.TrangThai)) return NotFound();
+        if (await db.TheoDois.FindAsync(id, teacherId) != null) return NoContent();
+        db.TheoDois.Add(new TheoDoi { MaHoSoHocSinh = id, MaHoSoGiaoVien = teacherId });
+        try { await db.SaveChangesAsync(); } catch (DbUpdateException) { return Conflict("Thao tác đồng thời, vui lòng tải lại."); }
+        return NoContent();
+    }
+    [HttpDelete("following/{teacherId:int}"), Authorize(Roles = Tv1Roles.Student)]
+    public async Task<IActionResult> Unfollow(int teacherId)
+    {
+        var follow = await db.TheoDois.FindAsync(current.GetCurrentStudentId(), teacherId);
+        if (follow != null) { db.TheoDois.Remove(follow); await db.SaveChangesAsync(); }
+        return NoContent();
+    }
+}
