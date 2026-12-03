@@ -25,7 +25,8 @@ namespace DONET_Academy.Core.Enums
         TamGiuDatLich = 3,
         QuyetToanDoanhThu = 4,
         RutTien = 5,
-        HoanTienHuyLich = 6
+        HoanTienHuyLich = 6,
+        ThanhToanPremium = 7
     }
 
     public enum TrangThaiGiaoDich
@@ -79,4 +80,3 @@ namespace DONET_Academy.Core.Enums
         TuChoi = 2
     }
 }
-

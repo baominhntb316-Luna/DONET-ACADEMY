@@ -1,5 +1,6 @@
-using System.Data;
+using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -9,36 +10,49 @@ using Microsoft.EntityFrameworkCore;
 namespace DONET_Academy.Backend.Controllers;
 
 [ApiController, Route("api/premium")]
-public sealed class PremiumController(ApplicationDbContext db, ICurrentUserService current, IServiceProvider services) : ControllerBase
+public sealed class PremiumController(ApplicationDbContext db, ICurrentUserService current, PremiumService premium) : ControllerBase
 {
     [HttpGet, AllowAnonymous]
-    public async Task<IActionResult> Packages() => Ok(await db.GoiPremiums.Select(x => new PremiumDto(x.MaGoiPremium,x.TenGoi,x.GiaThang,x.SoNgay,x.MoTa,x.UuDai)).ToListAsync());
+    public async Task<IActionResult> Packages() => Ok(await db.GoiPremiums.OrderBy(x=>x.GiaThang).Select(x => new PremiumDto(x.MaGoiPremium,x.TenGoi,x.GiaThang,x.SoNgay,x.MoTa,x.UuDai)).ToListAsync());
+
     [HttpGet("me"), Authorize(Roles = Tv1Roles.Student)]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken ct)
     {
-        var row = await db.HoSoHocSinhs.FindAsync(current.GetCurrentStudentId());
-        return row == null ? NotFound() : Ok(new { row.MaGoiPremium, row.NgayHetHanPremium, active = row.NgayHetHanPremium > DateTime.UtcNow });
+        var result = await premium.GetPremiumStatusAsync(current.GetCurrentStudentId(), ct);
+        return result == null ? NotFound() : Ok(result);
     }
+
     [HttpPost("purchase"), Authorize(Roles = Tv1Roles.Student)]
     public async Task<IActionResult> Purchase(PremiumPurchaseRequest request, CancellationToken ct)
     {
-        if (request.RequestId == Guid.Empty) return BadRequest("Thiếu mã yêu cầu.");
-        var wallet = services.GetService<IPremiumWalletService>();
-        if (wallet == null || !db.Database.IsRelational()) return StatusCode(503, new { message = "Chờ tích hợp dịch vụ ví TV5; không trừ tiền hoặc kích hoạt giả." });
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var package = await db.GoiPremiums.FindAsync([request.PackageId], ct);
-        var student = await db.HoSoHocSinhs.FindAsync([current.GetCurrentStudentId()], ct);
-        if (package == null || student == null) return NotFound();
-        if (package.GiaThang <= 0 || package.SoNgay <= 0 || package.SoNgay > 3660) return Conflict("Gói không hợp lệ.");
-        var applied = await wallet.TruTienMuaPremiumAsync(student.MaHoSoHocSinh, package.MaGoiPremium, package.GiaThang, request.RequestId, ct);
-        if (applied)
+        try
         {
-            var now = DateTime.UtcNow;
-            student.MaGoiPremium = package.MaGoiPremium;
-            student.NgayHetHanPremium = (student.NgayHetHanPremium > now ? student.NgayHetHanPremium.Value : now).AddDays(package.SoNgay);
-            await db.SaveChangesAsync(ct);
+            var result = await premium.PurchasePremiumAsync(current.GetCurrentStudentId(), request, ct);
+            return result == null ? NotFound() : Ok(result);
         }
-        await tx.CommitAsync(ct);
-        return Ok(new { student.NgayHetHanPremium, replayed = !applied });
+        catch (PremiumWalletException ex) { return Conflict(new { message = ex.Message }); }
+        catch (DbUpdateConcurrencyException) { return Conflict(new { message = "Ví hoặc hồ sơ vừa thay đổi. Thử lại cùng mã yêu cầu." }); }
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 1205)
+        { return Conflict(new { message = "Giao dịch đồng thời. Thử lại cùng mã yêu cầu." }); }
+    }
+
+    [HttpPost("packages"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> CreatePackage(PremiumPackageRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.TenGoi) || request.GiaVND != decimal.Truncate(request.GiaVND)) return BadRequest();
+        var row = new GoiPremium { TenGoi=request.TenGoi.Trim(), GiaThang=request.GiaVND, SoNgay=request.SoNgay, MoTa=request.MoTa, UuDai=request.UuDai };
+        db.GoiPremiums.Add(row);
+        await db.SaveChangesAsync();
+        return StatusCode(201,new { row.MaGoiPremium });
+    }
+    [HttpPut("packages/{id:int}"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> UpdatePackage(int id, PremiumPackageRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.TenGoi) || request.GiaVND != decimal.Truncate(request.GiaVND)) return BadRequest();
+        var row=await db.GoiPremiums.FindAsync(id);
+        if(row==null) return NotFound();
+        row.TenGoi=request.TenGoi.Trim(); row.GiaThang=request.GiaVND; row.SoNgay=request.SoNgay; row.MoTa=request.MoTa; row.UuDai=request.UuDai;
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 }

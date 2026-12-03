@@ -42,3 +42,9 @@ public sealed record SubjectReviewDto(int Id, string Name, string Status);
 public sealed record EmailRequest([Required, EmailAddress, StringLength(150)] string Email);
 public sealed record ConfirmEmailRequest([Required, EmailAddress] string Email,[Required] string Token);
 public sealed record ResetPasswordRequest([Required, EmailAddress] string Email,[Required] string Token,[Required,StringLength(128,MinimumLength=8)] string NewPassword,[Required] string ConfirmPassword);
+
+public sealed record PremiumStatusDto(int? MaGoiPremium, string? TenGoi, DateTime? NgayHetHanPremium, bool Active, decimal SoDuKhaDung);
+public sealed record PremiumPurchaseDto(DateTime? NgayHetHanPremium, bool Replayed, decimal SoDuKhaDung);
+public sealed record TeacherProfileStatusDto(string Status, string? BangCap, string? UrlHoSo, string? GioiThieu, string? Reason, DateTime? RetryAfter, bool CanResubmit, SubjectReviewDto[] Subjects);
+public sealed record UnreadCountDto(int Unread);
+public sealed record PremiumPackageRequest([Required,StringLength(100)] string TenGoi,[Range(1,100000000)] decimal GiaVND,[Range(1,3660)] int SoNgay,[StringLength(2000)] string? MoTa,[StringLength(2000)] string? UuDai);

@@ -48,7 +48,7 @@ Email: Tv1__RequireConfirmedEmail=true ở production. Cấu hình Tv1__Smtp__Ho
 | INotificationService | TaoThongBaoAsync(int maNguoiDung,string tieuDe,string noiDung) | lưu ThongBao + SignalR; gọi sau khi nghiệp vụ đã commit |
 | ITeacherEligibilityService | CanTeachAsync(int maHoSoGiaoVien,int maMonHoc,ct) | TV4 dùng khi mở ca và đặt lịch: cả hồ sơ/môn dạy/tài khoản phải hợp lệ |
 | IPremiumWalletService | TruTienMuaPremiumAsync(int maHocSinh,int maGoiPremium,decimal soTien,Guid requestId,ct) | TV5 hiện thực, dùng chung scoped DbContext/transaction và khóa idempotency bền vững. true = ghi nợ mới, false = replay; kiểm tra cùng người/gói/số tiền và throw nếu không hợp lệ |
-Các service đã đăng ký DI trừ IPremiumWalletService, TV5 cần implement/register. Không tự trừ tiền từ TV1. Mua Premium lấy giá từ DB, transaction Serializable, chỉ gia hạn nếu ví ghi nợ mới; trả 503 nếu ví chưa đăng ký hoặc không có relational DB. TV5 chịu trách nhiệm mở ví mới theo MaNguoiDung và các hàm thanh toán khác.
+IPremiumWalletService có implementation PremiumWalletService giới hạn riêng giao dịch mua Premium; TV5 có thể thay bằng implementation tương thích. Caller quản lý transaction, một SaveChanges cho ledger/ví/gia hạn; mã yêu cầu lưu trong MoTa của giao dịch ThanhToanPremium. Không nạp/rút tiền giả. InMemory chỉ là demo một process, không thay thế SQL Server. Giá lấy từ DB; không đổi sang gói khác khi gói hiện tại còn hạn. TV5 vẫn phụ trách nạp tiền, mở ví và các giao dịch khác.
 TV3 quản lý DiemXP/MaCapDo; TV2 quản lý danh mục và quota AI; TV4 quản lý lịch/booking; TV5 quản lý tiền. Không ghi đè data nghiệp vụ của nhau.
 
 ## API TV1
@@ -60,9 +60,20 @@ TV3 quản lý DiemXP/MaCapDo; TV2 quản lý danh mục và quota AI; TV4 quả
 - GET /api/public/home chỉ các trường công khai.
 Ngoại trừ API public/auth không yêu cầu quyền, dùng Authorization: Bearer token. POST form MVC có antiforgery. Không tin role gửi từ client, Backend xác minh Identity role.
 ## Kiểm thử
-Chạy scripts/Test-TV1.ps1 với Backend Development đang chạy, admin đã seed. Script là smoke test API, không thay cho unit tests hoặc test SQL concurrency. Kiểm thử manual UI: đăng ký trong modal, login sai, login đúng, admin lock/unlock, đăng ký giáo viên/approve/reject, follow/unfollow, thông báo và đổi mật khẩu. Đảm bảo không hiển thị dữ liệu tài khoản khác. Premium phải trả 503 trước tích hợp TV5. Thử build và chạy 2 host trước merge.
+Chạy scripts/Test-TV1.ps1 với Backend Development đang chạy, admin đã seed. Script là smoke test API, không thay cho unit tests hoặc test SQL concurrency. Kiểm thử manual UI: đăng ký trong modal, login sai, login đúng, admin lock/unlock, đăng ký giáo viên/approve/reject, follow/unfollow, thông báo và đổi mật khẩu. Đảm bảo không hiển thị dữ liệu tài khoản khác. Premium phải từ chối khi không có ví hoặc thiếu số dư, cho phép mua/gia hạn bằng ví demo đã seed; kiểm tra replay không trừ thêm. Thử build và chạy 2 host trước merge.
 ## Phạm vi còn mở
 - SQL migration/constraint/concurrency cần kiểm chứng trên SQL Server. EF Core InMemory không mô phỏng đầy đủ.
-- Chưa có ví TV5 thật, chưa có SMTP/host thực tế, các nghiệp vụ ngoài TV1 vẫn demo. Chưa xác nhận chạy script, build hoặc browser vì không có SDK.
+- Chưa có module nạp/rút TV5 chính thức, chưa có SMTP/host thực tế, các nghiệp vụ ngoài TV1 vẫn demo. Chưa xác nhận chạy script, build hoặc browser vì không có SDK.
 - Layout/modal giữ phong cách gốc; trang TV1 form mới dùng class Bootstrap/DONET. Admin settings chỉ cấu hình TV1; policy tài chính/XP/báo cáo vi phạm thuộc các module khác.
 - Bản thiết kế 80/20 khác seed cũ 85/15; TV5 cần thống nhất với nhóm, TV1 không tự sửa.
+
+## Bổ sung TV1 sau evolve_01
+- Hai gói demo được seed khi bảng GoiPremium trống (giá demo do nhóm cần xác nhận). Không seed tiền thật.
+- GET /api/premium/me trả gói, hạn sử dụng, số dư. POST /purchase mua/gia hạn; mã requestId phải giữ khi retry. Cùng mã, cùng ví, cùng gói trả replay; cùng mã khác gói bị từ chối. MoTa dùng tiền tố PREMIUM:<guid>:<packageId>, enum ThanhToanPremium=7. SQL dùng transaction Serializable và RowVersion; không thêm bảng mới, không sửa dữ liệu cũ.
+- POST /api/premium/packages và PUT /api/premium/packages/{id} dành cho Admin; không xóa gói có lịch sử. 
+- GET /api/profiles/teacher/status: trạng thái hồ sơ, lý do, thời hạn nộp lại và trạng thái từng môn.
+- GET /api/notifications/unread-count và PUT /api/notifications/read-all: đếm toàn bộ, không giới hạn 100.
+- Health kiểm tra CanConnectAsync. SQL migration tổng thể vẫn cần thống nhất cả nhóm; không xóa DB hiện có. 
+- Kiểm thử SMTP thật và SignalR trình duyệt vẫn cần môi trường cấu hình; không ghi secrets vào repo.
+
+Admin quản lý gói tại /Admin/Settings. Hồ sơ từ chối chỉ được nộp lại sau thời điểm cho phép; môn dạy bị từ chối có thể đăng ký lại. Tên hàm mới: GetPremiumStatusAsync, PurchasePremiumAsync, TruTienMuaPremiumAsync, GetTeacherProfileStatus, GetUnreadCount, MarkAllRead, SavePremiumPackage. Giữ nguyên hàm giao tiếp TV1 để không phá tích hợp TV4.

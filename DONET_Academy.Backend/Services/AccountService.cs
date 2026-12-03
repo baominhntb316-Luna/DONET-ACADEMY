@@ -12,7 +12,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
 {
     public async Task<IdentityResult> RegisterAsync(RegisterRequest input)
     {
-        if (input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
+        if (string.IsNullOrWhiteSpace(input.HoTen) || input.Email.Trim().Length > 100 || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
             return Fail("Vai trò hoặc mật khẩu xác nhận không hợp lệ.");
         if (input.Role == Tv1Roles.Student &&
             (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == input.MaKhoiLop) ||
@@ -51,7 +51,8 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan=account.MaTaiKhoan, MaVaiTro=role.MaVaiTro });
             if (input.Role == Tv1Roles.Student)
             {
-                var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop };
+                var initialLevel = await db.CapDos.Where(x => x.DiemXPToiThieu <= 0).OrderByDescending(x => x.DiemXPToiThieu).Select(x => (int?)x.MaCapDo).FirstOrDefaultAsync();
+                var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop, MaCapDo=initialLevel };
                 db.HoSoHocSinhs.Add(student);
                 await db.SaveChangesAsync();
                 db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value });
@@ -61,7 +62,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
                 var teacher = new HoSoGiaoVien { MaNguoiDung=person.MaNguoiDung, BangCapChungChi=input.BangCapChungChi, UrlHoSo=input.UrlHoSo, GioiThieu=input.GioiThieu };
                 db.HoSoGiaoViens.Add(teacher);
                 await db.SaveChangesAsync();
-                db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien=teacher.MaHoSoGiaoVien, MaMonHoc=input.MaMonHoc!.Value, TrinhDo=input.BangCapChungChi });
+                db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien=teacher.MaHoSoGiaoVien, MaMonHoc=input.MaMonHoc!.Value, TrinhDo=input.BangCapChungChi!.Length > 150 ? input.BangCapChungChi[..150] : input.BangCapChungChi });
             }
             await db.SaveChangesAsync();
             user.MaNguoiDung=person.MaNguoiDung;

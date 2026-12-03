@@ -15,7 +15,17 @@ public static class Tv1Seed
         var roles = provider.GetRequiredService<RoleManager<ApplicationRole>>();
         if (!db.Database.IsRelational() || config.GetValue<bool>("Tv1:CreateSchema"))
             await db.Database.EnsureCreatedAsync();
-        if (development && config.GetValue<bool>("Tv1:SeedDemo")) DemoDataSeeder.Seed(db);
+        if (development && config.GetValue<bool>("Tv1:SeedDemo"))
+        {
+            DemoDataSeeder.Seed(db);
+            if (!await db.GoiPremiums.AnyAsync())
+            {
+                db.GoiPremiums.AddRange(
+                    new GoiPremium { TenGoi="Premium 30 ngày", GiaThang=99000, SoNgay=30, MoTa="Gói hội viên tháng (dữ liệu demo)." },
+                    new GoiPremium { TenGoi="Premium 90 ngày", GiaThang=249000, SoNgay=90, MoTa="Gói hội viên 3 tháng (dữ liệu demo)." });
+                await db.SaveChangesAsync();
+            }
+        }
         foreach (var name in new[] { Tv1Roles.Student, Tv1Roles.Teacher, Tv1Roles.Admin })
         {
             if (!await roles.RoleExistsAsync(name)) Ensure(await roles.CreateAsync(new ApplicationRole { Name = name }));

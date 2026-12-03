@@ -18,6 +18,8 @@ public static class TeamModuleExtensions
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<AccountService>();
         services.AddScoped<AccountEmailService>();
+        services.TryAddScoped<IPremiumWalletService, PremiumWalletService>();
+        services.AddScoped<PremiumService>();
         services.AddScoped<ITeacherEligibilityService, TeacherEligibilityService>();
         services.AddScoped<INotificationService, NotificationService>();
         return services;

@@ -54,7 +54,16 @@ public sealed class SettingsController(Tv1ApiClient api) : Controller
     {
         var result = await api.SendAsync<List<SettingDto>>(HttpMethod.Get,"api/admin/settings");
         if (!result.Success) ViewData["Error"] = result.Error;
+        ViewBag.PremiumPackages = (await api.GetAsync<List<PremiumDto>>("api/premium")).Value ?? new List<PremiumDto>();
         return View(result.Value ?? new List<SettingDto>());
+    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePremiumPackage(int? id, PremiumPackageRequest request)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Thông tin gói không hợp lệ."; return RedirectToAction(nameof(Index)); }
+        var result = id.HasValue ? await api.PutAsync<object>($"api/premium/packages/{id.Value}", request) : await api.PostAsync<object>("api/premium/packages", request);
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã lưu gói Premium." : result.Error;
+        return RedirectToAction(nameof(Index));
     }
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Save(SettingDto request)
