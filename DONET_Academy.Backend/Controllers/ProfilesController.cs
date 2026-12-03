@@ -29,7 +29,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     {
         if (string.IsNullOrWhiteSpace(request.HoTen) || request.HoTen.Length > 150 ||
             request.SoDienThoai?.Length > 20 || request.DiaChi?.Length > 250 || request.GioiTinh?.Length > 10 ||
-            request.Timezone.Length > 100 || request.AnhDaiDien?.Length > 500 ||
+            string.IsNullOrWhiteSpace(request.Timezone) || request.Timezone.Length > 100 || request.AnhDaiDien?.Length > 500 ||
             (request.AnhDaiDien != null && !AccountService.SafeUrl(request.AnhDaiDien)) ||
             request.NgaySinh > DateTime.UtcNow.Date) return BadRequest("Hồ sơ không hợp lệ.");
         var p = await db.NguoiDungs.FindAsync(current.GetCurrentUserId());
@@ -41,16 +41,27 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         await db.SaveChangesAsync();
         return NoContent();
     }
+    [HttpGet("teacher/status"), Authorize(Roles = Tv1Roles.Teacher)]
+    public async Task<IActionResult> GetTeacherProfileStatus()
+    {
+        var id=current.GetCurrentTeacherId();
+        var p=await db.HoSoGiaoViens.Include(x=>x.GiaoVien_MonHocs).ThenInclude(x=>x.MonHoc).SingleOrDefaultAsync(x=>x.MaHoSoGiaoVien==id);
+        if(p==null) return NotFound();
+        return Ok(new TeacherProfileStatusDto(p.TrangThaiDuyet.ToString(),p.BangCapChungChi,p.UrlHoSo,p.GioiThieu,p.LyDoTuChoi,p.NgayDuocThiLai,
+            p.TrangThaiDuyet==TrangThaiHoSoGiaoVien.TuChoi && (p.NgayDuocThiLai==null || p.NgayDuocThiLai<=DateTime.UtcNow),
+            p.GiaoVien_MonHocs.Select(s=>new SubjectReviewDto(s.MaMonHoc,s.MonHoc!.TenMonHoc,s.TrangThaiDuyet.ToString())).ToArray()));
+    }
     [HttpPost("teacher/resubmit"), Authorize(Roles = Tv1Roles.Teacher)]
     public async Task<IActionResult> Resubmit(TeacherProfileRequest request)
     {
         if (!AccountService.SafeUrl(request.UrlHoSo)) return BadRequest("URL hồ sơ phải là HTTPS.");
         var p = await db.HoSoGiaoViens.FindAsync(current.GetCurrentTeacherId());
         if (p == null) return NotFound();
-        if (p.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet || p.NgayDuocThiLai > DateTime.UtcNow) return Conflict("Chưa thể nộp lại hồ sơ.");
+        if (p.TrangThaiDuyet != TrangThaiHoSoGiaoVien.TuChoi || p.NgayDuocThiLai > DateTime.UtcNow) return Conflict("Chưa thể nộp lại hồ sơ.");
         p.BangCapChungChi = request.BangCapChungChi; p.UrlHoSo = request.UrlHoSo; p.GioiThieu = request.GioiThieu;
         p.TrangThaiDuyet = TrangThaiHoSoGiaoVien.ChoDuyet; p.LyDoTuChoi = null; p.NgayDuocThiLai = null; p.NguoiDuyet = null;
-        await db.SaveChangesAsync(); return NoContent();
+        try { await db.SaveChangesAsync(); } catch (DbUpdateConcurrencyException) { return Conflict("Hồ sơ vừa thay đổi."); }
+        return NoContent();
     }
     [HttpPost("teacher/subjects"), Authorize(Roles = Tv1Roles.Teacher)]
     public async Task<IActionResult> AddSubject(TeacherSubjectRequest request)

@@ -65,10 +65,13 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
             var follows = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/following");
             ViewBag.Teachers = teachers.Value ?? new List<LookupDto>();
             ViewBag.Following = follows.Value ?? new List<LookupDto>();
-            ViewBag.Premium = (await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/premium/me")).Value;
+            ViewBag.Premium = (await api.SendAsync<PremiumStatusDto>(HttpMethod.Get, "api/premium/me")).Value;
         }
         if (User.IsInRole(Tv1Roles.Teacher))
+        {
             ViewBag.Options = (await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true)).Value;
+            ViewBag.TeacherStatus = (await api.GetAsync<TeacherProfileStatusDto>("api/profiles/teacher/status")).Value;
+        }
         return View(result.Value);
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]
@@ -94,8 +97,14 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
     public async Task<IActionResult> Purchase(int packageId, Guid requestId)
     {
-        var result = await api.SendAsync<object>(HttpMethod.Post, "api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
-        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã xử lý yêu cầu Premium." : result.Error;
+        var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã đăng ký/gia hạn Premium." : result.Error;
+        // Retry khi kết quả không chắc chắn: giữ nguyên mã yêu cầu.
+        if (!result.Success && (int)result.Status >= 500)
+        {
+            TempData["PremiumRetryPackage"] = packageId;
+            TempData["PremiumRetryId"] = requestId.ToString();
+        }
         return RedirectToAction("Pricing","Home");
     }
     [HttpGet, Authorize]
@@ -108,14 +117,21 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpGet, Authorize]
     public async Task<IActionResult> NotificationCount()
     {
-        var result = await api.SendAsync<List<NotificationDto>>(HttpMethod.Get, "api/notifications");
-        return result.Success ? Json(new { unread = result.Value?.Count(x => !x.DaDoc) ?? 0 }) : StatusCode((int)result.Status);
+        var result = await api.GetAsync<UnreadCountDto>("api/notifications/unread-count");
+        return result.Success ? Json(result.Value) : StatusCode((int)result.Status);
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]
     public async Task<IActionResult> ReadNotification(int id)
     {
         var result = await api.SendAsync<object>(HttpMethod.Put,$"api/notifications/{id}/read");
         if (!result.Success) TempData["Error"] = result.Error;
+        return RedirectToAction(nameof(Notifications));
+    }
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReadAllNotifications()
+    {
+        var result=await api.PutAsync<object>("api/notifications/read-all");
+        if(!result.Success) TempData["Error"]=result.Error;
         return RedirectToAction(nameof(Notifications));
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]

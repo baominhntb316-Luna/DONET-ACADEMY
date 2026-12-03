@@ -1,4 +1,6 @@
+@using DONET_Academy.Core.Contracts
 @model List<DONET_Academy.Core.Contracts.PremiumDto>
+@{ var premiumStatus = ViewBag.Premium as PremiumStatusDto; var retryPackage = TempData["PremiumRetryPackage"] as int?; var retryId = TempData["PremiumRetryId"] as string; }
 @{
     ViewData["Title"] = "Gói Hội Viên DONET Premium";
 }
@@ -40,6 +42,12 @@
             </div>
         </div>
 
+        @if (premiumStatus != null)
+        {
+            <div class="alert alert-info">Số dư ví: @premiumStatus.SoDuKhaDung.ToString("N0") đ.
+            @if (premiumStatus.Active) { <span>Gói @premiumStatus.TenGoi còn hạn đến @premiumStatus.NgayHetHanPremium?.ToString("dd/MM/yyyy") (UTC).</span> }
+            else { <span>Chưa có gói đang hiệu lực.</span> }</div>
+        }
         <!-- Các gói Premium lấy dữ liệu thật từ GET /api/premium -->
         @if (!Model.Any())
         {
@@ -81,8 +89,8 @@
                                 <form action="/Account/Purchase" method="post">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="packageId" value="@p.MaGoiPremium" />
-                                    <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
-                                    <button type="submit" class="btn-donet w-100 text-center">Nâng Cấp Premium Ngay</button>
+                                    <input type="hidden" name="requestId" value="@(retryPackage == p.MaGoiPremium && Guid.TryParse(retryId,out var previousId) ? previousId : Guid.NewGuid())" />
+                                    <button type="submit" class="btn-donet w-100 text-center">@(premiumStatus?.Active == true && premiumStatus.MaGoiPremium == p.MaGoiPremium ? "Gia hạn Premium" : "Đăng ký Premium")</button>
                                 </form>
                             }
                             else
