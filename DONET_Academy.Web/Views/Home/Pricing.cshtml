@@ -1,9 +1,98 @@
 @model List<DONET_Academy.Core.Contracts.PremiumDto>
-@{ ViewData["Title"]="Gói Premium"; }
-<div class="container py-5"><h2 class="text-center">Gói học tập Premium</h2>
-@if(Model.Count==0){<p class="text-center">Chưa có gói khả dụng.</p>}
-<div class="row justify-content-center g-3 mt-2">
-@foreach(var p in Model){<div class="col-md-5"><div class="card-donet p-4"><h3>@p.TenGoi</h3><h4>@p.GiaThang.ToString("N0") đ / @p.SoNgay ngày</h4><p>@p.MoTa</p><p>@p.UuDai</p>
-@if(User.IsInRole("HocSinh")){<form action="/Account/Purchase" method="post">@Html.AntiForgeryToken()<input type="hidden" name="packageId" value="@p.MaGoiPremium"/><input type="hidden" name="requestId" value="@Guid.NewGuid()"/><button class="btn btn-donet-gold">Nâng cấp Premium</button></form>}
-else{<a class="btn btn-outline-dark" href="/Account/Login">Đăng nhập học sinh</a>}</div></div>}
-</div></div>
+@{
+    ViewData["Title"] = "Gói Hội Viên DONET Premium";
+}
+
+<div class="container py-5">
+    <div class="text-center mb-5">
+        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-2">ĐẶC QUYỀN HỌC TẬP</span>
+        <h2 class="display-6 fw-bold mb-2">Gói Hội Viên Học Tốt Toàn Diện</h2>
+        <p class="text-muted max-w-600 mx-auto">
+            Nâng cấp tài khoản để mở khóa toàn bộ kho đề thi tuyển chọn và gia tăng lượt hỏi trợ lý AI 24/7
+        </p>
+    </div>
+
+    <div class="row justify-content-center g-4">
+        <!-- Gói Tiêu chuẩn miễn phí -->
+        <div class="col-md-5">
+            <div class="card-donet card-donet-interactive p-4 text-start h-100 d-flex flex-column">
+                <h4 class="fw-bold mb-1">Gói Tiêu Chuẩn</h4>
+                <p class="text-muted small mb-3">Dành cho học sinh tự học cơ bản</p>
+                <div class="h2 fw-bold text-dark mb-4">0 đ <span class="fs-6 text-muted fw-normal">/ mãi mãi</span></div>
+
+                <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
+                    <li>&#10003; Xem các video bài giảng miễn phí</li>
+                    <li>&#10003; Thi thử đề trắc nghiệm chuẩn THPT</li>
+                    <li>&#10003; Hạn mức hỏi Trợ lý AI tiêu chuẩn mỗi ngày</li>
+                    <li>&#10003; Tham gia diễn đàn hỏi bài cộng đồng</li>
+                </ul>
+
+                <div class="mt-auto">
+                    @if (User.IsInRole("HocSinh"))
+                    {
+                        <a href="/Student/Dashboard" class="btn-outline-donet w-100 text-center text-decoration-none">Đang Sử Dụng</a>
+                    }
+                    else
+                    {
+                        <a href="/Account/Register" class="btn-outline-donet w-100 text-center text-decoration-none">Đăng Ký Miễn Phí</a>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Các gói Premium lấy dữ liệu thật từ GET /api/premium -->
+        @if (!Model.Any())
+        {
+            <div class="col-md-5">
+                <div class="card-donet p-4 text-center h-100 d-flex flex-column justify-content-center">
+                    <h5 class="fw-bold text-dark mb-2">Chưa tải được danh sách gói Premium</h5>
+                    <p class="small text-muted mb-0">Vui lòng kiểm tra kết nối máy chủ Backend API hoặc thử tải lại trang.</p>
+                </div>
+            </div>
+        }
+        else
+        {
+            @foreach (var p in Model)
+            {
+                <div class="col-md-5">
+                    <div class="card-donet card-donet-interactive p-4 text-start h-100 d-flex flex-column" style="border: 2px solid var(--primary-yellow); box-shadow: 0 10px 30px rgba(252, 183, 18, 0.2);">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <h4 class="fw-bold mb-0 text-dark">@p.TenGoi</h4>
+                            <span class="badge bg-warning text-dark">Khuyên dùng</span>
+                        </div>
+                        <p class="text-muted small mb-3">@(p.MoTa ?? "Bứt phá điểm 9+ toàn diện cùng DONET Academy")</p>
+                        <div class="h2 fw-bold text-dark mb-4">
+                            @p.GiaThang.ToString("N0") đ <span class="fs-6 text-muted fw-normal">/ @p.SoNgay ngày</span>
+                        </div>
+
+                        <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
+                            @if (!string.IsNullOrWhiteSpace(p.UuDai))
+                            {
+                                <li>&#10003; <strong>@p.UuDai</strong></li>
+                            }
+                            <li>&#10003; Mở khóa 100% lộ trình học &amp; ngân hàng đề thi</li>
+                            <li>&#10003; Tăng hạn mức hỏi Gia sư AI 24/7</li>
+                            <li>&#10003; Ưu tiên hỗ trợ và huy hiệu hội viên nổi bật</li>
+                        </ul>
+
+                        <div class="mt-auto">
+                            @if (User.IsInRole("HocSinh"))
+                            {
+                                <form action="/Account/Purchase" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="packageId" value="@p.MaGoiPremium" />
+                                    <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+                                    <button type="submit" class="btn-donet w-100 text-center">Nâng Cấp Premium Ngay</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <a href="/Account/Login" class="btn-donet w-100 text-center text-decoration-none">Đăng Nhập Học Sinh Để Nâng Cấp</a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>

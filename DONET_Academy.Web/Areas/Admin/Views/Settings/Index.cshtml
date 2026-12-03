@@ -1,6 +1,85 @@
 @model List<DONET_Academy.Core.Contracts.SettingDto>
-@{ ViewData["Title"]="Cấu hình hệ thống"; }
-<div class="container py-3"><h2>Cấu hình hệ thống</h2>
-@foreach(var key in new[]{"SiteName","SupportEmail","Announcement"}){var item=Model.FirstOrDefault(x=>x.Khoa==key);
-<form class="card-donet p-3 mb-3" method="post" action="/Admin/Settings/Save">@Html.AntiForgeryToken()<label>@key</label><input type="hidden" name="Khoa" value="@key"/><textarea class="form-control mb-2" name="GiaTri" required maxlength="2000">@(item?.GiaTri)</textarea><input class="form-control mb-2" name="MoTa" value="@item?.MoTa" maxlength="250" placeholder="Mô tả"/><button class="btn btn-donet-gold">Lưu</button></form>}
-<p>Chính sách tài chính, cấp độ và kiểm duyệt cộng đồng do TV3–TV5 quản lý; tích hợp qua module tương ứng.</p></div>
+@{
+    ViewData["Title"] = "Cấu Hình Hệ Thống & Chính Sách Sàn";
+    var settingMeta = new (string Key, string Label, string Placeholder)[]
+    {
+        ("SiteName", "Tên hiển thị nền tảng (SiteName)", "Ví dụ: DONET ACADEMY — Học tập trực tuyến THPT"),
+        ("SupportEmail", "Email hỗ trợ kỹ thuật (SupportEmail)", "Ví dụ: support@donet.academy"),
+        ("Announcement", "Thông báo toàn hệ thống (Announcement)", "Nội dung băng chuyền thông báo cho học sinh và giáo viên...")
+    };
+}
+
+<div class="container py-4">
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1">Cấu Hình Hệ Thống &amp; Tham Số Vận Hành</h2>
+        <p class="text-muted mb-0">Quản lý cấu hình toàn sàn và điểm kết nối chính sách của các phân hệ nghiệp vụ</p>
+    </div>
+
+    <div class="row g-4">
+        <!-- Cột trái: Cấu hình Hệ thống TV1 (Kết nối API thật PUT /api/admin/settings) -->
+        <div class="col-lg-7">
+            <div class="card-donet h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Tham Số Hệ Thống (CauHinhHeThong)</h5>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối Backend API</span>
+                </div>
+
+                @foreach (var s in settingMeta)
+                {
+                    var item = Model.FirstOrDefault(x => x.Khoa == s.Key);
+                    <form class="p-3 bg-light rounded-3 border mb-3" method="post" action="/Admin/Settings/Save">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Khoa" value="@s.Key" />
+                        <label class="form-label small fw-bold text-dark">@s.Label</label>
+                        <textarea class="form-control input-apple mb-2" name="GiaTri" rows="2" maxlength="2000" placeholder="@s.Placeholder" required>@(item?.GiaTri)</textarea>
+                        <div class="row g-2 align-items-center">
+                            <div class="col-sm-8">
+                                <input type="text" class="form-control form-control-sm input-apple" name="MoTa" value="@item?.MoTa" maxlength="250" placeholder="Ghi chú mô tả ngắn..." />
+                            </div>
+                            <div class="col-sm-4 text-sm-end">
+                                <button type="submit" class="btn-donet py-1 px-4 small w-100">Lưu cấu hình</button>
+                            </div>
+                        </div>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <!-- Cột phải: Các khối chính sách liên phân hệ (Sẵn sàng cắm TV3, TV4, TV5) -->
+        <div class="col-lg-5">
+            <div class="d-flex flex-column gap-4">
+                <div class="card-donet">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0">Chính Sách Hủy Buổi 48 Giờ (ChinhSachHuy)</h6>
+                        <span class="badge bg-warning text-dark">Module TV4</span>
+                    </div>
+                    <p class="small text-muted mb-2">
+                        Quy tắc chuẩn UML: Hủy trước <strong>48 giờ</strong> hoàn <strong>100%</strong> về ví; hủy muộn sau 48 giờ hoàn <strong>0%</strong> (quyết toán đền bù giáo viên).
+                    </p>
+                    <div class="small text-muted">Sẽ kết nối trực tiếp tới <code>PUT /api/tutoring/cancellations/admin/policy</code> khi triển khai TV4.</div>
+                </div>
+
+                <div class="card-donet">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0">Chính Sách Hoa Hồng Sàn (ChinhSachHoaHong)</h6>
+                        <span class="badge bg-warning text-dark">Module TV5</span>
+                    </div>
+                    <p class="small text-muted mb-2">
+                        Tỷ lệ chia doanh thu mặc định theo UML: <strong>80% Giáo viên</strong> / <strong>20% Nền tảng</strong>.
+                    </p>
+                    <div class="small text-muted">Quản lý chi tiết qua module Tài chính TV5 sau khi nâng cấp <code>evolve_01</code>.</div>
+                </div>
+
+                <div class="card-donet">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0">Kiểm Duyệt Vi Phạm &amp; Cấp Độ XP</h6>
+                        <span class="badge bg-light text-dark border">TV3 &amp; TV4</span>
+                    </div>
+                    <p class="small text-muted mb-0">
+                        Xử lý <code>BaoCaoViPham</code> (ẩn mềm bài đăng/bình luận) do TV4 đảm nhiệm; cấu hình mốc <code>CapDo</code> XP do TV3 đảm nhiệm.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,7 +1,182 @@
 @model List<DONET_Academy.Core.Contracts.AdminUserDto>
-@{ ViewData["Title"]="Quản lý tài khoản"; }
-<div class="container py-3"><h2>Quản lý tài khoản</h2><div class="table-responsive card-donet p-3"><table class="table align-middle"><thead><tr><th>ID</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-@foreach(var u in Model){<tr><td>@u.Id</td><td>@u.HoTen</td><td>@u.Email</td><td>@u.Role</td><td>@(u.Active?"Hoạt động":"Đã khóa") @u.Reason</td><td>
-@if(u.Role!="Admin"){<form action="/Admin/Users/Lock" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.Id"/><input type="hidden" name="locked" value="@(u.Active?"true":"false")"/>
-@if(u.Active){<input class="form-control form-control-sm mb-1" name="reason" placeholder="Lý do khóa" maxlength="500" required/>}<button class="btn btn-sm btn-outline-dark">@(u.Active?"Khóa":"Mở khóa")</button></form>}</td></tr>}
-</tbody></table></div></div>
+@{
+    ViewData["Title"] = "Quản Trị Người Dùng & Phân Quyền";
+}
+
+<div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Quản Trị Người Dùng &amp; Phân Quyền</h2>
+            <p class="text-muted mb-0">Quản lý toàn bộ tài khoản học sinh, giáo viên và kiểm soát trạng thái khóa/mở khóa</p>
+        </div>
+        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold">
+            Tổng cộng: @Model.Count tài khoản
+        </span>
+    </div>
+
+    <div class="card-donet">
+        <!-- Bộ lọc nhanh -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex flex-wrap gap-2">
+                <input type="text" id="adminUserSearch" class="form-control form-control-sm input-apple" placeholder="Tìm theo họ tên hoặc email..." style="width: 260px;" oninput="filterAdminUsers()" />
+                <select id="adminUserRoleFilter" class="form-select form-select-sm input-apple" style="width: 170px;" onchange="filterAdminUsers()">
+                    <option value="">Tất cả vai trò</option>
+                    <option value="HocSinh">Học sinh</option>
+                    <option value="GiaoVien">Giáo viên</option>
+                    <option value="Admin">Quản trị (Admin)</option>
+                </select>
+                <select id="adminUserStatusFilter" class="form-select form-select-sm input-apple" style="width: 170px;" onchange="filterAdminUsers()">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="active">Đang hoạt động</option>
+                    <option value="locked">Đã khóa</option>
+                </select>
+            </div>
+            <span class="text-muted small" id="adminUserVisibleCount">Hiển thị @Model.Count / @Model.Count tài khoản</span>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="text-center py-5 text-muted">
+                <p class="fw-semibold mb-1">Chưa có tài khoản nào được tải từ Backend.</p>
+                <p class="small mb-0">Vui lòng kiểm tra kết nối máy chủ Backend API.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="adminUsersTable">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>MÃ TK</th>
+                            <th>HỌ VÀ TÊN</th>
+                            <th>EMAIL</th>
+                            <th>VAI TRÒ</th>
+                            <th>TRẠNG THÁI</th>
+                            <th style="min-width: 220px;">THAO TÁC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in Model)
+                        {
+                            var statusKey = u.Active ? "active" : "locked";
+                            <tr data-search="@($"{u.HoTen} {u.Email}".ToLowerInvariant())" data-role="@u.Role" data-status="@statusKey">
+                                <td class="fw-semibold text-muted">#@u.Id</td>
+                                <td><strong>@u.HoTen</strong></td>
+                                <td class="small">@u.Email</td>
+                                <td>
+                                    @if (u.Role == "Admin")
+                                    {
+                                        <span class="badge bg-dark rounded-pill px-3">Quản trị</span>
+                                    }
+                                    else if (u.Role == "GiaoVien")
+                                    {
+                                        <span class="badge bg-warning text-dark rounded-pill px-3">Giáo viên</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-info text-dark rounded-pill px-3">Học sinh</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (u.Active)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3">Đang hoạt động</span>
+                                    }
+                                    else
+                                    {
+                                        <div>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3">Đã khóa</span>
+                                            @if (!string.IsNullOrWhiteSpace(u.Reason))
+                                            {
+                                                <div class="small text-muted mt-1">Lý do: @u.Reason</div>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (u.Role == "Admin")
+                                    {
+                                        <span class="small text-muted">Tài khoản quản trị được bảo vệ</span>
+                                    }
+                                    else if (u.Active)
+                                    {
+                                        <button type="button"
+                                                class="btn-outline-donet py-1 px-3 small text-danger"
+                                                onclick="openLockUserModal(@u.Id, '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.HoTen)')">
+                                            Khóa tài khoản
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <form action="/Admin/Users/Lock" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@u.Id" />
+                                            <input type="hidden" name="locked" value="false" />
+                                            <button type="submit" class="btn-outline-donet py-1 px-3 small text-success">Mở khóa</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal Khóa tài khoản chuẩn Apple / Bootstrap 5 -->
+<div class="modal fade modal-apple-blur" id="lockUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Khóa Tài Khoản Người Dùng</h5>
+                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('lockUserModal')">✕</button>
+            </div>
+            <p class="small text-muted mb-3">
+                Bạn đang thực hiện khóa tài khoản: <strong id="lockUserName" class="text-dark"></strong>. Phiên đăng nhập hiện tại của người dùng sẽ bị thu hồi ngay lập tức.
+            </p>
+            <form action="/Admin/Users/Lock" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="lockUserId" />
+                <input type="hidden" name="locked" value="true" />
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Lý do khóa tài khoản *</label>
+                    <textarea name="reason" class="form-control input-apple" rows="3" maxlength="500" placeholder="Nhập lý do cụ thể (bắt buộc)..." required></textarea>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn-outline-donet flex-grow-1" data-bs-dismiss="modal" onclick="closeModal('lockUserModal')">Hủy</button>
+                    <button type="submit" class="btn btn-danger rounded-pill flex-grow-1 fw-bold">Xác Nhận Khóa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openLockUserModal(id, name) {
+            document.getElementById('lockUserId').value = id;
+            document.getElementById('lockUserName').textContent = name;
+            openModal('lockUserModal');
+        }
+
+        function filterAdminUsers() {
+            const q = (document.getElementById('adminUserSearch')?.value || '').trim().toLowerCase();
+            const role = document.getElementById('adminUserRoleFilter')?.value || '';
+            const status = document.getElementById('adminUserStatusFilter')?.value || '';
+            const rows = document.querySelectorAll('#adminUsersTable tbody tr');
+            let visible = 0;
+            rows.forEach(r => {
+                const matchSearch = !q || (r.dataset.search || '').includes(q);
+                const matchRole = !role || r.dataset.role === role;
+                const matchStatus = !status || r.dataset.status === status;
+                const show = matchSearch && matchRole && matchStatus;
+                r.style.display = show ? '' : 'none';
+                if (show) visible++;
+            });
+            const counter = document.getElementById('adminUserVisibleCount');
+            if (counter) counter.textContent = `Hiển thị ${visible} / ${rows.length} tài khoản`;
+        }
+    </script>
+}

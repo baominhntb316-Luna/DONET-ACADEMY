@@ -1,6 +1,7 @@
 using DONET_Academy.Backend.Hubs;
 using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -59,6 +60,25 @@ builder.Services.AddRateLimiter(o =>
 });
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await Tv1Seed.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Environment.IsDevelopment());
+
+if (!demo)
+{
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("================================================================================");
+    Console.WriteLine(" [DONET BACKEND API] ĐÃ KẾT NỐI SQL SERVER THÀNH CÔNG!");
+    Console.WriteLine(" [Cơ sở dữ liệu] 55 thực thể UML đang lưu trữ trực tiếp vào SQL Server.");
+    Console.WriteLine("================================================================================");
+    Console.ResetColor();
+}
+else
+{
+    Console.ForegroundColor = ConsoleColor.Yellow;
+    Console.WriteLine("================================================================================");
+    Console.WriteLine(" [DONET BACKEND API] CHẾ ĐỘ DEMO IN-MEMORY (RAM) ĐANG HOẠT ĐỘNG");
+    Console.WriteLine(" [Thông báo] Không tìm thấy SQL Server (hoặc cấu hình InMemoryDemo).");
+    Console.WriteLine("================================================================================");
+    Console.ResetColor();
+}
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
 app.UseRouting();

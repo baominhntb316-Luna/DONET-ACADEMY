@@ -1,14 +1,220 @@
 @model List<DONET_Academy.Core.Contracts.TeacherReviewDto>
-@{ ViewData["Title"]="Duyệt hồ sơ giáo viên"; }
-<div class="container py-3"><h2>Hồ sơ giáo viên</h2>
-@foreach(var t in Model){<div class="card-donet p-3 mb-3"><h4>@t.HoTen <small class="text-muted">@t.Status</small></h4><p>@t.BangCap</p><p>@string.Join(", ",t.Subjects)</p>
-@if(Uri.TryCreate(t.UrlHoSo,UriKind.Absolute,out var url)&&url.Scheme=="https"){<a href="@t.UrlHoSo" target="_blank" rel="noopener noreferrer">Xem hồ sơ / chứng chỉ</a>}
-@if(t.Status=="ChoDuyet"){
-<div class="d-flex flex-wrap gap-3 mt-2"><form method="post" action="/Admin/TeacherVerifications/Review">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="approve" value="true"/><button class="btn btn-success">Phê duyệt</button></form>
-<form method="post" action="/Admin/TeacherVerifications/Review">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="approve" value="false"/><input class="form-control mb-1" name="reason" required maxlength="500" placeholder="Lý do từ chối"/><label>Số ngày trước khi nộp lại</label><input type="number" class="form-control mb-1" name="retryDays" value="7" min="1" max="365"/><button class="btn btn-danger">Từ chối</button></form></div>}
-else if(t.Status=="TuChoi"){<p>Lý do: @t.Reason · Nộp lại sau: @t.RetryAfter</p>}
-else if(t.Status=="DaDuyet"){
-foreach(var s in t.SubjectReviews ?? Array.Empty<DONET_Academy.Core.Contracts.SubjectReviewDto>()){
-<div class="border rounded p-2 mt-2">@s.Name · @s.Status
-@if(s.Status=="ChoDuyet"){<form action="/Admin/TeacherVerifications/ReviewSubject" method="post" class="d-flex gap-2">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id"/><input type="hidden" name="subjectId" value="@s.Id"/><button class="btn btn-sm btn-success" name="approve" value="true">Duyệt môn</button><button class="btn btn-sm btn-danger" name="approve" value="false">Từ chối môn</button></form>}</div>}}</div>}
+@{
+    ViewData["Title"] = "Phê Duyệt Hồ Sơ Giáo Viên";
+}
+
+<div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Phê Duyệt Hồ Sơ &amp; Môn Dạy Giáo Viên</h2>
+            <p class="text-muted mb-0">Kiểm tra văn bằng, chứng chỉ năng lực và kích hoạt quyền mở lớp dạy 1-1</p>
+        </div>
+        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-semibold">
+            Chờ duyệt: @Model.Count(x => x.Status == "ChoDuyet") hồ sơ
+        </span>
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="card-donet text-center py-5 text-muted">
+            <p class="fw-semibold mb-1">Hiện chưa có hồ sơ giáo viên nào trong hệ thống.</p>
+            <p class="small mb-0">Khi giảng viên đăng ký mới, hồ sơ sẽ xuất hiện tại đây để xét duyệt.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card-donet">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>MÃ GV</th>
+                            <th>HỌ TÊN &amp; BẰNG CẤP</th>
+                            <th>MÔN ĐĂNG KÝ DẠY</th>
+                            <th>TRẠNG THÁI</th>
+                            <th style="min-width: 220px;">XÉT DUYỆT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Model)
+                        {
+                            <tr>
+                                <td class="fw-semibold text-muted">#GV-@t.Id</td>
+                                <td>
+                                    <div class="fw-bold text-dark">@t.HoTen</div>
+                                    <div class="small text-muted">@(t.BangCap ?? "Chưa cập nhật bằng cấp")</div>
+                                    @if (!string.IsNullOrWhiteSpace(t.UrlHoSo))
+                                    {
+                                        <a href="@t.UrlHoSo" target="_blank" rel="noopener noreferrer" class="small text-warning fw-semibold text-decoration-none">
+                                            Xem tài liệu hồ sơ đính kèm &nearr;
+                                        </a>
+                                    }
+                                </td>
+                                <td>
+                                    @if (t.SubjectReviews != null && t.SubjectReviews.Length > 0)
+                                    {
+                                        <div class="d-flex flex-column gap-2">
+                                            @foreach (var s in t.SubjectReviews)
+                                            {
+                                                <div class="d-flex flex-wrap align-items-center gap-2 p-2 bg-light rounded-3 border">
+                                                    <span class="small fw-semibold text-dark">@s.Name</span>
+                                                    @if (s.Status == "DaDuyet")
+                                                    {
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">Đã duyệt</span>
+                                                    }
+                                                    else if (s.Status == "TuChoi")
+                                                    {
+                                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle small">Từ chối</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-warning text-dark small">Chờ duyệt</span>
+                                                        @if (t.Status == "DaDuyet")
+                                                        {
+                                                            <form action="/Admin/TeacherVerifications/ReviewSubject" method="post" class="d-inline-flex gap-1 ms-auto">
+                                                                @Html.AntiForgeryToken()
+                                                                <input type="hidden" name="id" value="@t.Id" />
+                                                                <input type="hidden" name="subjectId" value="@s.Id" />
+                                                                <button type="submit" name="approve" value="true" class="btn btn-sm btn-success rounded-pill px-2 py-0">Duyệt</button>
+                                                                <button type="submit" name="approve" value="false" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0">Từ chối</button>
+                                                            </form>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">@string.Join(", ", t.Subjects)</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (t.Status == "DaDuyet")
+                                    {
+                                        <span class="badge bg-success rounded-pill px-3">Đã xác minh</span>
+                                    }
+                                    else if (t.Status == "TuChoi")
+                                    {
+                                        <div>
+                                            <span class="badge bg-danger rounded-pill px-3">Đã từ chối</span>
+                                            @if (!string.IsNullOrWhiteSpace(t.Reason))
+                                            {
+                                                <div class="small text-muted mt-1">Lý do: @t.Reason</div>
+                                            }
+                                            @if (t.RetryAfter.HasValue)
+                                            {
+                                                <div class="small text-muted">Nộp lại sau: @t.RetryAfter.Value.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark rounded-pill px-3">Chờ duyệt hồ sơ</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (t.Status == "ChoDuyet")
+                                    {
+                                        <button type="button"
+                                                class="btn-donet py-1 px-3 small"
+                                                onclick="openTeacherReviewModal(@t.Id, '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.HoTen)', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.BangCap ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.UrlHoSo ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(string.Join(", ", t.Subjects))')">
+                                            Xem &amp; Phê Duyệt
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">Đã hoàn tất xét duyệt</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 </div>
+
+<!-- Teacher Verification Modal chuẩn Apple & Bootstrap 5 -->
+<div class="modal fade modal-apple-blur" id="verifyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h4 class="fw-bold mb-0">Xét Duyệt Hồ Sơ: <span id="verifyTeacherName"></span></h4>
+                    <p class="text-muted small mb-0">Kiểm tra văn bằng chứng chỉ và kích hoạt quyền mở lớp dạy 1-1</p>
+                </div>
+                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('verifyModal')">✕</button>
+            </div>
+
+            <div class="p-3 bg-light rounded-3 mb-3 border">
+                <div class="small text-muted">Môn đăng ký dạy: <strong class="text-dark" id="verifyTeacherSubjects"></strong></div>
+                <div class="small text-muted mt-1">Bằng cấp / Học vị: <strong class="text-dark" id="verifyTeacherDegree"></strong></div>
+                <div class="small text-muted mt-2" id="verifyTeacherDocRow">
+                    Tài liệu đính kèm:
+                    <a href="#" target="_blank" rel="noopener noreferrer" id="verifyTeacherDocLink" class="fw-bold text-warning text-decoration-none">Mở liên kết hồ sơ &nearr;</a>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <!-- Cột Phê duyệt -->
+                <div class="col-md-5">
+                    <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style="background: #FFFDF7; border-color: #FCD34D !important;">
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">Phê duyệt hồ sơ</h6>
+                            <p class="small text-muted mb-3">Kích hoạt quyền giảng dạy và gửi thông báo tức thì tới giảng viên.</p>
+                        </div>
+                        <form method="post" action="/Admin/TeacherVerifications/Review">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" id="approveTeacherId" />
+                            <input type="hidden" name="approve" value="true" />
+                            <button type="submit" class="btn btn-donet-gold w-100 py-2 fw-bold shadow-sm">Phê Duyệt (Approve)</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Cột Từ chối -->
+                <div class="col-md-7">
+                    <form method="post" action="/Admin/TeacherVerifications/Review" class="p-3 rounded-3 border h-100">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" id="rejectTeacherId" />
+                        <input type="hidden" name="approve" value="false" />
+                        <h6 class="fw-bold text-danger mb-2">Từ chối hồ sơ</h6>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">Lý do từ chối *</label>
+                            <textarea name="reason" class="form-control input-apple" rows="2" maxlength="500" placeholder="Ghi rõ yêu cầu bổ sung cho giáo viên..." required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Số ngày chờ trước khi nộp lại (1 - 365)</label>
+                            <input type="number" name="retryDays" class="form-control input-apple" value="7" min="1" max="365" required />
+                        </div>
+                        <button type="submit" class="btn btn-danger rounded-pill w-100 py-2 fw-semibold">Từ Chối Hồ Sơ (Reject)</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openTeacherReviewModal(id, name, degree, url, subjects) {
+            document.getElementById('verifyTeacherName').textContent = name;
+            document.getElementById('verifyTeacherDegree').textContent = degree || 'Chưa cung cấp';
+            document.getElementById('verifyTeacherSubjects').textContent = subjects || 'Chưa chọn môn';
+            document.getElementById('approveTeacherId').value = id;
+            document.getElementById('rejectTeacherId').value = id;
+
+            const docRow = document.getElementById('verifyTeacherDocRow');
+            const docLink = document.getElementById('verifyTeacherDocLink');
+            if (url) {
+                docRow.style.display = '';
+                docLink.href = url;
+            } else {
+                docRow.style.display = 'none';
+            }
+            openModal('verifyModal');
+        }
+    </script>
+}

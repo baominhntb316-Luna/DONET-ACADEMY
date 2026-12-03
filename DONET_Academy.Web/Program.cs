@@ -11,6 +11,7 @@ if (!Uri.TryCreate(backend, UriKind.Absolute, out var endpoint) || (!builder.Env
     throw new InvalidOperationException("Backend:BaseUrl phải là URL hợp lệ (HTTPS ở production).");
 builder.Services.AddHttpClient("Backend", c => { c.BaseAddress = new Uri(backend.TrimEnd('/') + "/"); c.Timeout = TimeSpan.FromSeconds(20); });
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<Tv1ApiClient>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
