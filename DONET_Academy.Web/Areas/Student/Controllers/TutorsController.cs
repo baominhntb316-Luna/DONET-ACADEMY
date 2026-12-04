@@ -22,7 +22,7 @@ public sealed class TutorsController(BackendApiClient api) : Controller
 
         var tutorsTask = api.GetAsync<List<TutorListItemDto>>($"api/tutoring/tutors{query}");
         var bookingsTask = api.GetAsync<List<BookingDto>>("api/tutoring/bookings/my");
-        var optionsTask = api.GetAsync<RegistrationOptionsDto>("api/auth/registration-options", anonymous: true);
+        var optionsTask = api.GetAsync<RegistrationOptionsDto>("api/profiles/options", anonymous: true);
         await Task.WhenAll(tutorsTask, bookingsTask, optionsTask);
 
         var tutorsRes = tutorsTask.Result;
