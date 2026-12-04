@@ -96,7 +96,7 @@
                                 <td>#GD-@gd.MaGiaoDichVi</td>
                                 <td>@(string.IsNullOrWhiteSpace(gd.MoTa) ? gd.LoaiGiaoDich.ToString() : gd.MoTa)</td>
                                 <td class="@(isCredit ? "text-success" : "text-danger") fw-bold">
-                                    @(isCredit ? "+" : "-")@gd.SoTien.ToString("N0") đ
+                                    @(isCredit ? "+" : "-")@Math.Abs(gd.SoTien).ToString("N0") đ
                                 </td>
                                 <td>@gd.SoDuSau.ToString("N0") đ</td>
                                 <td class="small text-muted">@gd.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
