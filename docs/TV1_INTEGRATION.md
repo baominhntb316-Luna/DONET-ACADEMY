@@ -77,3 +77,10 @@ Chạy scripts/Test-TV1.ps1 với Backend Development đang chạy, admin đã s
 - Kiểm thử SMTP thật và SignalR trình duyệt vẫn cần môi trường cấu hình; không ghi secrets vào repo.
 
 Admin quản lý gói tại /Admin/Settings. Hồ sơ từ chối chỉ được nộp lại sau thời điểm cho phép; môn dạy bị từ chối có thể đăng ký lại. Tên hàm mới: GetPremiumStatusAsync, PurchasePremiumAsync, TruTienMuaPremiumAsync, GetTeacherProfileStatus, GetUnreadCount, MarkAllRead, SavePremiumPackage. Giữ nguyên hàm giao tiếp TV1 để không phá tích hợp TV4.
+
+## Sửa UI và nghiệp vụ Premium / xét duyệt
+- GET /Account/Login và GET /Account/Register chuyển về Home mở đúng popup. POST giữ nguyên, Admin vẫn có login riêng; lỗi mở lại đúng tab và vai trò.
+- Pricing dùng dữ liệu /api/premium/me, không mặc định Free khi API lỗi. Chỉ gắn nhãn đang sử dụng cho gói còn hạn; nút gia hạn, đổi gói và hủy tương ứng. 30/90 ngày là cùng loại quyền lợi, không tự động gia hạn. Tăng quota AI cần TV2 thực hiện; không cam kết mở khóa khóa học/đề thi.
+- Đổi gói khi còn hạn cần ReplaceExisting=true; bắt đầu kỳ mới và trừ đủ giá gói mới, không chuyển thời gian/hoàn tiền. Hủy ngay không hoàn tiền, giữ ledger; kiểm tra packageId và expiryTicks để tránh hủy nhầm kỳ gia hạn mới. Chính sách này cần nhóm xác nhận trước production.
+- Admin danh sách người dùng ưu tiên vai trò Identity; nếu chưa có role Identity thì đọc bảng nghiệp vụ bằng join FK, không mặc định học sinh. Không khóa Admin.
+- ReviewTeacherRequest.Revoke=true chỉ áp dụng hồ sơ/môn đã duyệt, cần lý do. Không xóa hồ sơ; chuyển TuChoi, chặn quyền mở/đặt lịch mới qua ITeacherEligibilityService. Lịch đã đặt giữ nguyên, xử lý hủy riêng qua TV4.

@@ -44,7 +44,10 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
     {
         var account = await db.TaiKhoans.Include(x => x.NguoiDung).Include(x => x.TaiKhoan_VaiTros).ThenInclude(x => x.VaiTro).SingleOrDefaultAsync(x => x.MaTaiKhoan == id);
         if (account == null) return NotFound();
-        if (account.TaiKhoan_VaiTros.Any(x => x.VaiTro!.TenVaiTro == Tv1Roles.Admin)) return Conflict("Không khóa tài khoản quản trị tại đây.");
+        if (await (from link in db.TaiKhoan_VaiTros
+                   join role in db.VaiTros on link.MaVaiTro equals role.MaVaiTro
+                   where link.MaTaiKhoan == id && role.TenVaiTro == Tv1Roles.Admin
+                   select link).AnyAsync()) return Conflict("Không khóa tài khoản quản trị tại đây.");
         if (request.Locked && string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("Cần lý do khóa.");
         var person = await db.NguoiDungs.SingleOrDefaultAsync(x => x.MaTaiKhoan == id);
         var user = person == null ? null : await db.Users.SingleOrDefaultAsync(x => x.MaNguoiDung == person.MaNguoiDung);
