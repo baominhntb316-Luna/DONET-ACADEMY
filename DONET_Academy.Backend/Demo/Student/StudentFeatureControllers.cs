@@ -59,6 +59,7 @@ namespace DONET_Academy.Backend.Demo.Student
     }
 
     [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [NonController]
     public class ExamsController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -128,6 +129,7 @@ namespace DONET_Academy.Backend.Demo.Student
     }
 
     [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [NonController]
     public class AssignmentsController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -173,6 +175,7 @@ namespace DONET_Academy.Backend.Demo.Student
     }
 
     [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [NonController]
     public class MissionsController : Controller
     {
         private readonly ApplicationDbContext _db;

@@ -33,7 +33,10 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv3Module(this IServiceCollection services)
     {
-        // TV3: Đăng ký ExamService, GradingService, AssignmentService, GamificationService tại đây.
+        services.AddScoped<MissionProgressService>();
+        services.AddScoped<AttemptCompletion>();
+        services.AddScoped<Tv3Transaction>();
+        services.AddHostedService<ExpiredDraftWorker>();
         return services;
     }
 

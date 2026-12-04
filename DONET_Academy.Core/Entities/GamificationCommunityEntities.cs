@@ -14,6 +14,7 @@ namespace DONET_Academy.Core.Entities
         [Required, MaxLength(150)]
         public string TenNhiemVu { get; set; } = string.Empty;
         public string? MoTa { get; set; }
+        public string? Condition { get; set; }
         public int PhanThuongXP { get; set; } = 50;
         [MaxLength(100)]
         public string? IconName { get; set; }
@@ -30,6 +31,8 @@ namespace DONET_Academy.Core.Entities
         public virtual MauNhiemVu? MauNhiemVu { get; set; }
 
         public DateTime NgayApDung { get; set; } = DateTime.UtcNow.Date;
+        public string? Condition { get; set; }
+        public int Reward { get; set; }
         public int SoLuongYeuCau { get; set; } = 1;
 
         public virtual ICollection<TienDoNhiemVu> TienDoNhiemVus { get; set; } = new List<TienDoNhiemVu>();
