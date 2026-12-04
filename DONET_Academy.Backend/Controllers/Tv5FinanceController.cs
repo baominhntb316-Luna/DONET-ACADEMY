@@ -1,0 +1,81 @@
+using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Enums;
+using DONET_Academy.Core.Interfaces;
+using DONET_Academy.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DONET_Academy.Backend.Controllers;
+
+[ApiController, Route("api/tv5"), Authorize]
+public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService wallets, IRevenueReportService reports, ICurrentUserService current, IWebHostEnvironment env, IConfiguration config) : ControllerBase
+{
+    private bool DemoEnabled => env.IsDevelopment() && !db.Database.IsRelational() && config.GetValue<bool>("Tv1:SeedDemo");
+    private IActionResult DemoUnavailable() => StatusCode(503,new { success=false,message="Chỉ hỗ trợ mô phỏng tiền trong InMemoryDemo. Chưa kết nối cổng thanh toán/ngân hàng thật." });
+    [HttpGet("student/wallet"), Authorize(Roles=Tv1Roles.Student)]
+    public async Task<IActionResult> StudentWallet(CancellationToken ct)
+    {
+        int user=current.GetCurrentUserId(), student=current.GetCurrentStudentId();
+        var wallet=await wallets.GetOrCreateWalletByUserIdAsync(user,ct);
+        var escrows=await db.KhoanTamGius.AsNoTracking().Where(x=>!x.DaGiaiPhong && x.DatLich!.MaHoSoHocSinh==student)
+            .Include(x=>x.DatLich).ThenInclude(x=>x!.LichRanhGiaoVien).ThenInclude(x=>x!.MonHoc).ToListAsync(ct);
+        return Ok(new StudentWalletDto(wallet,escrows,DemoEnabled));
+    }
+    [HttpPost("student/topup"), Authorize(Roles=Tv1Roles.Student)]
+    public async Task<IActionResult> InitTopup(TopupRequest request,CancellationToken ct)
+    {
+        if(!DemoEnabled) return DemoUnavailable();
+        return Ok(await wallets.KhoiTaoNapTienVietQRAsync(current.GetCurrentUserId(),request.Amount,"VietQR-Demo",ct));
+    }
+    [HttpPost("student/demo-confirm"), Authorize(Roles=Tv1Roles.Student)]
+    public async Task<IActionResult> ConfirmDemo(DemoTopupRequest request,CancellationToken ct)
+    {
+        if(!DemoEnabled) return DemoUnavailable();
+        int user=current.GetCurrentUserId();
+        if(!await db.GiaoDichThanhToans.AnyAsync(x=>x.MaGiaoDichNgoai==request.MaGiaoDichCong && x.ViTien!.MaNguoiDung==user && x.PhuongThuc=="VietQR-Demo",ct)) return NotFound();
+        return Ok(await wallets.XacThucWebhookNapTienAsync(request.MaGiaoDichCong,request.Amount,request.MaGiaoDichCong,ct));
+    }
+    [HttpGet("teacher/wallet"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> TeacherWallet(CancellationToken ct)
+    {
+        int teacherId=current.GetCurrentTeacherId(), user=current.GetCurrentUserId();
+        var teacher=await db.HoSoGiaoViens.AsNoTracking().Where(x=>x.MaHoSoGiaoVien==teacherId)
+            .Select(x=>new HoSoGiaoVien{MaHoSoGiaoVien=x.MaHoSoGiaoVien,TrangThaiDuyet=x.TrangThaiDuyet,NguoiDung=new NguoiDung{HoTen=x.NguoiDung!.HoTen}}).SingleOrDefaultAsync(ct);
+        var wallet=await wallets.GetOrCreateWalletByUserIdAsync(user,ct);
+        var banks=await db.TaiKhoanNhanTiens.AsNoTracking().Where(x=>x.MaHoSoGiaoVien==teacherId).OrderByDescending(x=>x.MacDinh).ToListAsync(ct);
+        var payouts=await db.LenhRutTiens.AsNoTracking().Where(x=>x.MaHoSoGiaoVien==teacherId).Include(x=>x.TaiKhoanNhanTien).OrderByDescending(x=>x.NgayYeuCau).ToListAsync(ct);
+        var splits=await db.PhanChiaDoanhThus.AsNoTracking().Where(x=>x.KhoanTamGiu!.DatLich!.LichRanhGiaoVien!.MaHoSoGiaoVien==teacherId).OrderByDescending(x=>x.NgayQuyetToan).ToListAsync(ct);
+        var rate=await db.ChinhSachHoaHongs.Where(x=>x.HieuLuc).OrderByDescending(x=>x.NgayApDung).Select(x=>(double?)x.TiLeSanNhan).FirstOrDefaultAsync(ct)??0.20;
+        return Ok(new TeacherWalletDto(wallet,teacher,banks,payouts,splits,rate,DemoEnabled));
+    }
+    [HttpPost("teacher/bank"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> AddBank(BankRequest r,CancellationToken ct)
+        => Ok(await wallets.ThemTaiKhoanNhanTienAsync(current.GetCurrentTeacherId(),r.TenNganHang,r.SoTaiKhoan,r.TenChuTaiKhoan,r.ChiNhanh,r.MacDinh,ct));
+    [HttpPut("teacher/bank/{id:int}/default"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> DefaultBank(int id,CancellationToken ct) => Ok(await wallets.DatTaiKhoanMacDinhAsync(current.GetCurrentTeacherId(),id,ct));
+    [HttpDelete("teacher/bank/{id:int}"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> DeleteBank(int id,CancellationToken ct) => Ok(await wallets.XoaTaiKhoanNhanTienAsync(current.GetCurrentTeacherId(),id,ct));
+    [HttpPost("teacher/payout"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> RequestPayout(PayoutRequest r,CancellationToken ct)
+    {
+        if(!DemoEnabled) return DemoUnavailable();
+        if(r.SoTien!=decimal.Truncate(r.SoTien)) return BadRequest();
+        return Ok(await wallets.YeuCauRutTienAsync(current.GetCurrentTeacherId(),r.MaTaiKhoanNhanTien,r.SoTien,r.GhiChu,ct));
+    }
+    [HttpGet("admin/payouts"), Authorize(Roles=Tv1Roles.Admin)]
+    public async Task<IActionResult> Payouts(CancellationToken ct) => Ok(await db.LenhRutTiens.AsNoTracking().OrderBy(x=>x.TrangThai).ThenByDescending(x=>x.NgayYeuCau)
+        .Select(x=>new LenhRutTien{MaLenhRut=x.MaLenhRut,SoTien=x.SoTien,NgayYeuCau=x.NgayYeuCau,NgayXuLy=x.NgayXuLy,TrangThai=x.TrangThai,GhiChu=x.GhiChu,
+            TaiKhoanNhanTien=x.TaiKhoanNhanTien,HoSoGiaoVien=new HoSoGiaoVien{NguoiDung=new NguoiDung{HoTen=x.HoSoGiaoVien!.NguoiDung!.HoTen}}}).ToListAsync(ct));
+    [HttpPost("admin/payouts/{id:int}/review"), Authorize(Roles=Tv1Roles.Admin)]
+    public async Task<IActionResult> ReviewPayout(int id,PayoutReviewRequest r,CancellationToken ct)
+    {
+        if(!DemoEnabled) return DemoUnavailable();
+        return Ok(await wallets.DuyetLenhRutTienAsync(id,r.Approve,r.Note,ct));
+    }
+    [HttpGet("admin/revenue"), Authorize(Roles=Tv1Roles.Admin)]
+    public async Task<IActionResult> AdminRevenue(CancellationToken ct) => Ok(await reports.GetAdminRevenueSummaryAsync(ct:ct));
+    [HttpGet("teacher/revenue"), Authorize(Roles=Tv1Roles.Teacher)]
+    public async Task<IActionResult> TeacherRevenue(CancellationToken ct) => Ok(await reports.GetTeacherRevenueSummaryAsync(current.GetCurrentTeacherId(),ct:ct));
+}
