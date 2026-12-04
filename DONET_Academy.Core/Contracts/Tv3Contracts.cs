@@ -9,8 +9,11 @@ public record ItemWeight(int QuestionId, decimal Weight);
 public record SubmitInput(Selection[] Answers, Selection[]? ExpectedDraft = null);
 public record DraftChange(int QuestionId, int OptionId, int? ExpectedOptionId);
 public record StartInput(int? AssignmentId);
-public record AssignmentInput(int SubjectId,int? TeacherId,int? ExamId,int[] Students,string Title,string Instructions,DateTimeOffset Due,
-    int? PreviousExamId = null);
+public record AssignmentInput(int SubjectId,int? TeacherId,int? ExamId,int[] Students,string Title,string Instructions,DateTimeOffset Due)
+{
+    // Older clients omit this field on deadline edits. An explicit null means the teacher opened an essay.
+    public int? PreviousExamId { get; init; } = ExamId;
+}
 public record HandIn(string? Essay,int? AttemptId);
 public record GradeInput(decimal Score,string Comment,int Revision);
 public record TemplateInput(string Name,string Condition,int Reward);

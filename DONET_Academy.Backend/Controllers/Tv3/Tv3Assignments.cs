@@ -27,8 +27,8 @@ public sealed partial class Tv3Controller
             return BadRequest();
         var row=id.HasValue ? await db.BaiTapGiaos.FindAsync(id.Value) : new BaiTapGiao();
         if(row==null || (id.HasValue && !Admin && row.MaHoSoGiaoVien!=Owner)) return NotFound();
-        if (id.HasValue && row.MaBoDe.HasValue && input.ExamId != row.MaBoDe && input.PreviousExamId != row.MaBoDe)
-            return Conflict(new { message = "Loại bài đã thay đổi. Hãy mở lại bài giao trước khi đổi đề." });
+        if (id.HasValue && input.PreviousExamId != row.MaBoDe)
+            return Conflict(new { message = "Loại bài hoặc đề đã thay đổi. Hãy mở lại bài giao trước khi lưu." });
         string? paper = null;
         if (input.ExamId.HasValue)
         {

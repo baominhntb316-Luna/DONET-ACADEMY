@@ -52,8 +52,24 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
         const result=await api(student,'attempts/'+attempt.id+'/submit',{answers:[answer]});
         assert.equal(result.score,paper.maxScore);
     }
-    await api(teacher,'assignments/'+convertTask.id,{...task,examId:null},'PUT',409);
-    await api(teacher,'assignments/'+convertTask.id,{...task,examId:null,previousExamId:exam.id},'PUT');
+    await publish();
+    const path='assignments/'+convertTask.id;
+    const essay={...task,examId:null};
+    await api(teacher,path,essay,'PUT',409);
+    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
+    const staleTitle='Thay đổi từ tab cũ';
+    await api(teacher,path,{...task,title:staleTitle,previousExamId:exam.id},'PUT',409);
+    await api(teacher,path,{...task,title:staleTitle},'PUT',409);
+    const visible=async()=>(await api(student,'assignments')).find(row=>row.id===convertTask.id);
+    assert.equal((await visible()).examId,null);
+    assert.equal((await visible()).title,task.title);
+    await api(teacher,path,{...task,previousExamId:null},'PUT');
+    await api(teacher,path,{...essay,title:staleTitle,previousExamId:null},'PUT',409);
+    // Even if both tabs now request the same type, the stale tab must not update other fields.
+    await api(teacher,path,{...task,title:staleTitle,previousExamId:null},'PUT',409);
+    assert.equal((await visible()).examId,exam.id);
+    assert.equal((await visible()).title,task.title);
+    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
     await api(student,'assignments/'+convertTask.id+'/submissions',{essay:'Đã chuyển sang tự luận.'});
     console.log('PASS TV3 logic: assigned snapshots, explicit conversion, stale question edits, score precision, mission history, past dates and level changes');
 }
