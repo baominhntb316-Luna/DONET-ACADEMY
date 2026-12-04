@@ -17,6 +17,8 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet restore DONET_Academy.slnx
       - run: dotnet build DONET_Academy.slnx --no-restore --configuration Release
+      - name: Validate TV1 explicit foreign keys
+        run: dotnet run --project tests/TV1.ForeignKeys --configuration Release
       - name: Start both MVC hosts and test TV1 APIs
         shell: bash
         env:
