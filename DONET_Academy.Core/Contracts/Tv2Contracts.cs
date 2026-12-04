@@ -22,6 +22,22 @@ public static class Tv2Rules
 
     /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
     public const string NhiemVuHocBai = "lesson";
+
+    public const int DoDaiTenToHopToiThieu = 2;
+    public const int DoDaiTenToHopToiDa = 50;
+    public const int DoDaiMoTaToHopToiDa = 250;
+
+    /// <summary>Kiểm tra tên/mô tả tổ hợp tự tạo (dùng ở Web BFF để báo lỗi tiếng Việt trước khi gọi API). Trả null nếu hợp lệ.</summary>
+    public static string? KiemTraThongTinToHop(string? tenToHop, string? moTa)
+    {
+        var ten = tenToHop?.Trim() ?? "";
+        if (ten.Length == 0) return "Vui lòng nhập tên tổ hợp.";
+        if (ten.Length < DoDaiTenToHopToiThieu || ten.Length > DoDaiTenToHopToiDa)
+            return $"Tên tổ hợp phải dài từ {DoDaiTenToHopToiThieu} đến {DoDaiTenToHopToiDa} ký tự.";
+        if ((moTa?.Trim().Length ?? 0) > DoDaiMoTaToHopToiDa)
+            return $"Mô tả tối đa {DoDaiMoTaToHopToiDa} ký tự.";
+        return null;
+    }
     public const string NhiemVuHoiAi = "ai";
 }
 
@@ -45,9 +61,10 @@ public sealed record MyCombinationsPageDto(
     int SoToHopTuTaoToiDa);
 
 public sealed record SaveCustomCombinationRequest(
-    [Required, StringLength(50, MinimumLength = 2)] string TenToHop,
-    [StringLength(250)] string? MoTa,
-    [Required] List<int> MaMonHocs);
+    [Required(ErrorMessage = "Vui lòng nhập tên tổ hợp."),
+     StringLength(Tv2Rules.DoDaiTenToHopToiDa, MinimumLength = Tv2Rules.DoDaiTenToHopToiThieu, ErrorMessage = "Tên tổ hợp phải dài từ 2 đến 50 ký tự.")] string TenToHop,
+    [StringLength(Tv2Rules.DoDaiMoTaToHopToiDa, ErrorMessage = "Mô tả tối đa 250 ký tự.")] string? MoTa,
+    [Required(ErrorMessage = "Vui lòng chọn môn học.")] List<int> MaMonHocs);
 
 // --- Module 3.4: Khóa học tri thức, Chương/Bài & Tiến độ ---
 public sealed record CourseListItemDto(
@@ -127,7 +144,8 @@ public sealed record PurchaseCourseResultDto(
     decimal SoTienThanhToan,
     decimal? SoDuConLai);
 
-public sealed record CompleteLessonRequest([Range(0, 86400)] int? ThoiGianHocGiay);
+public sealed record CompleteLessonRequest(
+    [Range(0, 86400, ErrorMessage = "Thời gian học không hợp lệ.")] int? ThoiGianHocGiay);
 
 public sealed record LessonProgressDto(
     int MaBaiHoc,
@@ -145,8 +163,9 @@ public sealed record AiQuotaDto(
     DateTime NgayApDung);
 
 public sealed record AskAiTutorRequest(
-    [Required, StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, MinimumLength = 2)] string CauHoi,
-    [StringLength(100)] string? MonHoc);
+    [Required(ErrorMessage = "Vui lòng nhập câu hỏi."),
+     StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, MinimumLength = 2, ErrorMessage = "Câu hỏi phải dài từ 2 đến 1000 ký tự.")] string CauHoi,
+    [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc);
 
 public sealed record AiTutorAnswerDto(
     string TraLoi,

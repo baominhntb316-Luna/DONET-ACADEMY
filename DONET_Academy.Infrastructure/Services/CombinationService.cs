@@ -250,7 +250,7 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
     {
         var toHop = await FindOwnCustomAsync(maNguoiDung, maToHopMon, ct);
         if (toHop == null)
-            return Tv2ServiceResult<CombinationDto>.Fail("Chỉ được sửa tổ hợp do chính bạn tạo (tổ hợp mặc định không thể sửa).", 404);
+            return Tv2ServiceResult<CombinationDto>.Fail(await NotOwnedMessageAsync(maToHopMon, "sửa", ct), 404);
 
         var errors = new List<string>();
         await ValidateRequestAsync(maNguoiDung, maToHopMon, request, errors, ct);
@@ -276,11 +276,24 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã cập nhật tổ hợp.");
     }
 
+    /// <summary>
+    /// Thông báo khi không sửa/xóa được: tổ hợp mặc định nói rõ lý do; còn lại (không tồn tại, đã xóa,
+    /// của học sinh khác) đều báo "không tìm thấy" để không lộ tổ hợp riêng của người khác.
+    /// </summary>
+    private async Task<string> NotOwnedMessageAsync(int maToHopMon, string hanhDong, CancellationToken ct)
+    {
+        var laMacDinh = await db.ToHopMons.AsNoTracking()
+            .AnyAsync(t => t.MaToHopMon == maToHopMon && t.Loai == LoaiToHop.MacDinh, ct);
+        return laMacDinh
+            ? $"Tổ hợp mặc định của hệ thống không thể {hanhDong}."
+            : "Không tìm thấy tổ hợp (có thể đã bị xóa trước đó).";
+    }
+
     public async Task<Tv2ServiceResult<bool>> DeleteCustomAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, CancellationToken ct = default)
     {
         var toHop = await FindOwnCustomAsync(maNguoiDung, maToHopMon, ct);
         if (toHop == null)
-            return Tv2ServiceResult<bool>.Fail("Chỉ được xóa tổ hợp do chính bạn tạo (tổ hợp mặc định không thể xóa).", 404);
+            return Tv2ServiceResult<bool>.Fail(await NotOwnedMessageAsync(maToHopMon, "xóa", ct), 404);
 
         await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
         var selections = await db.HocSinh_ToHops.Where(x => x.MaToHopMon == maToHopMon).ToListAsync(ct);

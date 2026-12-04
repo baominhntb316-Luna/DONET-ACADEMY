@@ -78,6 +78,9 @@ public sealed class CoursesController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Complete(int id, [FromBody] CompleteLessonRequest? request)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(new { error = ModelState.FirstErrorOr("Dữ liệu tiến độ không hợp lệ.") });
+
         var res = await api.PostAsync<LessonProgressDto>($"api/academic/lessons/{id}/complete", request ?? new CompleteLessonRequest(null));
         if (!res.Success)
             return StatusCode((int)res.Status, new { error = res.Error });

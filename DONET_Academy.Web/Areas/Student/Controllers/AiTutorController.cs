@@ -22,8 +22,12 @@ public sealed class AiTutorController(BackendApiClient api) : Controller
 
     /// <summary>AJAX (tv2-ai-tutor.js): gửi câu hỏi, trả JSON câu trả lời + quota mới.</summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest request)
+    public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest? request)
     {
+        // Kiểm tra ngay tại BFF để học sinh nhận thông báo tiếng Việt thay vì lỗi chung của API.
+        if (request == null || !ModelState.IsValid)
+            return BadRequest(new { error = ModelState.FirstErrorOr("Câu hỏi không hợp lệ.") });
+
         var res = await api.PostAsync<AiTutorAnswerDto>("api/academic/ai-tutor/ask", request);
         if (!res.Success)
             return StatusCode((int)res.Status, new { error = res.Error });

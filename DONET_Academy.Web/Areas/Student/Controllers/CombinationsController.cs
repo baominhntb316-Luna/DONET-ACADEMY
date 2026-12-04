@@ -45,6 +45,11 @@ public sealed class CombinationsController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(string tenToHop, string? moTa, int[] maMonHocs)
     {
+        if (Tv2Rules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
+        {
+            TempData["Error"] = loi;
+            return RedirectToAction(nameof(Index));
+        }
         var res = await api.PostAsync<CombinationDto>(Base, new SaveCustomCombinationRequest(tenToHop ?? "", moTa, maMonHocs?.ToList() ?? []));
         if (res.Success) TempData["Success"] = $"Đã tạo tổ hợp \"{res.Value?.TenToHop}\".";
         else TempData["Error"] = res.Error;
@@ -54,6 +59,11 @@ public sealed class CombinationsController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(int id, string tenToHop, string? moTa, int[] maMonHocs)
     {
+        if (Tv2Rules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
+        {
+            TempData["Error"] = loi;
+            return RedirectToAction(nameof(Index), new { edit = id });
+        }
         var res = await api.PutAsync<CombinationDto>($"{Base}/{id}", new SaveCustomCombinationRequest(tenToHop ?? "", moTa, maMonHocs?.ToList() ?? []));
         if (res.Success) TempData["Success"] = "Đã cập nhật tổ hợp.";
         else

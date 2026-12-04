@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Interfaces;
@@ -91,8 +92,9 @@ public sealed class CourseService(
             .Select(d => d.MaKhoaHoc)
             .ToListAsync(ct);
 
+        // Khóa chưa có bài nào (đang biên soạn) không hiện cho người chưa sở hữu: tránh bán khóa rỗng.
         var query = db.KhoaHocTriThucs.AsNoTracking()
-            .Where(k => k.DaPhatHanh || myCourseIds.Contains(k.MaKhoaHoc));
+            .Where(k => myCourseIds.Contains(k.MaKhoaHoc) || (k.DaPhatHanh && k.ChuongHocs.Any(c => c.BaiHocs.Any())));
         if (maMonHoc.HasValue) query = query.Where(k => k.MaMonHoc == maMonHoc.Value);
         if (maKhoiLop.HasValue) query = query.Where(k => k.MaKhoiLop == maKhoiLop.Value || k.MaKhoiLop == null);
         if (chiKhoaCuaToi) query = query.Where(k => myCourseIds.Contains(k.MaKhoaHoc));
@@ -182,6 +184,8 @@ public sealed class CourseService(
         if (course == null) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy khóa học.", 404);
         if (!course.DaPhatHanh) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đã ngừng mở bán.", 400);
         if (course.GiaTien < 0) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Giá khóa học không hợp lệ.", 400);
+        if (!await db.BaiHocs.AnyAsync(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct))
+            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đang được biên soạn nội dung, chưa mở bán.", 400);
 
         var student = await db.HoSoHocSinhs.AsNoTracking()
             .Where(h => h.MaHoSoHocSinh == maHoSoHocSinh)
@@ -189,7 +193,25 @@ public sealed class CourseService(
             .FirstOrDefaultAsync(ct);
         if (student == null) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
 
-        // Kiểm tra trước để báo lỗi thân thiện; unique index (SQL Server) chặn lần cuối khi bấm đúp.
+        // Bấm đúp/2 tab: xếp hàng theo (học sinh, khóa) để request sau thấy đăng ký của request trước.
+        // In-Memory (demo) không có unique index nên khóa này là lớp chặn chính; SQL Server còn unique index.
+        var gate = PurchaseLocks.GetOrAdd((maHoSoHocSinh, maKhoaHoc), _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await PurchaseLockedAsync(course, student.MaNguoiDung, maHoSoHocSinh, maKhoaHoc, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static readonly ConcurrentDictionary<(int HocSinh, int KhoaHoc), SemaphoreSlim> PurchaseLocks = new();
+
+    private async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseLockedAsync(KhoaHocTriThuc course, int maNguoiDung, int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct)
+    {
+        // Kiểm tra trước để báo lỗi thân thiện; unique index (SQL Server) chặn lần cuối.
         if (await db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == maKhoaHoc, ct))
             return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Bạn đã sở hữu khóa học này.", 409);
 
@@ -234,7 +256,7 @@ public sealed class CourseService(
             return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Yêu cầu mua bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng tải lại trang.", 409);
         }
 
-        await SafeNotifyAsync(student.MaNguoiDung, "Đăng ký khóa học thành công",
+        await SafeNotifyAsync(maNguoiDung, "Đăng ký khóa học thành công",
             giaChot > 0
                 ? $"Bạn đã mua khóa \"{course.TenKhoaHoc}\" với giá {giaChot:N0}đ. Chúc bạn học tốt!"
                 : $"Bạn đã ghi danh khóa miễn phí \"{course.TenKhoaHoc}\". Chúc bạn học tốt!");
