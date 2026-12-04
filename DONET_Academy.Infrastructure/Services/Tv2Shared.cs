@@ -1,6 +1,8 @@
+using DONET_Academy.Core.Entities;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace DONET_Academy.Infrastructure.Services;
 
@@ -21,6 +23,26 @@ internal static class Tv2Shared
         if (db.Database.IsRelational() && db.Database.CurrentTransaction == null)
             return await db.Database.BeginTransactionAsync(ct);
         return null;
+    }
+
+    /// <summary>
+    /// Báo tiến độ nhiệm vụ ngày cho TV3 (MissionProgressService chỉ đánh dấu thay đổi, người gọi tự SaveChanges).
+    /// Nhiệm vụ là phần phụ: lỗi ở đây chỉ ghi log và bỏ các thay đổi nhiệm vụ, không làm hỏng luồng chính.
+    /// </summary>
+    public static async Task TryRecordMissionAsync(ApplicationDbContext db, MissionProgressService missions, ILogger logger,
+        int maHoSoHocSinh, string condition, int sourceId)
+    {
+        try
+        {
+            await missions.RecordAsync(maHoSoHocSinh, condition, sourceId, DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Không ghi được tiến độ nhiệm vụ '{Condition}' cho HS #{HocSinh}", condition, maHoSoHocSinh);
+            foreach (var entry in db.ChangeTracker.Entries()
+                         .Where(e => e.Entity is TienDoNhiemVu or MissionContribution).ToList())
+                entry.State = EntityState.Detached;
+        }
     }
 
     public static int Percent(int done, int total) =>

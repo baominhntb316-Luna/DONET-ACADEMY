@@ -20,6 +20,7 @@ public sealed class AiTutorService(
     ApplicationDbContext db,
     IAiTextGenerator aiTextGenerator,
     Tv2AiTutorOptions options,
+    MissionProgressService missions,
     ILogger<AiTutorService> logger) : IAiTutorService
 {
     private const string SystemPrompt =
@@ -193,7 +194,19 @@ public sealed class AiTutorService(
                 "AI tạm thời không khả dụng — câu hỏi này không bị trừ lượt.");
         }
 
-        // TODO(TV3): Gọi hàm ghi nhận tiến độ nhiệm vụ "Hỏi bài cùng AI" khi TV3 cung cấp interface.
+        // Nhiệm vụ "Hỏi AI" (TV3): chỉ tính câu trả lời thật (đã trừ lượt). Không có bảng lịch sử hỏi AI nên dùng
+        // số thứ tự lượt trong ngày làm mã nguồn (nhiệm vụ cũng theo ngày). Lỗi ở đây không được làm mất câu trả lời.
+        await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHoiAi, state.Quota.SoLuotDaDung);
+        try
+        {
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Không lưu được tiến độ nhiệm vụ hỏi AI cho HS #{HocSinh}", maHoSoHocSinh);
+            db.ChangeTracker.Clear();
+        }
+
         return Tv2ServiceResult<AiTutorAnswerDto>.Ok(new AiTutorAnswerDto(traLoi.Trim(), false, Map(state)));
     }
 }

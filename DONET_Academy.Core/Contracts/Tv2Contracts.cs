@@ -19,6 +19,10 @@ public static class Tv2Rules
     /// <summary>Số tổ hợp tự tạo tối đa mỗi học sinh.</summary>
     public const int SoToHopTuTaoToiDa = 5;
     public const int DoDaiCauHoiAiToiDa = 1000;
+
+    /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
+    public const string NhiemVuHocBai = "lesson";
+    public const string NhiemVuHoiAi = "ai";
 }
 
 // --- Module 3.3: Khối lớp, Môn học & Tổ hợp ---

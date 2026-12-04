@@ -36,5 +36,5 @@ Chưa cấu hình key hoặc Gemini lỗi ⇒ trả lời dự phòng và **khô
   WalletService thật của TV5 **phải dùng chung transaction đang mở** (`WalletService` của TV5 đã kiểm tra `Database.CurrentTransaction`), không được tự `BeginTransaction` lồng nhau.
   TV5 nên đăng ký bằng `AddScoped` (không phải `TryAddScoped`) để ghi đè bản tạm.
 - **TV1:** `ProfilesController.Options` và `AccountService.RegisterAsync` chỉ còn nhận **tổ hợp mặc định** (không lộ tổ hợp tự tạo của học sinh khác); tổ hợp chọn lúc đăng ký được đánh dấu là tổ hợp chính.
-- **TV3:** Chưa có hook cộng tiến độ nhiệm vụ "Xem video bài giảng" / "Hỏi bài cùng AI". Cần thống nhất 1 interface (vd. `IMissionProgressService.GhiNhanAsync(maHocSinh, loaiDieuKien)`); TV2 sẽ gọi trong `CompleteLessonAsync` và `AskAsync` (đã đánh dấu `TODO(TV3)`).
+- **TV3:** TV2 đã gọi `MissionProgressService.RecordAsync` với loại `"lesson"` (lần đầu hoàn thành mỗi bài, nguồn = mã bài) trong `CompleteLessonAsync` và `"ai"` (mỗi câu AI trả lời thật, nguồn = số thứ tự lượt trong ngày) trong `AskAsync`. TV3 cần cho phép 2 loại này khi tạo mẫu nhiệm vụ (`Tv3Missions.cs`), giữ đúng chuỗi `lesson`/`ai` (khai báo ở `Tv2Rules`).
   TV2 **không tự cộng XP** (đã bỏ chữ "+20 XP" giả trên giao diện).

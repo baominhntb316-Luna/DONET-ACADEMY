@@ -20,6 +20,7 @@ public sealed class CourseService(
     ApplicationDbContext db,
     IWalletService walletService,
     INotificationService notificationService,
+    MissionProgressService missions,
     ILogger<CourseService> logger) : ICourseService
 {
     private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung)
@@ -301,6 +302,7 @@ public sealed class CourseService(
 
         var giay = Math.Clamp(thoiGianHocGiay ?? 0, 0, 86400);
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == maBaiHoc, ct);
+        var lanDauHoanThanh = tienDo?.DaHoanThanh != true;
         if (tienDo == null)
         {
             db.TienDoBaiHocs.Add(new TienDoBaiHoc
@@ -319,6 +321,10 @@ public sealed class CourseService(
             tienDo.NgayCapNhat = DateTime.UtcNow;
         }
 
+        // Nhiệm vụ "Học bài" (TV3): chỉ tính lần đầu hoàn thành mỗi bài; lưu cùng lúc với tiến độ bài.
+        if (lanDauHoanThanh)
+            await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHocBai, maBaiHoc);
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -330,7 +336,6 @@ public sealed class CourseService(
             db.ChangeTracker.Clear();
         }
 
-        // TODO(TV3): Gọi hàm ghi nhận tiến độ nhiệm vụ "Xem video bài giảng" khi TV3 cung cấp interface.
         var (done, total) = await CountProgressAsync(maHoSoHocSinh, maKhoaHoc.Value, ct);
         return Tv2ServiceResult<LessonProgressDto>.Ok(
             new LessonProgressDto(maBaiHoc, true, done, total, Tv2Shared.Percent(done, total)),
