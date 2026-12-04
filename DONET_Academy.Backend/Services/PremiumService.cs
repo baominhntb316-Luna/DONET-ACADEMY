@@ -13,10 +13,11 @@ public sealed class PremiumService(ApplicationDbContext db, IPremiumWalletServic
 
     public async Task<PremiumStatusDto?> GetPremiumStatusAsync(int studentId, CancellationToken ct)
     {
-        var student = await db.HoSoHocSinhs.Include(x => x.GoiPremium).SingleOrDefaultAsync(x => x.MaHoSoHocSinh == studentId, ct);
+        var student = await db.HoSoHocSinhs.AsNoTracking().SingleOrDefaultAsync(x => x.MaHoSoHocSinh == studentId, ct);
         if (student == null) return null;
         var balance = await GetBalanceAsync(student.MaNguoiDung, ct);
-        return new(student.MaGoiPremium, student.GoiPremium?.TenGoi, student.NgayHetHanPremium,
+        var packageName = await db.GoiPremiums.Where(x => x.MaGoiPremium == student.MaGoiPremium).Select(x => x.TenGoi).SingleOrDefaultAsync(ct);
+        return new(student.MaGoiPremium, packageName, student.NgayHetHanPremium,
             student.MaGoiPremium.HasValue && student.NgayHetHanPremium > DateTime.UtcNow, balance);
     }
 

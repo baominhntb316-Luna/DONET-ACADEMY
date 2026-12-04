@@ -76,7 +76,8 @@ public sealed class AdminIdentityController(ApplicationDbContext db, ICurrentUse
         teacher.TrangThaiDuyet = request.Approve ? TrangThaiHoSoGiaoVien.DaDuyet : TrangThaiHoSoGiaoVien.TuChoi;
         teacher.NguoiDuyet = current.GetCurrentUserId();
         teacher.LyDoTuChoi = request.Approve ? null : request.Reason; teacher.NgayDuocThiLai = request.Approve ? null : request.RetryAfter;
-        foreach (var subject in teacher.GiaoVien_MonHocs) subject.TrangThaiDuyet = teacher.TrangThaiDuyet;
+        var subjects = await db.GiaoVien_MonHocs.Where(x => x.MaHoSoGiaoVien == id).ToListAsync();
+        foreach (var subject in subjects) subject.TrangThaiDuyet = teacher.TrangThaiDuyet;
         try { await db.SaveChangesAsync(); } catch (DbUpdateConcurrencyException) { return Conflict("Hồ sơ vừa được xử lý."); }
         await notifications.TaoThongBaoAsync(teacher.MaNguoiDung, "Kết quả duyệt hồ sơ", request.Approve ? "Hồ sơ đã được duyệt." : request.Revoke ? $"Đã thu hồi quyền dạy: {request.Reason}" : $"Hồ sơ bị từ chối: {request.Reason}");
         return NoContent();
