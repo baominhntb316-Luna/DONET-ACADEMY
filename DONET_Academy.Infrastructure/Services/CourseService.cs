@@ -280,8 +280,9 @@ public sealed class CourseService(
             course.MaKhoaHoc,
             course.TenKhoaHoc,
             chapter.TenChuong,
-            idx > 0 ? ordered[idx - 1].MaBaiHoc : null,
-            idx >= 0 && idx < ordered.Count - 1 ? ordered[idx + 1].MaBaiHoc : null,
+            // Trước/sau = bài gần nhất học sinh được xem (bỏ qua bài đang khóa với người chưa đăng ký).
+            ordered.Take(Math.Max(idx, 0)).LastOrDefault(b => b.CoTheXem)?.MaBaiHoc,
+            ordered.Skip(idx + 1).FirstOrDefault(b => b.CoTheXem)?.MaBaiHoc,
             enrolled ? Tv2Shared.Percent(completed.Count, ordered.Count) : 0,
             outline));
     }

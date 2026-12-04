@@ -41,8 +41,7 @@ public static class TeamModuleExtensions
             };
         });
         services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(30));
-        // Mua khóa học cần IWalletService: dùng bản tạm của TV4 cho tới khi TV5 đăng ký WalletService thật.
-        services.TryAddScoped<IWalletService, FallbackWalletServiceAdapter>();
+        // Mua khóa học dùng IWalletService do TV5 đăng ký (AddTv5Module).
         return services;
     }
 

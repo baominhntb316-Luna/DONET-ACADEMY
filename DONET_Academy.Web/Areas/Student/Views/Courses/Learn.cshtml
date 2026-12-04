@@ -5,6 +5,10 @@
     var video = Model.VideoUrl;
     var embed = !string.IsNullOrWhiteSpace(video) && video.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
                 (video.Contains("youtube.com/embed/") || video.Contains("player.vimeo.com/"));
+    // Còn bài bị khóa phía sau bài hiện tại → mời đăng ký thay vì hiện "Bài tiếp" dẫn vào trang 403.
+    var allLessons = Model.Chuongs.SelectMany(c => c.BaiHocs).ToList();
+    var currentIdx = allLessons.FindIndex(b => b.MaBaiHoc == Model.MaBaiHoc);
+    var conBaiKhoaPhiaSau = !Model.DaDangKy && allLessons.Skip(currentIdx + 1).Any(b => !b.CoTheXem);
 }
 
 <div class="container-fluid px-lg-5 py-4">
@@ -77,6 +81,10 @@
                         @if (Model.MaBaiSau.HasValue)
                         {
                             <a href="/Student/Courses/Learn/@Model.MaBaiSau?khoaHoc=@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Bài tiếp &rarr;</a>
+                        }
+                        else if (conBaiKhoaPhiaSau)
+                        {
+                            <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="btn-donet py-1 px-3 small text-decoration-none">&#128274; Đăng ký để học tiếp</a>
                         }
                     </div>
                 </div>

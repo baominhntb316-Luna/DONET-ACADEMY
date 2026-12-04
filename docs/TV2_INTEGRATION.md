@@ -33,7 +33,7 @@ Chưa cấu hình key hoặc Gemini lỗi ⇒ trả lời dự phòng và **khô
 
 ## 4. Điểm tích hợp với thành viên khác
 - **TV5:** `PurchaseAsync` mở transaction rồi gọi `IWalletService.TruTienMuaKhoaHocAsync` bên trong.
-  WalletService thật của TV5 **phải dùng chung transaction đang mở** (kiểm tra `Database.CurrentTransaction` như `FallbackWalletServiceAdapter`), không được tự `BeginTransaction` lồng nhau.
+  WalletService thật của TV5 **phải dùng chung transaction đang mở** (`WalletService` của TV5 đã kiểm tra `Database.CurrentTransaction`), không được tự `BeginTransaction` lồng nhau.
   TV5 nên đăng ký bằng `AddScoped` (không phải `TryAddScoped`) để ghi đè bản tạm.
 - **TV1:** `ProfilesController.Options` và `AccountService.RegisterAsync` chỉ còn nhận **tổ hợp mặc định** (không lộ tổ hợp tự tạo của học sinh khác); tổ hợp chọn lúc đăng ký được đánh dấu là tổ hợp chính.
 - **TV3:** Chưa có hook cộng tiến độ nhiệm vụ "Xem video bài giảng" / "Hỏi bài cùng AI". Cần thống nhất 1 interface (vd. `IMissionProgressService.GhiNhanAsync(maHocSinh, loaiDieuKien)`); TV2 sẽ gọi trong `CompleteLessonAsync` và `AskAsync` (đã đánh dấu `TODO(TV3)`).
