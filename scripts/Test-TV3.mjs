@@ -25,7 +25,9 @@ function host(project,port) {
     return child;
 }
 async function ready(url,child) {
-    for(let i=0;i<100;i++) {
+    // Creating and seeding a fresh LocalDB on CI can take over a minute.
+    const deadline=Date.now()+180000;
+    while(Date.now()<deadline) {
         if(child.exitCode!==null) throw Error('Host exited: '+child.exitCode);
         if(await fetch(url).then(r=>r.ok).catch(()=>false)) return;
         await wait(300);
@@ -288,6 +290,9 @@ try {
         await checkLearningMissions({call,student,other,missions:learningMissions});
         if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
     }
+    const {checkLogic}=await import('./Test-TV3-logic.mjs');
+    await checkLogic({api,teacher,student,admin,subjectId,me,today,warmup,warmDay,level,
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
     if(sql) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;

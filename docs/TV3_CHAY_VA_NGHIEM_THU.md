@@ -1,5 +1,7 @@
 # Chạy phần TV3 trên máy cá nhân
 
+Với SQL Server đã có dữ liệu TV3, chạy `scripts/TV3_Upgrade_Logic.sql` sau các bước nâng cấp schema hiện có và trước khi chạy phiên bản mới. Script khởi tạo phiên bản câu hỏi, giữ tên hiện có cho nhiệm vụ đã giao, đồng bộ cấp theo XP và điều chỉnh tổng điểm của bài đã nộp nếu điểm vượt thang cũ hoặc trả lời đúng hết mà chưa được đủ điểm. Nếu mẫu đã từng đổi tên trước lần nâng cấp, dữ liệu cũ chỉ còn tên hiện tại để khôi phục. Database tạo mới dùng mô hình EF hiện hành.
+
 ## Nhiệm vụ học bài và hỏi AI
 
 Quản trị viên vào **Nhiệm vụ ngày**, chọn **Hoàn thành bài học** hoặc **Hỏi AI và nhận câu trả lời**, lưu mẫu rồi giao theo ngày Việt Nam. Màn hình lấy danh sách điều kiện từ API quản trị. TV2 gửi sự kiện `lesson` khi học sinh hoàn thành bài học lần đầu và `ai` sau khi AI trả lời thành công. Học sinh nhận XP sau khi đạt số lần yêu cầu và bấm **Nhận XP**.

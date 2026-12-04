@@ -33,7 +33,7 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     {
         var owner = Owner;
         return Ok(await db.CauHois.Where(x => !x.Archived && (Admin || x.OwnerTeacherId == owner))
-            .Select(x => new { id=x.MaCauHoi, subjectId=x.SubjectId, text=x.NoiDung,
+            .Select(x => new { id=x.MaCauHoi, subjectId=x.SubjectId, text=x.NoiDung, x.Revision,
                 difficulty=(int)x.MucDo, image=x.HinhAnh, explanation=x.GiaiThichChiTiet, options=x.DapAns.OrderBy(a=>a.ThuTu).Select(a=>new {text=a.NoiDung,correct=a.LaDapAnDung}) }).ToListAsync());
     }
 
@@ -49,6 +49,8 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
             : new CauHoi { OwnerTeacherId=Owner, SubjectId=input.SubjectId };
         if (q == null || q.Archived) return NotFound();
         if (!await CanEdit(q.OwnerTeacherId,input.SubjectId)) return Forbid();
+        if (id.HasValue && input.Revision != q.Revision)
+            return Conflict(new { message = "Câu hỏi đã thay đổi hoặc thiếu phiên bản. Hãy tải lại trước khi lưu." });
         if (q.SubjectId.HasValue && q.SubjectId!=input.SubjectId) return Conflict();
         if (id.HasValue && q.DapAns.Count!=4) return Conflict("Câu cũ cần chuẩn hóa bốn lựa chọn.");
         q.SubjectId=input.SubjectId; q.NoiDung=input.Text.Trim(); q.GiaiThichChiTiet=input.Explanation.Trim();
@@ -73,7 +75,8 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
             option.NoiDung=input.Options[i].Trim(); option.LaDapAnDung=i==input.Correct;
             if(!id.HasValue) q.DapAns.Add(option);
         }
-        await db.SaveChangesAsync(); return Ok(new { id=q.MaCauHoi });
+        if (id.HasValue) q.Revision++;
+        await db.SaveChangesAsync(); return Ok(new { id=q.MaCauHoi, q.Revision });
     }
 
     [HttpPost("questions/{id:int}/archive"), Authorize(Roles=Staff)]
@@ -103,6 +106,8 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     [HttpPost("exams"), HttpPut("exams/{id:int}"), Authorize(Roles=Staff)]
     public async Task<IActionResult> SaveExam(ExamInput input,int? id=null)
     {
+        if (decimal.Round(input.MaxScore, 2) != input.MaxScore)
+            return BadRequest(new { message = "Điểm tối đa chỉ được có hai chữ số thập phân." });
         if(string.IsNullOrWhiteSpace(input.Title) || input.Title.Length>200 || input.Minutes is <1 or >1440 ||
            input.MaxScore is <=0 or >1000 || input.Items.Length>500 ||
            input.Items.Any(x=>x.Weight<=0 || x.Weight>1000) || input.Items.DistinctBy(x=>x.QuestionId).Count()!=input.Items.Length)

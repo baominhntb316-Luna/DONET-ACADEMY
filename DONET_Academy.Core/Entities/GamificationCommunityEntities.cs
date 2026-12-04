@@ -31,6 +31,8 @@ namespace DONET_Academy.Core.Entities
         public virtual MauNhiemVu? MauNhiemVu { get; set; }
 
         public DateTime NgayApDung { get; set; } = DateTime.UtcNow.Date;
+        [MaxLength(150)]
+        public string? ScheduledName { get; set; }
         public string? Condition { get; set; }
         public int Reward { get; set; }
         public int SoLuongYeuCau { get; set; } = 1;

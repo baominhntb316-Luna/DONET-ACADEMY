@@ -3,13 +3,14 @@ using DONET_Academy.Core.Enums;
 namespace DONET_Academy.Core.Contracts.Tv3;
 
 public record QuestionInput(int SubjectId, string Text, string Explanation, string[] Options, int Correct,
-    MucDoCauHoi? Difficulty = null, string? Image = null);
+    MucDoCauHoi? Difficulty = null, string? Image = null, int? Revision = null);
 public record ExamInput(int SubjectId, string Title, int Minutes, decimal MaxScore, ItemWeight[] Items);
 public record ItemWeight(int QuestionId, decimal Weight);
 public record SubmitInput(Selection[] Answers, Selection[]? ExpectedDraft = null);
 public record DraftChange(int QuestionId, int OptionId, int? ExpectedOptionId);
 public record StartInput(int? AssignmentId);
-public record AssignmentInput(int SubjectId,int? TeacherId,int? ExamId,int[] Students,string Title,string Instructions,DateTimeOffset Due);
+public record AssignmentInput(int SubjectId,int? TeacherId,int? ExamId,int[] Students,string Title,string Instructions,DateTimeOffset Due,
+    int? PreviousExamId = null);
 public record HandIn(string? Essay,int? AttemptId);
 public record GradeInput(decimal Score,string Comment,int Revision);
 public record TemplateInput(string Name,string Condition,int Reward);
