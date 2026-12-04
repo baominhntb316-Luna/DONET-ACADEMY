@@ -72,9 +72,13 @@
                                     {
                                         <span class="badge bg-warning text-dark rounded-pill px-3">Giáo viên</span>
                                     }
-                                    else
+                                    else if (u.Role == "HocSinh")
                                     {
                                         <span class="badge bg-info text-dark rounded-pill px-3">Học sinh</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary rounded-pill px-3">Chưa xác định</span>
                                     }
                                 </td>
                                 <td>
@@ -97,6 +101,10 @@
                                     @if (u.Role == "Admin")
                                     {
                                         <span class="small text-muted">Tài khoản quản trị được bảo vệ</span>
+                                    }
+                                    else if (u.Role != "HocSinh" && u.Role != "GiaoVien")
+                                    {
+                                        <span class="small text-muted">Cần kiểm tra phân quyền</span>
                                     }
                                     else if (u.Active)
                                     {

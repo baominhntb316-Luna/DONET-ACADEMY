@@ -208,6 +208,15 @@
         </nav>
     </header>
 
+    @{
+        var authMode = Context.Request.Query["auth"].ToString();
+        var showAuth = User.Identity?.IsAuthenticated != true && (authMode == "login" || authMode == "register");
+        if (showAuth)
+        {
+            ViewData["AuthError"] = TempData.Peek("Error");
+            ViewData["AuthSuccess"] = TempData.Peek("Success");
+        }
+    }
     <main role="main" class="pb-5 page-transition-container">
         @if (TempData["Success"] is string ok) { <div class="container alert alert-success mt-3">@ok</div> }
         @if (TempData["Error"] is string fail) { <div class="container alert alert-danger mt-3">@fail</div> }
@@ -216,7 +225,10 @@
     </main>
 
     <!-- Partial View Modal Đăng nhập / Đăng ký chi tiết -->
-    @await Html.PartialAsync("_AuthModal")
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        @await Html.PartialAsync("_AuthModal")
+    }
     @if (isAuthenticatedUser)
     {
         <script>
@@ -263,6 +275,21 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/modules/api-helper.js" asp-append-version="true"></script>
+    @if (showAuth)
+    {
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const url = new URL(window.location.href);
+                const mode = url.searchParams.get('auth') === 'register' ? 'register' : 'login';
+                const role = url.searchParams.get('role') === 'teacher' ? 'teacher' : 'student';
+                window.switchAuthRole(role);
+                window.openAuthModal(mode);
+                url.searchParams.delete('auth');
+                url.searchParams.delete('role');
+                history.replaceState(null, '', url.pathname + url.search + url.hash);
+            });
+        </script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

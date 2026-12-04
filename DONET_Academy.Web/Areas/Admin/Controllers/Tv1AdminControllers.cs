@@ -32,17 +32,17 @@ public sealed class TeacherVerificationsController(Tv1ApiClient api) : Controlle
         return View(result.Value ?? new List<TeacherReviewDto>());
     }
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReviewSubject(int id,int subjectId,bool approve)
+    public async Task<IActionResult> ReviewSubject(int id,int subjectId,bool approve,bool revoke=false,string? reason=null)
     {
-        var result=await api.SendAsync<object>(HttpMethod.Put,$"api/admin/teachers/{id}/subjects/{subjectId}/review",new ReviewTeacherRequest(approve,null,null));
+        var result=await api.SendAsync<object>(HttpMethod.Put,$"api/admin/teachers/{id}/subjects/{subjectId}/review",new ReviewTeacherRequest(approve,reason,null,revoke));
         TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã cập nhật môn dạy." : result.Error;
         return RedirectToAction(nameof(Index));
     }
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Review(int id, bool approve, string? reason, int retryDays = 7)
+    public async Task<IActionResult> Review(int id, bool approve, string? reason, int retryDays = 7, bool revoke = false)
     {
         if (!approve && (retryDays < 1 || retryDays > 365)) { TempData["Error"] = "Số ngày chờ không hợp lệ."; return RedirectToAction(nameof(Index)); }
-        var result = await api.SendAsync<object>(HttpMethod.Put,$"api/admin/teachers/{id}/review",new ReviewTeacherRequest(approve,reason,approve ? null : DateTime.UtcNow.AddDays(retryDays)));
+        var result = await api.SendAsync<object>(HttpMethod.Put,$"api/admin/teachers/{id}/review",new ReviewTeacherRequest(approve,reason,approve ? null : DateTime.UtcNow.AddDays(retryDays),revoke));
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã xử lý hồ sơ." : result.Error;
         return RedirectToAction(nameof(Index));
     }
