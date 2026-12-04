@@ -25,9 +25,10 @@ public sealed record ProfileDto(string HoTen, string? SoDienThoai, string? DiaCh
 public sealed record ChangePasswordRequest([Required] string OldPassword, [Required, StringLength(128, MinimumLength = 8)] string NewPassword, [Required] string ConfirmPassword);
 public sealed record TeacherSubjectRequest(int MaMonHoc, [Required, StringLength(150)] string TrinhDo, [Range(1,100000000)] decimal GiaTienMoiGio);
 public sealed record TeacherProfileRequest([Required, StringLength(500)] string BangCapChungChi, [Required, StringLength(500)] string UrlHoSo, [StringLength(1000)] string? GioiThieu);
-public sealed record ReviewTeacherRequest(bool Approve, [StringLength(500)] string? Reason, DateTime? RetryAfter);
+public sealed record ReviewTeacherRequest(bool Approve, [StringLength(500)] string? Reason, DateTime? RetryAfter, bool Revoke = false);
 public sealed record LockAccountRequest(bool Locked, [StringLength(500)] string? Reason);
-public sealed record PremiumPurchaseRequest(int PackageId, Guid RequestId);
+public sealed record PremiumPurchaseRequest(int PackageId, Guid RequestId, bool ReplaceExisting = false);
+public sealed record CancelPremiumRequest(int PackageId, long ExpiryTicks);
 public sealed record PremiumDto(int MaGoiPremium, string TenGoi, decimal GiaThang, int SoNgay, string? MoTa, string? UuDai);
 public sealed record NotificationDto(int MaThongBao, string TieuDe, string NoiDung, string? LinkLienKet, DateTime NgayGui, bool DaDoc);
 public sealed record AdminUserDto(int Id, string HoTen, string Email, string Role, bool Active, string? Reason);

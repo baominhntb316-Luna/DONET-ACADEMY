@@ -34,7 +34,8 @@ public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService
     {
         if(!DemoEnabled) return DemoUnavailable();
         int user=current.GetCurrentUserId();
-        if(!await db.GiaoDichThanhToans.AnyAsync(x=>x.MaGiaoDichNgoai==request.MaGiaoDichCong && x.ViTien!.MaNguoiDung==user && x.PhuongThuc=="VietQR-Demo",ct)) return NotFound();
+        var ownWalletIds = db.ViTiens.Where(x=>x.MaNguoiDung==user).Select(x=>x.MaViTien);
+        if(!await db.GiaoDichThanhToans.AnyAsync(x=>x.MaGiaoDichNgoai==request.MaGiaoDichCong && ownWalletIds.Contains(x.MaViTien) && x.PhuongThuc=="VietQR-Demo",ct)) return NotFound();
         return Ok(await wallets.XacThucWebhookNapTienAsync(request.MaGiaoDichCong,request.Amount,request.MaGiaoDichCong,ct));
     }
     [HttpGet("teacher/wallet"), Authorize(Roles=Tv1Roles.Teacher)]

@@ -15,6 +15,10 @@
             </div>
 
             <div class="modal-body px-4 pt-3 pb-4">
+                @if (ViewData["AuthError"] is string authError)
+                { <div class="alert alert-danger" role="alert">@authError</div> }
+                @if (ViewData["AuthSuccess"] is string authSuccess)
+                { <div class="alert alert-success" role="status">@authSuccess</div> }
                 <!-- Master Segmented Switch: Đăng Nhập vs Đăng Ký -->
                 <div class="auth-mode-segmented mb-4">
                     <div class="segmented-indicator" id="authModeIndicator"></div>

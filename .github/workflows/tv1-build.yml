@@ -40,8 +40,12 @@ jobs:
             sleep 1
           done
           if [ "$ready" != true ]; then cat backend.log frontend.log; exit 1; fi
-          curl -fsS http://127.0.0.1:5128/Account/Login >/dev/null
-          curl -fsS http://127.0.0.1:5128/Account/Register >/dev/null
+          curl -fsSL http://127.0.0.1:5128/Account/Login -o /tmp/login-popup.html
+          curl -fsSL http://127.0.0.1:5128/Account/Register -o /tmp/register-popup.html
+          grep -q 'id="donetAuthModal"' /tmp/login-popup.html
+          grep -q 'id="donetAuthModal"' /tmp/register-popup.html
+          if grep -q 'id="regRole"' /tmp/register-popup.html; then echo "Duplicate registration view"; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5128/Account/Register)" = 302
           curl -fsS http://127.0.0.1:5128/Admin >/dev/null
           if ! pwsh -NoProfile -File scripts/Test-TV1.ps1 -BaseUrl http://127.0.0.1:5129 -AdminEmail admin@donet.academy; then cat backend.log frontend.log; exit 1; fi
           if ! pwsh -NoProfile -File scripts/Test-TV5.ps1; then cat backend.log frontend.log; exit 1; fi

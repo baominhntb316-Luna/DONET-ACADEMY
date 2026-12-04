@@ -61,6 +61,21 @@
                                                     @if (s.Status == "DaDuyet")
                                                     {
                                                         <span class="badge bg-success-subtle text-success border border-success-subtle small">Đã duyệt</span>
+                                                        @if (t.Status == "DaDuyet")
+                                                        {
+                                                            <details class="w-100">
+                                                                <summary class="small text-danger">Thu hồi môn dạy</summary>
+                                                                <form action="/Admin/TeacherVerifications/ReviewSubject" method="post" class="d-grid gap-1 mt-2" onsubmit="return confirm('Thu hồi quyền dạy môn này?')">
+                                                                    @Html.AntiForgeryToken()
+                                                                    <input type="hidden" name="id" value="@t.Id" />
+                                                                    <input type="hidden" name="subjectId" value="@s.Id" />
+                                                                    <input type="hidden" name="approve" value="false" />
+                                                                    <input type="hidden" name="revoke" value="true" />
+                                                                    <input name="reason" class="form-control form-control-sm" placeholder="Lý do thu hồi" maxlength="500" required />
+                                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Xác nhận thu hồi</button>
+                                                                </form>
+                                                            </details>
+                                                        }
                                                     }
                                                     else if (s.Status == "TuChoi")
                                                     {
@@ -122,9 +137,25 @@
                                             Xem &amp; Phê Duyệt
                                         </button>
                                     }
+                                    else if (t.Status == "DaDuyet")
+                                    {
+                                        <details>
+                                            <summary class="small text-danger fw-semibold">Hủy duyệt hồ sơ</summary>
+                                            <form action="/Admin/TeacherVerifications/Review" method="post" class="d-grid gap-2 mt-2" onsubmit="return confirm('Thu hồi quyền giảng dạy của giáo viên này? Lịch đã đặt vẫn được giữ nguyên.')">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@t.Id" />
+                                                <input type="hidden" name="approve" value="false" />
+                                                <input type="hidden" name="revoke" value="true" />
+                                                <textarea name="reason" class="form-control form-control-sm" maxlength="500" placeholder="Lý do thu hồi" required></textarea>
+                                                <label class="small">Số ngày trước khi nộp lại</label>
+                                                <input type="number" name="retryDays" class="form-control form-control-sm" min="1" max="365" value="7" required />
+                                                <button type="submit" class="btn btn-sm btn-danger">Xác nhận hủy duyệt</button>
+                                            </form>
+                                        </details>
+                                    }
                                     else
                                     {
-                                        <span class="small text-muted">Đã hoàn tất xét duyệt</span>
+                                        <span class="small text-muted">Chờ giáo viên nộp lại hồ sơ</span>
                                     }
                                 </td>
                             </tr>

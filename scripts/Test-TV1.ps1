@@ -53,6 +53,14 @@ Call PUT "/api/notifications/$($notice.maThongBao)/read" $null $teacher.accessTo
 Call PUT "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.accessToken 204
 Call GET "/api/profiles/following" $null $student.accessToken
 Call DELETE "/api/profiles/following/$($teacherMe.maHoSoGiaoVien)" $null $student.accessToken 204
+$allUsers=Call GET "/api/admin/users" $null $admin.accessToken
+if(($allUsers|Where-Object {$_.id -eq $teacherMe.maTaiKhoan}).role -ne "GiaoVien"){throw "Teacher role mismatch"}
+if(($allUsers|Where-Object {$_.email -eq $AdminEmail}).role -ne "Admin"){throw "Admin role mismatch"}
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$false;revoke=$true;reason="Can bo sung"} $admin.accessToken 204
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;reason="Stale reject";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 409
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;revoke=$true;reason="Thu hoi";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
+$revoked=Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
+if($revoked.status -ne "TuChoi" -or $revoked.canResubmit){throw "Revoked teacher status incorrect"}
 Call PUT "/api/admin/settings" @{khoa="Announcement";giaTri="Smoke test";moTa="Demo"} $admin.accessToken 204
 $created=Call POST "/api/premium/packages" @{tenGoi="Smoke 365 days";giaVND=999999;soNgay=365} $admin.accessToken 201
 Call PUT "/api/premium/packages/$($created.maGoiPremium)" @{tenGoi="Smoke 366 days";giaVND=999999;soNgay=366} $admin.accessToken 204
@@ -82,7 +90,25 @@ if($env:Tv1__DemoPassword){
     $renew=Call POST "/api/premium/purchase" @{packageId=$package.maGoiPremium;requestId=[guid]::NewGuid()} $demo.accessToken
     if($renew.soDuKhaDung -ne ($purchase.soDuKhaDung-$package.giaThang)){throw "Wrong renewal debit"}
     if(([datetime]$renew.ngayHetHanPremium - [datetime]$purchase.ngayHetHanPremium).TotalDays -ne $package.soNgay){throw "Wrong renewal duration"}
-    Write-Host "PASS Premium balance, replay, different package, renewal"
+    $switchRequest=@{packageId=$other.maGoiPremium;requestId=[guid]::NewGuid();replaceExisting=$true}
+    $switched=Call POST "/api/premium/purchase" $switchRequest $demo.accessToken
+    if($switched.replayed -or $switched.soDuKhaDung -ne ($renew.soDuKhaDung-$other.giaThang)){throw "Wrong switch debit"}
+    $status=Call GET "/api/premium/me" $null $demo.accessToken
+    if(!$status.active -or $status.maGoiPremium -ne $other.maGoiPremium){throw "Wrong active package after switch"}
+    $days=([datetime]$switched.ngayHetHanPremium - [datetime]::UtcNow).TotalDays
+    if([math]::Abs($days-$other.soNgay) -gt 0.01){throw "Switch must start a new term"}
+    $same=Call POST "/api/premium/purchase" $switchRequest $demo.accessToken
+    if(!$same.replayed -or $same.soDuKhaDung -ne $switched.soDuKhaDung){throw "Duplicate switch"}
+    $cancel=@{packageId=$status.maGoiPremium;expiryTicks=([datetime]$status.ngayHetHanPremium).Ticks}
+    Call POST "/api/premium/cancel" @{packageId=$package.maGoiPremium;expiryTicks=$cancel.expiryTicks} $demo.accessToken 409
+    Call POST "/api/premium/cancel" $cancel $teacher.accessToken 403
+    Call POST "/api/premium/cancel" $cancel $demo.accessToken 204
+    Call POST "/api/premium/cancel" $cancel $demo.accessToken 204
+    $free=Call GET "/api/premium/me" $null $demo.accessToken
+    if($free.active -or $null -ne $free.maGoiPremium -or $free.soDuKhaDung -ne $switched.soDuKhaDung){throw "Cancel changed balance or left Premium active"}
+    $replayAfterCancel=Call POST "/api/premium/purchase" $switchRequest $demo.accessToken
+    if(!$replayAfterCancel.replayed -or $null -ne $replayAfterCancel.ngayHetHanPremium){throw "Old request reactivated cancelled package"}
+    Write-Host "PASS Premium purchase, renewal, switch, cancellation, replay"
 }
 
 Call PUT "/api/admin/users/$($me.maTaiKhoan)/lock" @{locked=$true;reason="Smoke test"} $admin.accessToken 204

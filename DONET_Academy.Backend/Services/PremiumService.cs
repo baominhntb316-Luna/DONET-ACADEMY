@@ -13,11 +13,12 @@ public sealed class PremiumService(ApplicationDbContext db, IPremiumWalletServic
 
     public async Task<PremiumStatusDto?> GetPremiumStatusAsync(int studentId, CancellationToken ct)
     {
-        var student = await db.HoSoHocSinhs.Include(x => x.GoiPremium).SingleOrDefaultAsync(x => x.MaHoSoHocSinh == studentId, ct);
+        var student = await db.HoSoHocSinhs.AsNoTracking().SingleOrDefaultAsync(x => x.MaHoSoHocSinh == studentId, ct);
         if (student == null) return null;
         var balance = await GetBalanceAsync(student.MaNguoiDung, ct);
-        return new(student.MaGoiPremium, student.GoiPremium?.TenGoi, student.NgayHetHanPremium,
-            student.NgayHetHanPremium > DateTime.UtcNow, balance);
+        var packageName = await db.GoiPremiums.Where(x => x.MaGoiPremium == student.MaGoiPremium).Select(x => x.TenGoi).SingleOrDefaultAsync(ct);
+        return new(student.MaGoiPremium, packageName, student.NgayHetHanPremium,
+            student.MaGoiPremium.HasValue && student.NgayHetHanPremium > DateTime.UtcNow, balance);
     }
 
     public async Task<PremiumPurchaseDto?> PurchasePremiumAsync(int studentId, PremiumPurchaseRequest request, CancellationToken ct)
@@ -37,11 +38,14 @@ public sealed class PremiumService(ApplicationDbContext db, IPremiumWalletServic
             if (applied)
             {
                 var now = DateTime.UtcNow;
-                // Không đổi gói đang hiệu lực để tránh chuyển ngày của gói rẻ sang gói đắt.
-                if (student.NgayHetHanPremium > now && student.MaGoiPremium != package.MaGoiPremium)
-                    throw new PremiumWalletException("Bạn đang có gói khác còn hạn. Hãy gia hạn đúng gói hoặc chờ hết hạn.");
+                // Gia hạn cùng gói giữ ngày còn lại; đổi gói bắt đầu kỳ mới.
+                bool active = student.MaGoiPremium.HasValue && student.NgayHetHanPremium > now;
+                bool switching = active && student.MaGoiPremium != package.MaGoiPremium;
+                if (switching && !request.ReplaceExisting)
+                    throw new PremiumWalletException("Cần xác nhận thay thế gói còn hạn. Không hoàn tiền hay chuyển ngày còn lại.");
+                var start = active && !switching ? student.NgayHetHanPremium!.Value : now;
                 student.MaGoiPremium = package.MaGoiPremium;
-                student.NgayHetHanPremium = (student.NgayHetHanPremium > now ? student.NgayHetHanPremium.Value : now).AddDays(package.SoNgay);
+                student.NgayHetHanPremium = start.AddDays(package.SoNgay);
                 if (demo) student.RowVersion = Guid.NewGuid().ToByteArray().Take(8).ToArray();
                 await db.SaveChangesAsync(ct);
             }
@@ -58,6 +62,30 @@ public sealed class PremiumService(ApplicationDbContext db, IPremiumWalletServic
         {
             if (demo) DemoLock.Release();
         }
+    }
+
+    public async Task<bool> CancelPremiumAsync(int studentId, CancelPremiumRequest request, CancellationToken ct)
+    {
+        bool demo = !db.Database.IsRelational();
+        if (demo) await DemoLock.WaitAsync(ct);
+        try
+        {
+            await using var tx = demo ? null : await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var student = await db.HoSoHocSinhs.FindAsync([studentId], ct);
+            if (student == null) return false;
+            if (student.MaGoiPremium == null && student.NgayHetHanPremium == null) return true;
+            if (student.MaGoiPremium != request.PackageId || student.NgayHetHanPremium?.Ticks != request.ExpiryTicks)
+                throw new PremiumWalletException("Gói đã thay đổi. Hãy tải lại trang trước khi hủy.");
+            student.MaGoiPremium = null;
+            student.NgayHetHanPremium = null;
+            if (demo) student.RowVersion = Guid.NewGuid().ToByteArray().Take(8).ToArray();
+            await db.SaveChangesAsync(ct);
+            if (tx != null) await tx.CommitAsync(ct);
+            try { await notifications.TaoThongBaoAsync(student.MaNguoiDung, "Đã hủy Premium", "Tài khoản trở về gói Tiêu chuẩn. Không hoàn tiền và vẫn giữ lịch sử thanh toán."); }
+            catch (Exception ex) { logger.LogWarning(ex, "Premium cancellation saved; notification failed."); }
+            return true;
+        }
+        finally { if (demo) DemoLock.Release(); }
     }
 
     private async Task<decimal> GetBalanceAsync(int userId, CancellationToken ct) =>

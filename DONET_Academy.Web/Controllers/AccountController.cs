@@ -28,29 +28,27 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     }
 
     [HttpGet, AllowAnonymous]
-    public IActionResult Login() => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : View();
+    public IActionResult Login(string? role = null) => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : OpenAuthPopup("login", role);
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return RedirectToAction(nameof(Login)); }
+        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return OpenAuthPopup("login", request.Role); }
         var result = await api.LoginAsync(request);
-        if (!result.Success) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Login)); }
+        if (!result.Success) { TempData["Error"] = result.Error; return OpenAuthPopup("login", request.Role); }
         return RedirectToAction(nameof(Profile));
     }
     [HttpGet, AllowAnonymous]
-    public async Task<IActionResult> Register()
-    {
-        var result = await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true);
-        if (!result.Success) ViewData["Error"] = result.Error;
-        return View(result.Value ?? new(new(), new(), new()));
-    }
+    public IActionResult Register(string? role = null) => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : OpenAuthPopup("register", role);
+
+    private IActionResult OpenAuthPopup(string mode, string? role = null) =>
+        RedirectToAction("Index", "Home", new { auth = mode, role = role == Tv1Roles.Teacher ? "teacher" : "student" });
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
-        if (!ModelState.IsValid) { TempData["Error"] = "Kiểm tra đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự."; return RedirectToAction(nameof(Register)); }
+        if (!ModelState.IsValid) { TempData["Error"] = "Kiểm tra đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự."; return OpenAuthPopup("register", request.Role); }
         var result = await api.SendAsync<object>(HttpMethod.Post, "api/auth/register", request, anonymous: true);
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đăng ký thành công. Hãy đăng nhập." : result.Error;
-        return RedirectToAction(result.Success ? nameof(Login) : nameof(Register));
+        return OpenAuthPopup(result.Success ? "login" : "register", request.Role);
     }
     [HttpGet, Authorize]
     public async Task<IActionResult> Profile()
@@ -97,9 +95,9 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
     public Task<IActionResult> Resubmit(TeacherProfileRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/resubmit",request);
     [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Purchase(int packageId, Guid requestId)
+    public async Task<IActionResult> Purchase(int packageId, Guid requestId, bool replaceExisting = false)
     {
-        var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
+        var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId,replaceExisting));
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã đăng ký/gia hạn Premium." : result.Error;
         // Retry khi kết quả không chắc chắn: giữ nguyên mã yêu cầu.
         if (!result.Success && ((int)result.Status >= 500 || (int)result.Status == 409))
@@ -108,6 +106,14 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
             TempData["PremiumRetryId"] = requestId.ToString();
         }
         return RedirectToAction("Pricing","Home");
+    }
+    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelPremium(CancelPremiumRequest request)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Thông tin gói không hợp lệ."; return RedirectToAction("Pricing", "Home"); }
+        var result = await api.PostAsync<object>("api/premium/cancel", request);
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã hủy Premium. Bạn đang dùng gói Tiêu chuẩn." : result.Error;
+        return RedirectToAction("Pricing", "Home");
     }
     [HttpGet, Authorize]
     public async Task<IActionResult> Notifications()

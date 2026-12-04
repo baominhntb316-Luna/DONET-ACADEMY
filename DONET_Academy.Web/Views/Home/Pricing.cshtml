@@ -1,106 +1,166 @@
 @using DONET_Academy.Core.Contracts
-@model List<DONET_Academy.Core.Contracts.PremiumDto>
-@{ var premiumStatus = ViewBag.Premium as PremiumStatusDto; var retryPackage = TempData["PremiumRetryPackage"] as int?; var retryId = TempData["PremiumRetryId"] as string; }
+@model List<PremiumDto>
 @{
     ViewData["Title"] = "Gói Hội Viên DONET Premium";
+    var premium = ViewBag.Premium as PremiumStatusDto;
+    bool student = User.IsInRole(Tv1Roles.Student);
+    bool signedIn = User.Identity?.IsAuthenticated == true;
+    bool active = premium?.Active == true;
+    var retryPackage = TempData["PremiumRetryPackage"] as int?;
+    var retryId = TempData["PremiumRetryId"] as string;
 }
 
 <div class="container py-5">
-    <div class="text-center mb-5">
-        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-2">ĐẶC QUYỀN HỌC TẬP</span>
-        <h2 class="display-6 fw-bold mb-2">Gói Hội Viên Học Tốt Toàn Diện</h2>
-        <p class="text-muted max-w-600 mx-auto">
-            Nâng cấp tài khoản để mở khóa toàn bộ kho đề thi tuyển chọn và gia tăng lượt hỏi trợ lý AI 24/7
-        </p>
+    <div class="text-center mb-4">
+        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-2">HỘI VIÊN DONET</span>
+        <h2 class="display-6 fw-bold mb-2">Chọn gói hội viên phù hợp</h2>
+        <p class="text-muted">Quản lý gói hiện tại, gia hạn hoặc đổi sang gói khác bằng số dư ví.</p>
     </div>
 
-    <div class="row justify-content-center g-4">
-        <!-- Gói Tiêu chuẩn miễn phí -->
-        <div class="col-md-5">
-            <div class="card-donet card-donet-interactive p-4 text-start h-100 d-flex flex-column">
-                <h4 class="fw-bold mb-1">Gói Tiêu Chuẩn</h4>
-                <p class="text-muted small mb-3">Dành cho học sinh tự học cơ bản</p>
-                <div class="h2 fw-bold text-dark mb-4">0 đ <span class="fs-6 text-muted fw-normal">/ mãi mãi</span></div>
-
-                <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
-                    <li>&#10003; Xem các video bài giảng miễn phí</li>
-                    <li>&#10003; Thi thử đề trắc nghiệm chuẩn THPT</li>
-                    <li>&#10003; Hạn mức hỏi Trợ lý AI tiêu chuẩn mỗi ngày</li>
-                    <li>&#10003; Tham gia diễn đàn hỏi bài cộng đồng</li>
-                </ul>
-
-                <div class="mt-auto">
-                    @if (User.IsInRole("HocSinh"))
+    @if (premium != null)
+    {
+        <div class="card-donet p-4 mb-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div>
+                    <div class="small text-muted mb-1">Gói đang sử dụng</div>
+                    <h4 class="fw-bold mb-1">@(active ? premium.TenGoi ?? "Premium" : "Gói Tiêu Chuẩn (Free)")</h4>
+                    @if (active)
                     {
-                        <a href="/Student/Dashboard" class="btn-outline-donet w-100 text-center text-decoration-none">Đang Sử Dụng</a>
+                        <span class="badge bg-success">Premium đang hoạt động</span>
+                        <span class="small ms-2">Hết hạn: @premium.NgayHetHanPremium?.ToString("dd/MM/yyyy") (UTC)</span>
                     }
                     else
                     {
-                        <a href="/Account/Register" class="btn-outline-donet w-100 text-center text-decoration-none">Đăng Ký Miễn Phí</a>
+                        <span class="small text-muted">Không có Premium còn hiệu lực.</span>
+                    }
+                </div>
+                <div class="text-end">
+                    <div class="small text-muted">Số dư ví</div>
+                    <div class="h4 fw-bold mb-0">@premium.SoDuKhaDung.ToString("N0") đ</div>
+                    <a href="/Student/Wallet" class="small">Xem ví</a>
+                </div>
+            </div>
+            @if (active && premium.MaGoiPremium.HasValue && premium.NgayHetHanPremium.HasValue)
+            {
+                <form class="mt-3" method="post" action="/Account/CancelPremium" onsubmit="return confirm('Hủy Premium ngay? Ngày còn lại sẽ mất và tiền đã thanh toán không được hoàn. Lịch sử giao dịch vẫn được lưu.')">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="PackageId" value="@premium.MaGoiPremium.Value" />
+                    <input type="hidden" name="ExpiryTicks" value="@premium.NgayHetHanPremium.Value.Ticks" />
+                    <button type="submit" class="btn btn-outline-danger rounded-pill">Hủy gói Premium</button>
+                </form>
+            }
+        </div>
+    }
+    @if (ViewData["PremiumError"] is string error)
+    {
+        <div class="alert alert-warning" role="alert">@error</div>
+    }
+
+    <div class="row justify-content-center g-4">
+        <div class="col-md-6 col-xl-4">
+            <div class="card-donet p-4 h-100 d-flex flex-column @(student && premium != null && !active ? "border border-success" : "")">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <h4 class="fw-bold mb-1">Gói Tiêu Chuẩn</h4>
+                    @if (student && premium != null && !active) { <span class="badge bg-success">Đang sử dụng</span> }
+                </div>
+                <p class="text-muted small mb-3">Tài khoản học sinh cơ bản</p>
+                <div class="h2 fw-bold mb-4">0 đ <span class="fs-6 text-muted fw-normal">/ mãi mãi</span></div>
+                <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
+                    <li>&#10003; Hồ sơ học sinh, theo dõi giáo viên</li>
+                    <li>&#10003; Tham gia các chức năng học tập, cộng đồng đã triển khai</li>
+                    <li>&#10003; Hạn mức AI cơ bản (dự kiến khi TV2 tích hợp)</li>
+                </ul>
+                <div class="mt-auto">
+                    @if (!signedIn)
+                    {
+                        <button type="button" class="btn-outline-donet w-100" onclick="switchAuthRole('student'); openAuthModal('register')">Đăng ký miễn phí</button>
+                    }
+                    else if (!student)
+                    {
+                        <span class="small text-muted">Dành cho học sinh.</span>
+                    }
+                    else if (premium == null)
+                    {
+                        <button type="button" class="btn-outline-donet w-100" disabled>Chưa xác định trạng thái</button>
+                    }
+                    else if (active)
+                    {
+                        <button type="button" class="btn-outline-donet w-100" disabled>Không phải gói hiện tại</button>
+                    }
+                    else
+                    {
+                        <a href="/Student/Dashboard" class="btn-outline-donet w-100 text-center text-decoration-none">Đang sử dụng</a>
                     }
                 </div>
             </div>
         </div>
 
-        @if (premiumStatus != null)
-        {
-            <div class="alert alert-info">Số dư ví: @premiumStatus.SoDuKhaDung.ToString("N0") đ.
-            @if (premiumStatus.Active) { <span>Gói @premiumStatus.TenGoi còn hạn đến @premiumStatus.NgayHetHanPremium?.ToString("dd/MM/yyyy") (UTC).</span> }
-            else { <span>Chưa có gói đang hiệu lực.</span> }</div>
-        }
-        <!-- Các gói Premium lấy dữ liệu thật từ GET /api/premium -->
         @if (!Model.Any())
         {
-            <div class="col-md-5">
-                <div class="card-donet p-4 text-center h-100 d-flex flex-column justify-content-center">
-                    <h5 class="fw-bold text-dark mb-2">Chưa tải được danh sách gói Premium</h5>
-                    <p class="small text-muted mb-0">Vui lòng kiểm tra kết nối máy chủ Backend API hoặc thử tải lại trang.</p>
+            <div class="col-md-6 col-xl-4">
+                <div class="card-donet p-4 text-center h-100">
+                    <h5>Chưa có danh sách gói Premium</h5>
+                    <p class="small text-muted">Kiểm tra Backend hoặc tải lại trang.</p>
                 </div>
             </div>
         }
-        else
+        @foreach (var p in Model)
         {
-            @foreach (var p in Model)
-            {
-                <div class="col-md-5">
-                    <div class="card-donet card-donet-interactive p-4 text-start h-100 d-flex flex-column" style="border: 2px solid var(--primary-yellow); box-shadow: 0 10px 30px rgba(252, 183, 18, 0.2);">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <h4 class="fw-bold mb-0 text-dark">@p.TenGoi</h4>
-                            <span class="badge bg-warning text-dark">Khuyên dùng</span>
-                        </div>
-                        <p class="text-muted small mb-3">@(p.MoTa ?? "Bứt phá điểm 9+ toàn diện cùng DONET Academy")</p>
-                        <div class="h2 fw-bold text-dark mb-4">
-                            @p.GiaThang.ToString("N0") đ <span class="fs-6 text-muted fw-normal">/ @p.SoNgay ngày</span>
-                        </div>
-
-                        <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
-                            @if (!string.IsNullOrWhiteSpace(p.UuDai))
+            bool current = active && premium?.MaGoiPremium == p.MaGoiPremium;
+            bool switching = active && !current;
+            <div class="col-md-6 col-xl-4">
+                <div class="card-donet p-4 h-100 d-flex flex-column @(current ? "border border-success" : "border border-warning")">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                        <h4 class="fw-bold mb-0">@p.TenGoi</h4>
+                        @if (current) { <span class="badge bg-success">Đang sử dụng</span> }
+                        else { <span class="badge bg-warning text-dark">Premium</span> }
+                    </div>
+                    <p class="text-muted small mb-3">@p.MoTa</p>
+                    <div class="h2 fw-bold mb-4">@p.GiaThang.ToString("N0") đ <span class="fs-6 text-muted fw-normal">/ @p.SoNgay ngày</span></div>
+                    <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
+                        <li>&#10003; Trạng thái hội viên Premium trong @p.SoNgay ngày</li>
+                        <li>&#10003; Gia hạn cùng gói được cộng thêm thời hạn</li>
+                        <li>&#10003; Hạn mức AI nâng cao (dự kiến khi TV2 tích hợp)</li>
+                        @if (!string.IsNullOrWhiteSpace(p.UuDai))
+                        {
+                            <li><strong>Ưu đãi công bố:</strong> @p.UuDai</li>
+                        }
+                    </ul>
+                    <div class="mt-auto">
+                        @if (!signedIn)
+                        {
+                            <button type="button" class="btn-donet w-100" onclick="switchAuthRole('student'); openAuthModal('login')">Đăng nhập học sinh để nâng cấp</button>
+                        }
+                        else if (!student)
+                        {
+                            <span class="small text-muted">Chỉ dành cho tài khoản học sinh.</span>
+                        }
+                        else if (premium == null)
+                        {
+                            <button type="button" class="btn-donet w-100" disabled>Chưa tải được trạng thái</button>
+                        }
+                        else
+                        {
+                            @if (switching)
                             {
-                                <li>&#10003; <strong>@p.UuDai</strong></li>
+                                <p class="small text-muted">Đổi gói: bắt đầu kỳ mới, không chuyển ngày còn lại hoặc hoàn tiền gói cũ.</p>
                             }
-                            <li>&#10003; Mở khóa 100% lộ trình học &amp; ngân hàng đề thi</li>
-                            <li>&#10003; Tăng hạn mức hỏi Gia sư AI 24/7</li>
-                            <li>&#10003; Ưu tiên hỗ trợ và huy hiệu hội viên nổi bật</li>
-                        </ul>
-
-                        <div class="mt-auto">
-                            @if (User.IsInRole("HocSinh"))
-                            {
-                                <form action="/Account/Purchase" method="post">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="packageId" value="@p.MaGoiPremium" />
-                                    <input type="hidden" name="requestId" value="@(retryPackage == p.MaGoiPremium && Guid.TryParse(retryId,out var previousId) ? previousId : Guid.NewGuid())" />
-                                    <button type="submit" class="btn-donet w-100 text-center">@(premiumStatus?.Active == true && premiumStatus.MaGoiPremium == p.MaGoiPremium ? "Gia hạn Premium" : "Đăng ký Premium")</button>
-                                </form>
-                            }
-                            else
-                            {
-                                <a href="/Account/Login" class="btn-donet w-100 text-center text-decoration-none">Đăng Nhập Học Sinh Để Nâng Cấp</a>
-                            }
-                        </div>
+                            <form action="/Account/Purchase" method="post" data-switch="@(switching ? "true" : "false")" onsubmit="return confirm(this.dataset.switch === 'true' ? 'Thay gói hiện tại bằng gói này? Trừ toàn bộ giá gói mới, mất thời gian còn lại của gói cũ và không hoàn tiền.' : 'Xác nhận thanh toán gói này bằng số dư ví?')">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="packageId" value="@p.MaGoiPremium" />
+                                <input type="hidden" name="replaceExisting" value="@(switching ? "true" : "false")" />
+                                <input type="hidden" name="requestId" value="@(retryPackage == p.MaGoiPremium && Guid.TryParse(retryId, out var previousId) ? previousId : Guid.NewGuid())" />
+                                <button type="submit" class="btn-donet w-100">@(current ? "Gia hạn Premium" : switching ? "Đổi sang gói này" : "Đăng ký Premium")</button>
+                            </form>
+                        }
                     </div>
                 </div>
-            }
+            </div>
         }
+    </div>
+    <div class="alert alert-light border mt-4 small">
+        <strong>Quyền lợi hội viên:</strong> Hai gói mẫu 30 và 90 ngày có cùng loại quyền lợi, khác giá và thời hạn.
+        Trạng thái Premium và thanh toán qua ví đã có trong TV1. Hạn mức AI nâng cao cần TV2 tích hợp;
+        hiện chưa cam kết mở khóa toàn bộ khóa học hoặc đề thi. Các gói không tự động gia hạn.
     </div>
 </div>
