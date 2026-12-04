@@ -84,3 +84,8 @@ Admin quản lý gói tại /Admin/Settings. Hồ sơ từ chối chỉ được
 - Đổi gói khi còn hạn cần ReplaceExisting=true; bắt đầu kỳ mới và trừ đủ giá gói mới, không chuyển thời gian/hoàn tiền. Hủy ngay không hoàn tiền, giữ ledger; kiểm tra packageId và expiryTicks để tránh hủy nhầm kỳ gia hạn mới. Chính sách này cần nhóm xác nhận trước production.
 - Admin danh sách người dùng ưu tiên vai trò Identity; nếu chưa có role Identity thì đọc bảng nghiệp vụ bằng join FK, không mặc định học sinh. Không khóa Admin.
 - ReviewTeacherRequest.Revoke=true chỉ áp dụng hồ sơ/môn đã duyệt, cần lý do. Không xóa hồ sơ; chuyển TuChoi, chặn quyền mở/đặt lịch mới qua ITeacherEligibilityService. Lịch đã đặt giữ nguyên, xử lý hủy riêng qua TV4.
+
+## Sửa shadow FK (TV1)
+- Cấu hình trong Data/Tv1AccountConfiguration.cs tự được nạp qua ApplyConfigurationsFromAssembly. Khai báo 9 quan hệ tường minh: HoSoHocSinh.GoiPremium/KhoiLop, TaiKhoan_VaiTro.TaiKhoan/VaiTro, GiaoVien_MonHoc.HoSoGiaoVien/MonHoc, TheoDoi.HoSoHocSinh/HoSoGiaoVien, ThongBao.NguoiDung. Giữ đúng collection ngược, không thay đổi tên cột Ma... hoặc API. Restrict danh mục và theo dõi để tránh xóa dây chuyền không mong muốn.
+- Test: dotnet run --project tests/TV1.ForeignKeys --configuration Release. Kiểm tra metadata 9 FK trên InMemory và SQL Server, Include trên context mới sau khi lưu bằng ID và hủy Premium. SQL DDL được tạo nhưng không chạy trên server thật.
+- Schema SQL cũ có thể chứa shadow FK. Không tự động xóa DB; sao lưu và tạo DB kiểm thử mới hoặc viết migration xử lý dữ liệu trước khi dùng DB cũ. Không thay đổi phần TV2/TV5.

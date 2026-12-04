@@ -1,0 +1,92 @@
+using DONET_Academy.Core.Entities;
+using DONET_Academy.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void CheckForeignKey<T>(ApplicationDbContext db, string navigation, string fk, string? inverse)
+{
+    var entity = db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(typeof(T).Name);
+    var nav = entity.FindNavigation(navigation) ?? throw new InvalidOperationException(navigation);
+    var properties = nav.ForeignKey.Properties;
+    Check(properties.Count == 1 && properties[0].Name == fk && !properties[0].IsShadowProperty(),
+        $"{typeof(T).Name}.{navigation} does not use {fk}");
+    Check(nav.Inverse?.Name == inverse, $"{typeof(T).Name}.{navigation} inverse mismatch");
+    Check(entity.GetForeignKeys().Count(x => x.PrincipalEntityType == nav.TargetEntityType) == 1,
+        $"{typeof(T).Name}.{navigation} has duplicate relationships");
+    Console.WriteLine($"PASS FK {typeof(T).Name}.{navigation} -> {fk}");
+}
+
+static void CheckModel(ApplicationDbContext db)
+{
+    CheckForeignKey<HoSoHocSinh>(db, nameof(HoSoHocSinh.GoiPremium), nameof(HoSoHocSinh.MaGoiPremium), nameof(GoiPremium.HoSoHocSinhs));
+    CheckForeignKey<HoSoHocSinh>(db, nameof(HoSoHocSinh.KhoiLop), nameof(HoSoHocSinh.MaKhoiLop), nameof(KhoiLop.HoSoHocSinhs));
+    CheckForeignKey<TaiKhoan_VaiTro>(db, nameof(TaiKhoan_VaiTro.TaiKhoan), nameof(TaiKhoan_VaiTro.MaTaiKhoan), nameof(TaiKhoan.TaiKhoan_VaiTros));
+    CheckForeignKey<TaiKhoan_VaiTro>(db, nameof(TaiKhoan_VaiTro.VaiTro), nameof(TaiKhoan_VaiTro.MaVaiTro), nameof(VaiTro.TaiKhoan_VaiTros));
+    CheckForeignKey<GiaoVien_MonHoc>(db, nameof(GiaoVien_MonHoc.HoSoGiaoVien), nameof(GiaoVien_MonHoc.MaHoSoGiaoVien), nameof(HoSoGiaoVien.GiaoVien_MonHocs));
+    CheckForeignKey<GiaoVien_MonHoc>(db, nameof(GiaoVien_MonHoc.MonHoc), nameof(GiaoVien_MonHoc.MaMonHoc), nameof(MonHoc.GiaoVien_MonHocs));
+    CheckForeignKey<TheoDoi>(db, nameof(TheoDoi.HoSoHocSinh), nameof(TheoDoi.MaHoSoHocSinh), nameof(HoSoHocSinh.TheoDois));
+    CheckForeignKey<TheoDoi>(db, nameof(TheoDoi.HoSoGiaoVien), nameof(TheoDoi.MaHoSoGiaoVien), null);
+    CheckForeignKey<ThongBao>(db, nameof(ThongBao.NguoiDung), nameof(ThongBao.MaNguoiDung), nameof(NguoiDung.ThongBaos));
+}
+
+var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase("tv1-fk-" + Guid.NewGuid()).Options;
+await using (var db = new ApplicationDbContext(options))
+{
+    CheckModel(db);
+    db.KhoiLops.Add(new KhoiLop { MaKhoiLop = 10, TenKhoi = "Lop 10" });
+    db.GoiPremiums.Add(new GoiPremium { MaGoiPremium = 1, TenGoi = "Premium test" });
+    db.TaiKhoans.Add(new TaiKhoan { MaTaiKhoan = 1, Email = "student@example.test", TenDangNhap = "student", MatKhauHash = "test" });
+    db.TaiKhoans.Add(new TaiKhoan { MaTaiKhoan = 2, Email = "teacher@example.test", TenDangNhap = "teacher", MatKhauHash = "test" });
+    db.VaiTros.Add(new VaiTro { MaVaiTro = 1, TenVaiTro = "HocSinh" });
+    db.VaiTros.Add(new VaiTro { MaVaiTro = 2, TenVaiTro = "GiaoVien" });
+    db.NguoiDungs.Add(new NguoiDung { MaNguoiDung = 1, MaTaiKhoan = 1, HoTen = "Student" });
+    db.NguoiDungs.Add(new NguoiDung { MaNguoiDung = 2, MaTaiKhoan = 2, HoTen = "Teacher" });
+    db.MonHocs.Add(new MonHoc { MaMonHoc = 1, TenMonHoc = "Toan" });
+    db.HoSoHocSinhs.Add(new HoSoHocSinh { MaHoSoHocSinh = 1, MaNguoiDung = 1, MaKhoiLop = 10, MaGoiPremium = 1 });
+    db.HoSoGiaoViens.Add(new HoSoGiaoVien { MaHoSoGiaoVien = 1, MaNguoiDung = 2 });
+    await db.SaveChangesAsync();
+
+    // Chỉ gán ID khóa ngoại, không gán navigation.
+    db.TaiKhoan_VaiTros.AddRange(new TaiKhoan_VaiTro { MaTaiKhoan = 1, MaVaiTro = 1 }, new TaiKhoan_VaiTro { MaTaiKhoan = 2, MaVaiTro = 2 });
+    db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = 1, MaMonHoc = 1 });
+    db.TheoDois.Add(new TheoDoi { MaHoSoHocSinh = 1, MaHoSoGiaoVien = 1 });
+    db.ThongBaos.Add(new ThongBao { MaNguoiDung = 1, TieuDe = "Test", NoiDung = "Test" });
+    await db.SaveChangesAsync();
+}
+await using (var db = new ApplicationDbContext(options))
+{
+    // Context mới, không phụ thuộc vào navigation đã được track từ lúc seed.
+    var student = await db.HoSoHocSinhs.Include(x => x.GoiPremium).Include(x => x.KhoiLop).SingleAsync();
+    Check(student.GoiPremium?.TenGoi == "Premium test" && student.KhoiLop?.TenKhoi == "Lop 10", "Student navigation broken");
+    var account = await db.TaiKhoans.Include(x => x.TaiKhoan_VaiTros).ThenInclude(x => x.VaiTro).SingleAsync(x => x.MaTaiKhoan == 2);
+    Check(account.TaiKhoan_VaiTros.Single().VaiTro?.TenVaiTro == "GiaoVien", "Role navigation broken");
+    var teacher = await db.HoSoGiaoViens.Include(x => x.GiaoVien_MonHocs).ThenInclude(x => x.MonHoc).SingleAsync();
+    Check(teacher.GiaoVien_MonHocs.Single().MonHoc?.TenMonHoc == "Toan", "Teacher subject navigation broken");
+    var follow = await db.TheoDois.Include(x => x.HoSoHocSinh).Include(x => x.HoSoGiaoVien).SingleAsync();
+    Check(follow.HoSoHocSinh != null && follow.HoSoGiaoVien != null, "Follow navigation broken");
+    var notification = await db.ThongBaos.Include(x => x.NguoiDung).SingleAsync();
+    Check(notification.NguoiDung?.MaNguoiDung == 1, "Notification navigation broken");
+    student.MaGoiPremium = null;
+    await db.SaveChangesAsync();
+}
+await using (var db = new ApplicationDbContext(options))
+{
+    var student = await db.HoSoHocSinhs.Include(x => x.GoiPremium).Include(x => x.KhoiLop).SingleAsync();
+    Check(student.GoiPremium == null && student.MaGoiPremium == null && student.KhoiLop != null, "Cancel Premium FK broken");
+}
+Console.WriteLine("PASS InMemory navigation and optional Premium FK");
+
+// Chỉ kiểm tra metadata của SQL Server, không kết nối, không xóa database.
+var sqlOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+    .UseSqlServer("Server=localhost;Database=TV1_ModelOnly;Integrated Security=true;TrustServerCertificate=true").Options;
+await using (var db = new ApplicationDbContext(sqlOptions))
+{
+    CheckModel(db);
+    Check(!string.IsNullOrWhiteSpace(db.Database.GenerateCreateScript()), "Empty SQL DDL");
+}
+Console.WriteLine("PASS SQL Server model and DDL generation (no live database)");
