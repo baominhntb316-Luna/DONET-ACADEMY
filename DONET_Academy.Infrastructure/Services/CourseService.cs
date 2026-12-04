@@ -31,18 +31,33 @@ public sealed class CourseService(
     private Task<bool> IsEnrolledAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct) =>
         db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == maKhoaHoc && d.TrangThai, ct);
 
+    /// <summary>
+    /// Bài đã hoàn thành của học sinh kèm mã khóa học. Dùng JOIN tường minh thay vì đi qua navigation 2 tầng
+    /// (t.BaiHoc.ChuongHoc.MaKhoaHoc) vì In-Memory provider lỗi "Nullable object must have a value" với cách đó.
+    /// </summary>
+    private IQueryable<CompletedLessonRow> CompletedLessons(int maHoSoHocSinh) =>
+        from t in db.TienDoBaiHocs.AsNoTracking()
+        join b in db.BaiHocs.AsNoTracking() on t.MaBaiHoc equals b.MaBaiHoc
+        join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
+        where t.MaHoSoHocSinh == maHoSoHocSinh && t.DaHoanThanh
+        select new CompletedLessonRow(c.MaKhoaHoc, t.MaBaiHoc);
+
+    private sealed record CompletedLessonRow(int MaKhoaHoc, int MaBaiHoc);
+
     private async Task<(int Done, int Total)> CountProgressAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct)
     {
-        var total = await db.BaiHocs.CountAsync(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct);
-        var done = await db.TienDoBaiHocs.CountAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.DaHoanThanh &&
-                                                          t.BaiHoc!.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct);
+        var total = await (from b in db.BaiHocs
+                           join c in db.ChuongHocs on b.MaChuongHoc equals c.MaChuongHoc
+                           where c.MaKhoaHoc == maKhoaHoc
+                           select b.MaBaiHoc).CountAsync(ct);
+        var done = await CompletedLessons(maHoSoHocSinh).CountAsync(x => x.MaKhoaHoc == maKhoaHoc, ct);
         return (done, total);
     }
 
     private async Task<HashSet<int>> CompletedLessonIdsAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct) =>
-        (await db.TienDoBaiHocs.AsNoTracking()
-            .Where(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.DaHoanThanh && t.BaiHoc!.ChuongHoc!.MaKhoaHoc == maKhoaHoc)
-            .Select(t => t.MaBaiHoc)
+        (await CompletedLessons(maHoSoHocSinh)
+            .Where(x => x.MaKhoaHoc == maKhoaHoc)
+            .Select(x => x.MaBaiHoc)
             .ToListAsync(ct)).ToHashSet();
 
     private Task<KhoaHocTriThuc?> LoadCourseTreeAsync(int maKhoaHoc, CancellationToken ct) =>
@@ -96,11 +111,10 @@ public sealed class CourseService(
             })
             .ToListAsync(ct);
 
-        var doneByCourse = await db.TienDoBaiHocs.AsNoTracking()
-            .Where(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.DaHoanThanh)
-            .GroupBy(t => t.BaiHoc!.ChuongHoc!.MaKhoaHoc)
-            .Select(g => new { MaKhoaHoc = g.Key, Done = g.Count() })
-            .ToDictionaryAsync(x => x.MaKhoaHoc, x => x.Done, ct);
+        // Lấy danh sách rồi đếm trong bộ nhớ (số bài của 1 học sinh nhỏ) — tránh GroupBy qua navigation trên In-Memory.
+        var doneByCourse = (await CompletedLessons(maHoSoHocSinh).Select(x => x.MaKhoaHoc).ToListAsync(ct))
+            .GroupBy(x => x)
+            .ToDictionary(g => g.Key, g => g.Count());
 
         var items = rows.Select(r =>
         {
@@ -232,10 +246,10 @@ public sealed class CourseService(
 
     public async Task<Tv2ServiceResult<LessonDto>> GetLessonAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
     {
-        var maKhoaHoc = await db.BaiHocs.AsNoTracking()
-            .Where(b => b.MaBaiHoc == maBaiHoc)
-            .Select(b => (int?)b.ChuongHoc!.MaKhoaHoc)
-            .FirstOrDefaultAsync(ct);
+        var maKhoaHoc = await (from b in db.BaiHocs.AsNoTracking()
+                               join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
+                               where b.MaBaiHoc == maBaiHoc
+                               select (int?)c.MaKhoaHoc).FirstOrDefaultAsync(ct);
         if (maKhoaHoc == null) return Tv2ServiceResult<LessonDto>.Fail("Không tìm thấy bài học.", 404);
 
         var course = await LoadCourseTreeAsync(maKhoaHoc.Value, ct);
@@ -274,10 +288,10 @@ public sealed class CourseService(
 
     public async Task<Tv2ServiceResult<LessonProgressDto>> CompleteLessonAsync(int maHoSoHocSinh, int maBaiHoc, int? thoiGianHocGiay, CancellationToken ct = default)
     {
-        var maKhoaHoc = await db.BaiHocs.AsNoTracking()
-            .Where(b => b.MaBaiHoc == maBaiHoc)
-            .Select(b => (int?)b.ChuongHoc!.MaKhoaHoc)
-            .FirstOrDefaultAsync(ct);
+        var maKhoaHoc = await (from b in db.BaiHocs.AsNoTracking()
+                               join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
+                               where b.MaBaiHoc == maBaiHoc
+                               select (int?)c.MaKhoaHoc).FirstOrDefaultAsync(ct);
         if (maKhoaHoc == null) return Tv2ServiceResult<LessonProgressDto>.Fail("Không tìm thấy bài học.", 404);
 
         // Bài "Học thử" vẫn xem được, nhưng chỉ ghi tiến độ cho học sinh đã đăng ký khóa học.
