@@ -10,7 +10,7 @@ namespace DONET_Academy.Infrastructure.Data
     {
         public static void Seed(ApplicationDbContext context)
         {
-            if (context.KhoiLops.Any()) return; // Already seeded
+            if (context.KhoiLops.Any()) { Tv2DemoSeeder.Seed(context); return; } // Already seeded (TV2: bổ sung dữ liệu TV2 nếu còn thiếu)
 
             // 1. Khối lớp & Tổ hợp
             var k10 = new KhoiLop { TenKhoi = "Lớp 10", ThuTu = 10 };
@@ -313,6 +313,9 @@ namespace DONET_Academy.Infrastructure.Data
             });
 
             context.SaveChanges();
+
+            // 10. Dữ liệu bổ sung TV2 (file riêng Tv2DemoSeeder.cs)
+            Tv2DemoSeeder.Seed(context);
         }
     }
 }

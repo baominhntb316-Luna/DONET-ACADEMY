@@ -27,7 +27,22 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv2Module(this IServiceCollection services)
     {
-        // TV2: Đăng ký LearningService, CombinationService, AiTutorService tại đây.
+        // TV2: Tổ hợp môn, Khóa học tri thức + Tiến độ, AI Tutor + Quota ngày
+        services.AddScoped<ICombinationService, CombinationService>();
+        services.AddScoped<ICourseService, CourseService>();
+        services.AddScoped<IAiTutorService, AiTutorService>();
+        services.AddSingleton(sp =>
+        {
+            var config = sp.GetRequiredService<IConfiguration>();
+            return new Tv2AiTutorOptions
+            {
+                QuotaFree = config.GetValue("Tv2:AiQuotaFree", 20),
+                QuotaPremium = config.GetValue("Tv2:AiQuotaPremium", 100)
+            };
+        });
+        services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(30));
+        // Mua khóa học cần IWalletService: dùng bản tạm của TV4 cho tới khi TV5 đăng ký WalletService thật.
+        services.TryAddScoped<IWalletService, FallbackWalletServiceAdapter>();
         return services;
     }
 
