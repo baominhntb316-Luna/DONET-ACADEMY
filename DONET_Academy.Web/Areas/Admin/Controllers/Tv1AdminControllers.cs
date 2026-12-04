@@ -81,6 +81,7 @@ public sealed class DashboardController(Tv1ApiClient api) : Controller
     {
         var result = await api.SendAsync<Overview>(HttpMethod.Get,"api/admin/overview");
         if (!result.Success) ViewData["Error"] = result.Error;
+        ViewBag.Revenue=(await api.GetAsync<DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto>("api/tv5/admin/revenue")).Value;
         return View(result.Value ?? new Overview(0,0,0));
     }
 }

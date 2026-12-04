@@ -19,7 +19,10 @@ namespace DONET_Academy.Core.Entities
         public int ThoiGianLamBaiPhut { get; set; } = 45;
         public int SoCauHoi { get; set; } = 40;
         public double DiemToiDa { get; set; } = 10.0;
-        public bool DaXuatBan { get; set; } = true;
+        public bool DaXuatBan { get; set; }
+        public int? OwnerTeacherId { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? PublishedPaper { get; set; }
         public DateTime NgayTao { get; set; } = DateTime.UtcNow;
 
         public virtual ICollection<ChiTietDe> ChiTietDes { get; set; } = new List<ChiTietDe>();
@@ -47,11 +50,14 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaCauHoi { get; set; }
+        public int? SubjectId { get; set; }
+        public int? OwnerTeacherId { get; set; }
         [Required]
         public string NoiDung { get; set; } = string.Empty;
         [MaxLength(500)]
         public string? HinhAnh { get; set; }
         public MucDoCauHoi MucDo { get; set; } = MucDoCauHoi.ThongHieu;
+        public bool Archived { get; set; }
         public string? GiaiThichChiTiet { get; set; }
 
         public virtual ICollection<DapAn> DapAns { get; set; } = new List<DapAn>();
@@ -88,7 +94,14 @@ namespace DONET_Academy.Core.Entities
         public DateTime? ThoiGianNop { get; set; }
         public double TongDiem { get; set; } = 0;
         public int SoCauDung { get; set; } = 0;
-        public bool DaNop { get; set; } = false;
+        public bool DaNop { get; set; }
+        public bool Expired { get; set; }
+        public DateTime? ExpiresUtc { get; set; }
+        public int? AssignmentId { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? Paper { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? DraftAnswers { get; set; }
 
         public virtual ICollection<ChiTietBaiLam> ChiTietBaiLams { get; set; } = new List<ChiTietBaiLam>();
         public virtual ICollection<NopBaiTap> NopBaiTaps { get; set; } = new List<NopBaiTap>();
@@ -117,7 +130,9 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaBaiTapGiao { get; set; }
-        public int MaBoDe { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? AssignedPaper { get; set; }
+        public int? MaBoDe { get; set; }
         public virtual BoDe? BoDe { get; set; }
 
         public int MaHoSoGiaoVien { get; set; }
@@ -150,6 +165,8 @@ namespace DONET_Academy.Core.Entities
 
         public DateTime NgayNop { get; set; } = DateTime.UtcNow;
         public double? DiemSo { get; set; }
+        public string? Essay { get; set; }
+        public int Revision { get; set; }
         [MaxLength(500)]
         public string? NhanXetGiaoVien { get; set; }
     }

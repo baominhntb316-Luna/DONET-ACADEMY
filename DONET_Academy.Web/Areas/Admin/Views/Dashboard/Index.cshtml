@@ -92,3 +92,5 @@
         </div>
     </div>
 </div>
+
+@if(ViewBag.Revenue is DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto revenue){<section class="container card-donet p-4 my-3"><h4>Doanh thu tháng @revenue.Thang/@revenue.Nam</h4><p>Tổng nạp: @revenue.TongNapTien.ToString("N0") đ · Phí nền tảng: @revenue.TongPhiNenTang.ToString("N0") đ · Chi trả giáo viên: @revenue.TongChiTraGiaoVien.ToString("N0") đ</p><p>Hoàn tiền: @revenue.TongHoanTien.ToString("N0") đ · Lệnh rút chờ duyệt: @revenue.SoLenhRutChoDuyet</p></section>}

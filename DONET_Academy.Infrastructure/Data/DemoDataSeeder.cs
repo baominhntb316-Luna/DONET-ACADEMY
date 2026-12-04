@@ -52,7 +52,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.CapDos.AddRange(c1, c2, c3, c4);
 
             var csHuy = new ChinhSachHuy { TenChinhSach = "Hủy trước 48 giờ hoàn 100%", SoGioTruocBuoiHoc = 48, TiLeHoanTien = 1.0, MoTa = "Hủy trước 48h hoàn trả 100% ví; sau 48h hoàn 0%.", HieuLucTu = DateTime.UtcNow, TrangThai = true };
-            var csHoaHong = new ChinhSachHoaHong { TenChinhSach = "Phí sàn tiêu chuẩn 15%", TiLeSanNhan = 0.15, HieuLuc = true };
+            var csHoaHong = new ChinhSachHoaHong { TenChinhSach = "Phí sàn tiêu chuẩn 20%", TiLeSanNhan = 0.20, HieuLuc = true };
             context.ChinhSachHuys.Add(csHuy);
             context.ChinhSachHoaHongs.Add(csHoaHong);
             context.SaveChanges();
@@ -67,7 +67,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.NguoiDungs.Add(ndHS);
             context.SaveChanges();
 
-            var viHS = new ViTien { MaNguoiDung = ndHS.MaNguoiDung, SoDuKhaDung = 850000, SoDuDongBang = 150000 };
+            var viHS = new ViTien { MaNguoiDung = ndHS.MaNguoiDung, SoDuKhaDung = 850000, SoDuDongBang = 180000 };
             context.ViTiens.Add(viHS);
 
             var hsHS = new HoSoHocSinh { MaNguoiDung = ndHS.MaNguoiDung, KhoiLop = k12, DiemXP = 1450, CapDo = c3 };

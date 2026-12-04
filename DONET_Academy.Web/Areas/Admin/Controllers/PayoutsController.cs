@@ -1,14 +1,22 @@
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 namespace DONET_Academy.Web.Areas.Admin.Controllers;
-
-// TV5 — Quản trị Duyệt lệnh rút tiền giáo viên (bỏ [LegacyDemoOnly] khi nối API thật TV5)
-[Area("Admin"), Authorize(Roles = Tv1Roles.Admin), LegacyDemoOnly(Tv1Roles.Admin)]
-public sealed class PayoutsController(BackendApiClient api) : LegacyDemoController(api)
+[Area("Admin"), Authorize(Roles=Tv1Roles.Admin)]
+public sealed class PayoutsController(BackendApiClient api):Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<List<LenhRutTien>>("Index", null);
+    public async Task<IActionResult> Index()
+    {
+        var r=await api.GetAsync<List<LenhRutTien>>("api/tv5/admin/payouts");
+        if(!r.Success) ViewData["Error"]=r.Error;
+        return View(r.Value??new());
+    }
+    [HttpPost,ValidateAntiForgeryToken]
+    public async Task<IActionResult> Approve(int id,string? note) => Result(await api.PostAsync<WalletOperationResult>($"api/tv5/admin/payouts/{id}/review",new PayoutReviewRequest(true,note)));
+    [HttpPost,ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reject(int id,string? reason) => Result(await api.PostAsync<WalletOperationResult>($"api/tv5/admin/payouts/{id}/review",new PayoutReviewRequest(false,reason)));
+    private IActionResult Result<T>(ApiResult<T> r) => r.Success ? Json(r.Value) : Json(new { success=false,message=r.Error });
 }

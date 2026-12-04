@@ -33,7 +33,10 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv3Module(this IServiceCollection services)
     {
-        // TV3: Đăng ký ExamService, GradingService, AssignmentService, GamificationService tại đây.
+        services.AddScoped<MissionProgressService>();
+        services.AddScoped<AttemptCompletion>();
+        services.AddScoped<Tv3Transaction>();
+        services.AddHostedService<ExpiredDraftWorker>();
         return services;
     }
 
@@ -43,14 +46,15 @@ public static class TeamModuleExtensions
         services.AddScoped<ITutoringService, TutoringService>();
         services.AddScoped<ICancellationService, CancellationService>();
         services.AddScoped<ICommunityService, CommunityService>();
-        services.TryAddScoped<IWalletService, FallbackWalletServiceAdapter>();
+        // IWalletService is registered by TV5.
         services.AddHostedService<SessionAutoCompletionService>();
         return services;
     }
 
     public static IServiceCollection AddTv5Module(this IServiceCollection services)
     {
-        // TV5: Đăng ký IWalletService, IPremiumWalletService, IRevenueReportService tại đây.
+        services.AddScoped<IWalletService, WalletService>();
+        services.AddScoped<IRevenueReportService, RevenueReportService>();
         return services;
     }
 }

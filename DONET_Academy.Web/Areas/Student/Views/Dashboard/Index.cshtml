@@ -2,7 +2,7 @@
     ViewData["Title"] = "Góc Học Tập Học Sinh THPT";
     var student = ViewBag.Student as DONET_Academy.Core.Entities.HoSoHocSinh;
     var courses = ViewBag.Courses as List<DONET_Academy.Core.Entities.KhoaHocTriThuc> ?? new();
-    var missions = ViewBag.Missions as List<DONET_Academy.Core.Entities.TienDoNhiemVu> ?? new();
+    var learning = (System.Text.Json.JsonElement)ViewBag.Learning;
     var upcoming = ViewBag.UpcomingBookings as List<DONET_Academy.Core.Entities.DatLich> ?? new();
     var wallet = ViewBag.Wallet as DONET_Academy.Core.Entities.ViTien;
 }
@@ -14,10 +14,10 @@
             <div class="col-md-8">
                 <div class="d-flex align-items-center gap-3 mb-2">
                     <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold">Khối 12 THPT</span>
-                    <span class="badge bg-white text-dark border px-3 py-2 rounded-pill">Cấp độ: @(student?.CapDo?.TenCapDo ?? "Chiến Binh Sách")</span>
+                    <span class="badge bg-white text-dark border px-3 py-2 rounded-pill">Cấp độ: @(learning.GetProperty("level").GetString() ?? "Chưa có cấp")</span>
                 </div>
                 <h2 class="fw-bold mb-2">Chào mừng trở lại, @(student?.NguoiDung?.HoTen ?? "Nguyễn Văn An")!</h2>
-                <p class="text-muted mb-3">Hôm nay là thời điểm tuyệt vời để hoàn thành nốt 2 bài tập môn Toán và nhận thêm 150 điểm XP!</p>
+                <p class="text-muted mb-3">Theo dõi bài tập và nhiệm vụ của bạn.</p>
                 <div class="d-flex gap-2">
                     <a href="/Student/Courses" class="btn-donet">Tiếp tục học ngay</a>
                     <a href="/Student/AiTutor" class="btn-outline-donet">Hỏi trợ lý AI</a>
@@ -35,10 +35,10 @@
             <div class="card-donet">
                 <div class="text-muted small fw-semibold">ĐIỂM KINH NGHIỆM</div>
                 <div class="d-flex align-items-baseline gap-2 mt-2">
-                    <span class="h2 fw-bold text-dark mb-0">@(student?.DiemXP ?? 1450)</span>
+                    <span class="h2 fw-bold text-dark mb-0">@(learning.GetProperty("xp").GetInt32())</span>
                     <span class="text-warning fw-bold">XP</span>
                 </div>
-                <div class="small text-success mt-1">+120 XP hôm nay</div>
+
             </div>
         </div>
         <div class="col-md-3">
@@ -135,32 +135,12 @@
                     <span class="badge bg-light text-dark border">Cập nhật lúc 00:00</span>
                 </div>
                 <div class="list-group list-group-flush">
-                    @foreach (var m in missions)
-                    {
-                        <div class="list-group-item px-0 py-3 border-bottom">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="fw-bold text-dark">@m.NhiemVuNgay?.MauNhiemVu?.TenNhiemVu</span>
-                                <span class="badge bg-warning text-dark">+@m.NhiemVuNgay?.MauNhiemVu?.PhanThuongXP XP</span>
-                            </div>
-                            <p class="text-muted small mb-2">@m.NhiemVuNgay?.MauNhiemVu?.MoTa</p>
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div class="progress flex-grow-1 me-3" style="height: 6px;">
-                                    <div class="progress-bar @(m.DaHoanThanh ? "bg-success" : "bg-warning")" style="width: @(m.DaHoanThanh ? "100%" : "30%")"></div>
-                                </div>
-                                @if (m.DaHoanThanh)
-                                {
-                                    <button class="btn btn-sm btn-outline-success rounded-pill py-0 px-2 small" disabled>Đã nhận</button>
-                                }
-                                else
-                                {
-                                    <button onclick="showToast('Đã ghi nhận nhiệm vụ hoàn tất! +50 XP', 'success')" class="btn-donet py-1 px-2 small">Thực hiện</button>
-                                }
-                            </div>
-                        </div>
+                    @foreach (var m in learning.GetProperty("missions").EnumerateArray()) {
+                        <p>@m.GetProperty("name").GetString() · @m.GetProperty("count").GetInt32()/@m.GetProperty("target").GetInt32()</p>
                     }
                 </div>
                 <div class="text-center mt-3">
-                    <a href="/Student/Missions" class="text-warning fw-semibold small">Xem bảng xếp hạng tuần &rarr;</a>
+                    <a href="/Student/Missions" class="text-warning fw-semibold small">Mở nhiệm vụ và nhận XP &rarr;</a>
                 </div>
             </div>
         </div>

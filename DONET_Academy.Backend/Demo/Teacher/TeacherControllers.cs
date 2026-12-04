@@ -81,6 +81,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
     }
 
     [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [NonController]
     public class ExamBankController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -101,6 +102,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
     }
 
     [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [NonController]
     public class GradingController : Controller
     {
         private readonly ApplicationDbContext _db;

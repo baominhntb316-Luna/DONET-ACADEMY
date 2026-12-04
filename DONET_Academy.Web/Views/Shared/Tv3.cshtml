@@ -1,0 +1,12 @@
+@model string
+@{
+    ViewData["Title"] = Model switch { "bank" => "Ngân hàng đề", "grading" => "Giao và chấm bài", "assignments" => "Bài tập của tôi", "missions" => "Nhiệm vụ và cấp độ", "admin" => "Quản lý học tập", _ => "Phòng luyện thi" };
+    if(Model=="admin") Layout="~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+}
+<section class="container py-4" id="tv3" data-page="@Model" data-account="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value">
+    <h1 class="h3">@ViewData["Title"]</h1>
+    @Html.AntiForgeryToken()
+    <p id="tv3-status" role="status" aria-live="polite"></p>
+    <div id="tv3-content" class="d-grid gap-3"></div>
+</section>
+<script type="module" src="~/js/modules/tv3-study.js" asp-append-version="true"></script>

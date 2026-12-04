@@ -1,14 +1,23 @@
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 namespace DONET_Academy.Web.Areas.Student.Controllers;
-
-// TV5 — Ví tiền học sinh, Nạp VietQR & Khoản tạm giữ (bỏ [LegacyDemoOnly] khi nối API thật TV5)
-[Area("Student"), Authorize(Roles = Tv1Roles.Student), LegacyDemoOnly(Tv1Roles.Student)]
-public sealed class WalletController(BackendApiClient api) : LegacyDemoController(api)
+[Area("Student"), Authorize(Roles=Tv1Roles.Student)]
+public sealed class WalletController(BackendApiClient api):Controller
 {
-    public Task<IActionResult> Index() => DemoAsync<ViTien>("Index", null, ("Escrow", typeof(List<KhoanTamGiu>)));
+    public async Task<IActionResult> Index()
+    {
+        var r=await api.GetAsync<StudentWalletDto>("api/tv5/student/wallet");
+        if(!r.Success || r.Value==null) return StatusCode((int)r.Status,r.Error);
+        ViewBag.Escrow=r.Value.Escrow; ViewBag.DemoEnabled=r.Value.DemoEnabled;
+        return View(r.Value.Wallet);
+    }
+    [HttpPost,ValidateAntiForgeryToken]
+    public async Task<IActionResult> InitTopup(decimal amount) => Result(await api.PostAsync<TopupInitResult>("api/tv5/student/topup",new TopupRequest(amount)));
+    [HttpPost,ValidateAntiForgeryToken]
+    public async Task<IActionResult> SimulateWebhook(string maGiaoDichCong,decimal amount) => Result(await api.PostAsync<WalletOperationResult>("api/tv5/student/demo-confirm",new DemoTopupRequest(maGiaoDichCong,amount)));
+    private IActionResult Result<T>(ApiResult<T> r) => r.Success ? Json(r.Value) : Json(new { success=false,message=r.Error });
 }

@@ -3,6 +3,9 @@
 @{ ViewData["Title"]="Hồ sơ cá nhân"; var me=ViewBag.CurrentUser as CurrentUserDto; }
 <div class="container py-4"><h2>Hồ sơ cá nhân</h2>
 <div class="row g-3"><div class="col-md-6"><div class="card-donet p-3">
+@if(ViewBag.Learning is System.Text.Json.JsonElement learning && learning.TryGetProperty("xp", out var xp)) {
+    <p>@xp.GetInt32() XP · @(learning.GetProperty("level").GetString() ?? "Chưa có cấp")</p>
+}
 @if(me != null){<p>@me.Email · @me.Role · Mã người dùng: @me.MaNguoiDung</p>}
 <form method="post" action="/Account/UpdateProfile">@Html.AntiForgeryToken()
 <label>Họ tên</label><input class="form-control mb-2" name="HoTen" value="@Model.HoTen" required maxlength="150" />

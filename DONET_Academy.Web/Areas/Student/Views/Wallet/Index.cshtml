@@ -18,14 +18,14 @@
         <div class="col-md-6">
             <div class="card-donet" style="background: linear-gradient(135deg, rgba(252, 183, 18, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
                 <span class="text-muted small fw-semibold">SỐ DƯ KHẢ DỤNG</span>
-                <div class="h1 fw-bold text-dark mt-2 mb-1">@((Model?.SoDuKhaDung ?? 850000).ToString("N0")) <span class="fs-4">VNĐ</span></div>
+                <div class="h1 fw-bold text-dark mt-2 mb-1">@((Model?.SoDuKhaDung ?? 0).ToString("N0")) <span class="fs-4">VNĐ</span></div>
                 <div class="small text-muted">Có thể dùng để đăng ký khóa học hoặc đặt gia sư 1-1 ngay.</div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">SỐ DƯ TẠM GIỮ (ESCROW)</span>
-                <div class="h1 fw-bold text-warning mt-2 mb-1">@((Model?.SoDuDongBang ?? 150000).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
+                <div class="h1 fw-bold text-warning mt-2 mb-1">@((Model?.SoDuDongBang ?? 0).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
                 <div class="small text-muted">Đang bảo đảm an toàn cho các buổi học 1-1 đã đặt (chưa nghiệm thu).</div>
             </div>
         </div>
@@ -85,22 +85,42 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td>#GD-101</td>
-                        <td>Nạp tiền qua VietQR</td>
-                        <td class="text-success fw-bold">+1.000.000 đ</td>
-                        <td>1.000.000 đ</td>
-                        <td class="small text-muted">01/11/2026 09:30</td>
-                        <td><span class="badge bg-success">Thành công</span></td>
-                    </tr>
-                    <tr>
-                        <td>#GD-102</td>
-                        <td>Tạm giữ đặt lịch gia sư Toán</td>
-                        <td class="text-danger fw-bold">-150.000 đ</td>
-                        <td>850.000 đ</td>
-                        <td class="small text-muted">02/11/2026 14:15</td>
-                        <td><span class="badge bg-warning text-dark">Tạm giữ</span></td>
-                    </tr>
+                    @if (Model?.GiaoDichVis != null && Model.GiaoDichVis.Any())
+                    {
+                        foreach (var gd in Model.GiaoDichVis.OrderByDescending(g => g.NgayTao))
+                        {
+                            bool isCredit = gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.NapTien
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.HoanTienHuyLich
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.QuyetToanDoanhThu;
+                            <tr>
+                                <td>#GD-@gd.MaGiaoDichVi</td>
+                                <td>@(string.IsNullOrWhiteSpace(gd.MoTa) ? gd.LoaiGiaoDich.ToString() : gd.MoTa)</td>
+                                <td class="@(isCredit ? "text-success" : "text-danger") fw-bold">
+                                    @(isCredit ? "+" : "-")@Math.Abs(gd.SoTien).ToString("N0") đ
+                                </td>
+                                <td>@gd.SoDuSau.ToString("N0") đ</td>
+                                <td class="small text-muted">@gd.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    @if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.ThanhCong)
+                                    {
+                                        <span class="badge bg-success">Thành công</span>
+                                    }
+                                    else if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.DangXuLy)
+                                    {
+                                        <span class="badge bg-warning text-dark">Đang xử lý</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Thất bại</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có giao dịch biến động số dư nào.</td></tr>
+                    }
                 </tbody>
             </table>
         </div>
@@ -115,7 +135,7 @@
                 <h4 class="fw-bold mb-0">Nạp Tiền Vào Ví DONET</h4>
                 <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('topupModal')">✕</button>
             </div>
-            <p class="text-muted small mb-4">Quét mã VietQR chuyển khoản nhanh 24/7, tiền vào ví tự động sau 3 giây.</p>
+            <p class="text-muted small mb-4">Mô phỏng VietQR trong môi trường InMemoryDemo. Không chuyển tiền thật.</p>
             
             <div class="mb-3">
                 <label class="form-label small fw-bold">Chọn số tiền nạp:</label>
@@ -144,6 +164,7 @@
     </div>
 </div>
 
+<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
         let selectedTopupAmount = 500000;
@@ -156,10 +177,39 @@
                 btn.classList.add('active', 'bg-warning', 'text-dark');
             }
         }
-        function executeTopup() {
-            closeModal('topupModal');
-            showToast('Mô phỏng nạp tiền thành công! +' + selectedTopupAmount.toLocaleString('vi-VN') + ' đ vào ví.', 'success');
+        async function executeTopup() {
+            try {
+                const initRes = await fetch('/Student/Wallet/InitTopup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                    body: new URLSearchParams({ amount: selectedTopupAmount })
+                });
+                const initData = await initRes.json();
+                if (!initData.success) {
+                    showToast(initData.message || 'Không thể tạo giao dịch nạp tiền.', 'danger');
+                    return;
+                }
+
+                const hookRes = await fetch('/Student/Wallet/SimulateWebhook', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                    body: new URLSearchParams({
+                        maGiaoDichCong: initData.maGiaoDichCong,
+                        amount: initData.soTien,
+                        idempotencyKey: initData.maGiaoDichCong
+                    })
+                });
+                const hookData = await hookRes.json();
+                closeModal('topupModal');
+                if (hookData.success) {
+                    showToast(hookData.message, 'success');
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast(hookData.message || 'Xác thực webhook thất bại.', 'danger');
+                }
+            } catch (err) {
+                showToast('Lỗi kết nối máy chủ khi nạp tiền.', 'danger');
+            }
         }
     </script>
 }
-
