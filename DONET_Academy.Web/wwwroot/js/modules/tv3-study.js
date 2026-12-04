@@ -54,6 +54,7 @@ function field(parent, label, type='text', initial='') {
 function select(parent,label,items,multiple=false) {
     const wrap=el('label',label,parent); wrap.className='d-block mb-2';
     const node=el('select',null,wrap); node.className='form-select'; node.multiple=multiple;
+    node.setAttribute('aria-label',label);
     items.forEach(item=>{ el('option',item.name,node).value=item.id; });
     return node;
 }
@@ -389,7 +390,7 @@ async function bank() {
 async function settings() {
     const data=await api('settings'), box=panel('Nhiệm vụ ngày');
     const template=select(box,'Mẫu nhiệm vụ',[{id:0,name:'Tạo mẫu mới'},...data.templates]);
-    const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',[{id:'exam',name:'Hoàn thành đề'},{id:'assignment',name:'Nộp bài tập'}]);
+    const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',data.conditions);
     const reward=field(box,'XP thưởng','number',20);
     template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
     button(box,'Lưu mẫu',async()=>{

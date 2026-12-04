@@ -10,8 +10,18 @@ namespace DONET_Academy.Backend.Controllers.Tv3;
 
 public sealed partial class Tv3Controller
 {
+    private sealed record MissionCondition(string Id, string Name);
+    private static readonly MissionCondition[] MissionConditions =
+    [
+        new(MissionProgressService.Exam, "Hoàn thành đề"),
+        new(MissionProgressService.Assignment, "Nộp bài tập"),
+        new(MissionProgressService.Lesson, "Hoàn thành bài học"),
+        new(MissionProgressService.Ai, "Hỏi AI và nhận câu trả lời")
+    ];
+
     [HttpGet("settings"), Authorize(Roles="Admin")]
     public async Task<IActionResult> Settings() => Ok(new {
+        conditions = MissionConditions,
         templates=await db.MauNhiemVus.Select(x=>new {id=x.MaMauNhiemVu,name=x.TenNhiemVu,x.Condition,reward=x.PhanThuongXP}).ToListAsync(),
         levels=await db.CapDos.OrderBy(x=>x.DiemXPToiThieu).Select(x=>new {id=x.MaCapDo,name=x.TenCapDo,threshold=x.DiemXPToiThieu}).ToListAsync(),
         daily=await db.NhiemVuNgays.Where(x=>x.Condition!=null).Select(x=>new {id=x.MaNhiemVuNgay,name=x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,target=x.SoLuongYeuCau,x.Reward,
@@ -20,7 +30,7 @@ public sealed partial class Tv3Controller
     [HttpPost("templates"), HttpPut("templates/{id:int}"), Authorize(Roles="Admin")]
     public async Task<IActionResult> Template(TemplateInput input,int? id=null)
     {
-        if(input.Condition is not (MissionProgressService.Exam or MissionProgressService.Assignment) || string.IsNullOrWhiteSpace(input.Name) ||
+        if(!MissionConditions.Any(c => c.Id == input.Condition) || string.IsNullOrWhiteSpace(input.Name) ||
             input.Name.Length>150 || input.Reward is <1 or >100000) return BadRequest();
         var row=id.HasValue ? await db.MauNhiemVus.FindAsync(id.Value) : new MauNhiemVu();
         if(row==null) return NotFound();

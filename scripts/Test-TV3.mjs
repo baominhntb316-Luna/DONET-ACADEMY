@@ -8,11 +8,13 @@ import {resolve} from 'node:path';
 const salt=randomUUID().replaceAll('-','');
 const password='Tv3!'+salt, adminEmail='admin@donet.academy';
 const sql=process.argv.includes('--sql');
+const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
 const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
     Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/'};
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
+if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
 function host(project,port) {
     const child=spawn('dotnet',[resolve(project,'bin',configuration,'net10.0',project+'.dll'),'--urls','http://127.0.0.1:'+port],
@@ -69,6 +71,20 @@ try {
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+    const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    const settings=await api(admin,'settings');
+    assert.deepEqual(settings.conditions.map(c=>c.id).sort(),['ai','assignment','exam','lesson']);
+    const learningMissions={};
+    for(const condition of ['lesson','ai']) {
+        const template={name:'Nhiệm vụ '+condition,condition,reward:9};
+        await api(teacher,'templates',template,'POST',403);
+        const created=await api(admin,'templates',template);
+        await api(admin,'templates/'+created.id,{...template,condition:'unknown'},'PUT',400);
+        learningMissions[condition]=(await api(admin,'daily',{templateId:created.id,target:2,day:today})).id;
+        const future=await api(admin,'daily',{templateId:created.id,target:1,day:tomorrow});
+        assert(!(await api(student,'me/missions')).missions.some(m=>m.id===future.id));
+        await api(student,'me/missions/'+learningMissions[condition]+'/claim',{},'POST',409);
+    }
     const warmDay=await api(admin,'daily',{templateId:warmup.id,target:1,day:today});
     const warmTask=await api(teacher,'assignments',{subjectId,students:[me.maHoSoHocSinh],title:'Khởi động',instructions:'Viết mục tiêu học tập',due:new Date(Date.now()+3600000)});
     await api(student,'assignments/'+warmTask.id+'/submissions',{essay:'Ôn tập đề Toán.'});
@@ -264,12 +280,20 @@ try {
         console.log('PASS class of 30, 45 saved choices, 60 submissions, 30 verified results; write and review phase '+
             ((performance.now()-started)/1000).toFixed(2)+'s');
     }
+    const currentMissions=await api(student,'me/missions');
+    for(const id of Object.values(learningMissions))
+        assert.equal(currentMissions.missions.find(m=>m.id===id).count,0);
+    if(testLearning) {
+        const {checkLearningMissions,checkOverlappingAi}=await import('./Test-TV3-learning.mjs');
+        await checkLearningMissions({call,student,other,missions:learningMissions});
+        if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
+    }
     if(sql) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;
         await ready('http://127.0.0.1:5149/api/profiles/options',host('DONET_Academy.Backend',5149));
         const fresh=await login(otherEmail,'HocSinh');
-        assert.equal((await api(fresh,'me/missions')).xp,110);
+        assert.equal((await api(fresh,'me/missions')).xp,testLearning?128:110);
         assert.equal((await api(fresh,'attempts/'+attempt+'/result')).score,7);
     }
     console.log('PASS: '+(sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);
