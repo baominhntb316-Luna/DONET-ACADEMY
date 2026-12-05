@@ -11,13 +11,13 @@
 Dùng biến môi trường cấp người dùng (không sửa file nào trong repo, đổi nhánh không bị chặn như User Secrets):
 ```powershell
 [Environment]::SetEnvironmentVariable("Tv2__Gemini__ApiKey", "<API_KEY>", "User")
-# tùy chọn (mặc định gemini-flash-latest):
-[Environment]::SetEnvironmentVariable("Tv2__Gemini__Model", "gemini-flash-latest", "User")
+# tùy chọn (mặc định gemini-flash-lite-latest):
+[Environment]::SetEnvironmentVariable("Tv2__Gemini__Model", "gemini-flash-lite-latest", "User")
 ```
 Sau đó **tắt hẳn Visual Studio rồi mở lại** để VS đọc biến mới.
 - Key tạo ở AI Studio hiện có dạng `AQ.…` (dài hơn kiểu cũ `AIza…`) — vẫn dùng bình thường với endpoint `generateContent`.
 - Key mới có thể không được cấp `gemini-2.5-flash` → Gemini trả lỗi và app rơi về câu trả lời dự phòng. Xem log Backend dòng `Gemini trả về HTTP …`.
-- Timeout gọi Gemini = 17s (phải nhỏ hơn timeout Web → Backend 20s). Model dòng 3.x được gửi `thinkingLevel = low` cho nhanh; tắt bằng `Tv2__Gemini__ThinkingLevel = none`.
+- Timeout gọi Gemini = 17s (phải nhỏ hơn timeout Web → Backend 20s). Mặc định dùng `gemini-flash-lite-latest` vì ổn định: ngày 05/12 `gemini-flash-latest` bị quá tải (503 / treo) trong khi bản lite trả lời ~1s.
 
 Quota mặc định: `Tv2:AiQuotaFree = 20`, `Tv2:AiQuotaPremium = 100` lượt/ngày (reset 0h giờ VN).
 Test hết lượt nhanh: `[Environment]::SetEnvironmentVariable("Tv2__AiQuotaFree", "3", "User")` (nhớ xóa sau khi test).

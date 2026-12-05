@@ -8,33 +8,17 @@ namespace DONET_Academy.Backend.Services;
 /// TV2 — Gọi Gemini API (REST generateContent) cho AI Tutor.
 /// Cấu hình (KHÔNG commit key lên Git — dùng user-secrets hoặc biến môi trường):
 ///   dotnet user-secrets set "Tv2:Gemini:ApiKey" "&lt;key&gt;" --project DONET_Academy.Backend
-///   (tùy chọn) "Tv2:Gemini:Model" — mặc định gemini-flash-latest
+///   (tùy chọn) "Tv2:Gemini:Model" — mặc định gemini-flash-lite-latest
 /// Lỗi mạng / hết quota Gemini / chưa cấu hình → trả null để AiTutorService trả lời dự phòng và hoàn lượt.
 /// </summary>
 public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration config, ILogger<Tv2GeminiTextGenerator> logger) : IAiTextGenerator
 {
-    private const string DefaultModel = "gemini-flash-latest"; // alias luôn trỏ bản Flash mới nhất; key AQ. mới không chắc được cấp gemini-2.5-flash
+    private const string DefaultModel = "gemini-flash-lite-latest"; // nhanh (~1s), ổn định hơn bản flash khi Gemini quá tải; đủ cho gia sư THPT
 
     private string? ApiKey => config["Tv2:Gemini:ApiKey"];
     private string Model => string.IsNullOrWhiteSpace(config["Tv2:Gemini:Model"]) ? DefaultModel : config["Tv2:Gemini:Model"]!.Trim();
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
-
-    /// <summary>
-    /// Model "suy nghĩ" (Gemini 3.x, gemini-flash-latest) có thể mất >17s → bị cắt và rơi về câu dự phòng.
-    /// Với gia sư THPT, mức suy nghĩ "low" đủ dùng và nhanh hơn nhiều. Dòng 1.x/2.x không có thinkingLevel
-    /// (gửi vào sẽ bị 400) nên bỏ qua. Ghi đè bằng cấu hình Tv2:Gemini:ThinkingLevel ("none" = không gửi).
-    /// </summary>
-    private object BuildGenerationConfig()
-    {
-        var level = config["Tv2:Gemini:ThinkingLevel"] ?? "low";
-        if (level.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)) level = "";
-        var model = Model.ToLowerInvariant();
-        var hoTroThinkingLevel = !model.StartsWith("gemini-1") && !model.StartsWith("gemini-2");
-        return hoTroThinkingLevel && !string.IsNullOrWhiteSpace(level)
-            ? new { temperature = 0.4, maxOutputTokens = 2048, thinkingConfig = new { thinkingLevel = level.Trim() } }
-            : new { temperature = 0.4, maxOutputTokens = 2048 };
-    }
 
     public async Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default)
     {
@@ -45,7 +29,7 @@ public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration confi
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
             contents = new[] { new { role = "user", parts = new[] { new { text = userMessage } } } },
-            generationConfig = BuildGenerationConfig()
+            generationConfig = new { temperature = 0.4, maxOutputTokens = 2048 }
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
