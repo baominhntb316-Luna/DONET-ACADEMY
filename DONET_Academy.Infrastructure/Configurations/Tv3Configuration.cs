@@ -4,8 +4,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DONET_Academy.Infrastructure.Configurations;
 
-// GiaoVien_MonHoc đã được cấu hình tường minh duy nhất tại Tv1AccountConfiguration.cs
-
 internal sealed class Tv3BoDeConfiguration : IEntityTypeConfiguration<BoDe>
 {
     public void Configure(EntityTypeBuilder<BoDe> builder)

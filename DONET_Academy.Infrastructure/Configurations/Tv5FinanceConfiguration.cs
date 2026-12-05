@@ -4,81 +4,63 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DONET_Academy.Infrastructure.Configurations;
 
-/// <summary>
-/// Cấu hình khóa ngoại tường minh cho toàn bộ thực thể Tài chính & Ví (TV5 + TaiKhoanNhanTien).
-/// Triệt tiêu hoàn toàn 7 Shadow FK còn sót (đặc biệt sửa dứt điểm lỗi GiaoDichVi rỗng 0 dòng)
-/// và dùng DeleteBehavior.Restrict để tránh lỗi SQL Server Error 1785 (multiple cascade paths).
-/// </summary>
-public sealed class TaiKhoanNhanTienConfiguration : IEntityTypeConfiguration<TaiKhoanNhanTien>
+internal sealed class Tv5BankConfiguration : IEntityTypeConfiguration<TaiKhoanNhanTien>
 {
-    public void Configure(EntityTypeBuilder<TaiKhoanNhanTien> builder)
+    public void Configure(EntityTypeBuilder<TaiKhoanNhanTien> b)
     {
-        builder.HasOne(x => x.HoSoGiaoVien)
-            .WithMany(g => g.TaiKhoanNhanTiens)
-            .HasForeignKey(x => x.MaHoSoGiaoVien)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.TaiKhoanNhanTiens)
+            .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-public sealed class GiaoDichViConfiguration : IEntityTypeConfiguration<GiaoDichVi>
+internal sealed class Tv5LedgerConfiguration : IEntityTypeConfiguration<GiaoDichVi>
 {
-    public void Configure(EntityTypeBuilder<GiaoDichVi> builder)
+    public void Configure(EntityTypeBuilder<GiaoDichVi> b)
     {
-        builder.HasIndex(x => new { x.MaViTien, x.NgayTao });
-        builder.HasOne(x => x.ViTien)
-            .WithMany(v => v.GiaoDichVis)
-            .HasForeignKey(x => x.MaViTien)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.ViTien).WithMany(x => x.GiaoDichVis)
+            .HasForeignKey(x => x.MaViTien).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.MaViTien, x.NgayTao });
     }
 }
-
-public sealed class GiaoDichThanhToanConfiguration : IEntityTypeConfiguration<GiaoDichThanhToan>
+internal sealed class Tv5PaymentConfiguration : IEntityTypeConfiguration<GiaoDichThanhToan>
 {
-    public void Configure(EntityTypeBuilder<GiaoDichThanhToan> builder)
+    public void Configure(EntityTypeBuilder<GiaoDichThanhToan> b)
     {
-        builder.HasIndex(x => x.MaGiaoDichNgoai);
-        builder.HasOne(x => x.ViTien)
-            .WithMany(v => v.GiaoDichThanhToans)
-            .HasForeignKey(x => x.MaViTien)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.ViTien).WithMany(x => x.GiaoDichThanhToans)
+            .HasForeignKey(x => x.MaViTien).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.MaGiaoDichNgoai).IsUnique();
+        b.HasIndex(x => new { x.MaViTien, x.NgayTao });
     }
 }
-
-public sealed class PhanChiaDoanhThuConfiguration : IEntityTypeConfiguration<PhanChiaDoanhThu>
+internal sealed class Tv5RevenueShareConfiguration : IEntityTypeConfiguration<PhanChiaDoanhThu>
 {
-    public void Configure(EntityTypeBuilder<PhanChiaDoanhThu> builder)
+    public void Configure(EntityTypeBuilder<PhanChiaDoanhThu> b)
     {
-        builder.HasOne(x => x.ChinhSachHoaHong)
-            .WithMany(c => c.PhanChiaDoanhThus)
-            .HasForeignKey(x => x.MaChinhSachHoaHong)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.ChinhSachHoaHong).WithMany(x => x.PhanChiaDoanhThus)
+            .HasForeignKey(x => x.MaChinhSachHoaHong).OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-public sealed class LenhRutTienConfiguration : IEntityTypeConfiguration<LenhRutTien>
+internal sealed class Tv5WithdrawalConfiguration : IEntityTypeConfiguration<LenhRutTien>
 {
-    public void Configure(EntityTypeBuilder<LenhRutTien> builder)
+    public void Configure(EntityTypeBuilder<LenhRutTien> b)
     {
-        builder.HasIndex(x => new { x.MaHoSoGiaoVien, x.TrangThai });
-        builder.HasOne(x => x.HoSoGiaoVien)
-            .WithMany(g => g.LenhRutTiens)
-            .HasForeignKey(x => x.MaHoSoGiaoVien)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(x => x.TaiKhoanNhanTien)
-            .WithMany(t => t.LenhRutTiens)
-            .HasForeignKey(x => x.MaTaiKhoanNhanTien)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.LenhRutTiens)
+            .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.MaHoSoGiaoVien, x.TrangThai });
+        b.HasOne(x => x.TaiKhoanNhanTien).WithMany(x => x.LenhRutTiens)
+            .HasForeignKey(x => x.MaTaiKhoanNhanTien).OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-public sealed class BaoCaoDoanhThuGiaoVienConfiguration : IEntityTypeConfiguration<BaoCaoDoanhThuGiaoVien>
+internal sealed class Tv5AdminRevenueConfiguration : IEntityTypeConfiguration<BaoCaoDoanhThuAdmin>
 {
-    public void Configure(EntityTypeBuilder<BaoCaoDoanhThuGiaoVien> builder)
+    public void Configure(EntityTypeBuilder<BaoCaoDoanhThuAdmin> b)
+        => b.HasIndex(x => new { x.Thang, x.Nam }).IsUnique();
+}
+internal sealed class Tv5TeacherRevenueConfiguration : IEntityTypeConfiguration<BaoCaoDoanhThuGiaoVien>
+{
+    public void Configure(EntityTypeBuilder<BaoCaoDoanhThuGiaoVien> b)
     {
-        builder.HasIndex(x => new { x.MaHoSoGiaoVien, x.Thang, x.Nam });
-        builder.HasOne(x => x.HoSoGiaoVien)
-            .WithMany(g => g.BaoCaoDoanhThuGiaoViens)
-            .HasForeignKey(x => x.MaHoSoGiaoVien)
-            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.BaoCaoDoanhThuGiaoViens)
+            .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.MaHoSoGiaoVien, x.Thang, x.Nam }).IsUnique();
     }
 }
