@@ -36,15 +36,24 @@ public sealed class CourseService(
     /// <summary>
     /// Bài đã hoàn thành của học sinh kèm mã khóa học. Dùng JOIN tường minh thay vì đi qua navigation 2 tầng
     /// (t.BaiHoc.ChuongHoc.MaKhoaHoc) vì In-Memory provider lỗi "Nullable object must have a value" với cách đó.
+    /// Lọc khóa học nằm TRONG câu JOIN và chỉ trả cột thô (anonymous type): SQL Server không dịch được
+    /// điều kiện lọc đặt sau một projection dạng constructor (record), còn In-Memory thì chạy được — từng gây lỗi 500
+    /// ở trang chi tiết/học bài khi chạy SQL Server.
     /// </summary>
-    private IQueryable<CompletedLessonRow> CompletedLessons(int maHoSoHocSinh) =>
+    private IQueryable<CompletedLessonRow> CompletedLessons(int maHoSoHocSinh, int? maKhoaHoc = null) =>
         from t in db.TienDoBaiHocs.AsNoTracking()
         join b in db.BaiHocs.AsNoTracking() on t.MaBaiHoc equals b.MaBaiHoc
         join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
         where t.MaHoSoHocSinh == maHoSoHocSinh && t.DaHoanThanh
-        select new CompletedLessonRow(c.MaKhoaHoc, t.MaBaiHoc);
+              && (maKhoaHoc == null || c.MaKhoaHoc == maKhoaHoc)
+        select new CompletedLessonRow { MaKhoaHoc = c.MaKhoaHoc, MaBaiHoc = t.MaBaiHoc };
 
-    private sealed record CompletedLessonRow(int MaKhoaHoc, int MaBaiHoc);
+    // Member-init (không dùng constructor) để EF Core vẫn ghép được Select/Count phía sau trên mọi provider.
+    private sealed class CompletedLessonRow
+    {
+        public int MaKhoaHoc { get; init; }
+        public int MaBaiHoc { get; init; }
+    }
 
     private async Task<(int Done, int Total)> CountProgressAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct)
     {
@@ -52,13 +61,12 @@ public sealed class CourseService(
                            join c in db.ChuongHocs on b.MaChuongHoc equals c.MaChuongHoc
                            where c.MaKhoaHoc == maKhoaHoc
                            select b.MaBaiHoc).CountAsync(ct);
-        var done = await CompletedLessons(maHoSoHocSinh).CountAsync(x => x.MaKhoaHoc == maKhoaHoc, ct);
+        var done = await CompletedLessons(maHoSoHocSinh, maKhoaHoc).CountAsync(ct);
         return (done, total);
     }
 
     private async Task<HashSet<int>> CompletedLessonIdsAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct) =>
-        (await CompletedLessons(maHoSoHocSinh)
-            .Where(x => x.MaKhoaHoc == maKhoaHoc)
+        (await CompletedLessons(maHoSoHocSinh, maKhoaHoc)
             .Select(x => x.MaBaiHoc)
             .ToListAsync(ct)).ToHashSet();
 
