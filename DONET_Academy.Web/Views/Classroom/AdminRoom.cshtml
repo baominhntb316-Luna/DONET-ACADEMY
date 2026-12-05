@@ -1,0 +1,188 @@
+@model DONET_Academy.Core.Contracts.SessionDto
+@{
+    ViewData["Title"] = $"Giám sát phòng 1-1 · {Model.MaPhong}";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var vnStart = Model.ThoiGianBatDau.AddHours(7);
+    var vnEnd = Model.ThoiGianKetThuc.AddHours(7);
+    var statusBadge = Model.DaHoanThanhNghiemThu
+        ? "bg-success-subtle text-success border border-success-subtle"
+        : (Model.HocSinhDaRoiPhong || Model.GiaoVienDaRoiPhong)
+            ? "bg-warning-subtle text-dark border border-warning"
+            : Model.TrangThai == "DangDienRa"
+                ? "bg-primary-subtle text-primary border border-primary-subtle"
+                : "bg-warning-subtle text-dark border border-warning";
+    var statusLabel = Model.DaHoanThanhNghiemThu
+        ? "Đã nghiệm thu"
+        : (Model.GiaoVienDaRoiPhong && Model.HocSinhDaRoiPhong)
+            ? "GV & HS đang tạm rời phòng"
+            : Model.GiaoVienDaRoiPhong
+                ? "GV đang tạm rời phòng"
+                : Model.HocSinhDaRoiPhong
+                    ? "HS đang tạm rời phòng"
+                    : Model.TrangThai;
+}
+
+<div class="container-donet-wide py-4">
+    <partial name="_ErrorBanner" />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <a href="/Admin/Moderation" class="text-muted small text-decoration-none d-inline-block mb-1">&larr; Quay lại kiểm duyệt</a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3 class="fw-bold mb-0">Giám Sát Phòng Học 1-1: @Model.TenMonHoc</h3>
+                <span class="badge @statusBadge">@statusLabel</span>
+                <span class="badge bg-light text-dark border">Mã phòng: @Model.MaPhong</span>
+            </div>
+        </div>
+        <span class="badge bg-dark text-warning px-3 py-2">Chế độ chỉ đọc (Giám sát Admin)</span>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-7">
+            <div class="card-donet mb-4">
+                <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Phiên Học &amp; Ký Quỹ</h6>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Mã phiên học:</span>
+                        <strong>#@Model.MaPhienHoc</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Mã lịch đặt:</span>
+                        <strong>#@Model.MaDatLich</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Mã phòng:</span>
+                        <code>@Model.MaPhong</code>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Môn học:</span>
+                        <strong>@Model.TenMonHoc</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Giáo viên:</span>
+                        <strong>@Model.TenGiaoVien</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Học sinh:</span>
+                        <strong>@Model.TenHocSinh</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Thời gian theo lịch (giờ VN):</span>
+                        <strong>@vnStart.ToString("dd/MM/yyyy HH:mm") – @vnEnd.ToString("HH:mm")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted">Học phí ký quỹ:</span>
+                        <strong>@Model.GiaTien.ToString("N0") đ</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1">
+                        <span class="text-muted">Nghiệm thu quyết toán:</span>
+                        <strong>@(Model.DaHoanThanhNghiemThu ? "Đã hoàn thành" : "Chưa nghiệm thu")</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-donet">
+                <h6 class="fw-bold text-uppercase small text-muted mb-2">Ghi Chú Buổi Học</h6>
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
+                {
+                    <div class="p-3 rounded-3 small" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">@Model.GhiChuBuoiHoc</div>
+                }
+                else
+                {
+                    <p class="small text-muted mb-0">Chưa có ghi chú buổi học.</p>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card-donet">
+                <h6 class="fw-bold text-uppercase small text-muted mb-3">Nhật Ký Điểm Danh &amp; Trạng Thái (Giờ VN)</h6>
+                <div class="d-flex flex-column gap-3 small">
+                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <div>
+                            <div class="fw-bold text-dark">Giáo viên</div>
+                            <div class="text-muted">@Model.TenGiaoVien</div>
+                        </div>
+                        @if (Model.GioVaoGiaoVien.HasValue)
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                Đã vào @Model.GioVaoGiaoVien.Value.AddHours(7).ToString("HH:mm:ss dd/MM")
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-muted border">Chưa điểm danh</span>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <div>
+                            <div class="fw-bold text-dark">Học sinh</div>
+                            <div class="text-muted">@Model.TenHocSinh</div>
+                        </div>
+                        @if (Model.GioVaoHocSinh.HasValue)
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                Đã vào @Model.GioVaoHocSinh.Value.AddHours(7).ToString("HH:mm:ss dd/MM")
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-muted border">Chưa điểm danh</span>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <div>
+                            <div class="fw-bold text-dark">Trạng thái rời phòng (GV)</div>
+                            @if (Model.ThoiGianRoiPhongGiaoVien.HasValue)
+                            {
+                                <div class="text-muted">Lúc @Model.ThoiGianRoiPhongGiaoVien.Value.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy")</div>
+                            }
+                        </div>
+                        @if (Model.GiaoVienDaRoiPhong)
+                        {
+                            <span class="badge bg-warning-subtle text-dark border border-warning">Đang tạm rời phòng</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-dark border">Bình thường</span>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <div>
+                            <div class="fw-bold text-dark">Trạng thái rời phòng (HS)</div>
+                            @if (Model.ThoiGianRoiPhongHocSinh.HasValue)
+                            {
+                                <div class="text-muted">Lúc @Model.ThoiGianRoiPhongHocSinh.Value.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy")</div>
+                            }
+                        </div>
+                        @if (Model.HocSinhDaRoiPhong)
+                        {
+                            <span class="badge bg-warning-subtle text-dark border border-warning">Đang tạm rời phòng</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-dark border">Bình thường</span>
+                        }
+                    </div>
+
+                    @if (Model.BatDauThucTe.HasValue || Model.KetThucThucTe.HasValue)
+                    {
+                        <div class="p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Bắt đầu thực tế:</span>
+                                <strong>@(Model.BatDauThucTe.HasValue ? Model.BatDauThucTe.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "—")</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">Kết thúc thực tế:</span>
+                                <strong>@(Model.KetThucThucTe.HasValue ? Model.KetThucThucTe.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "—")</strong>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

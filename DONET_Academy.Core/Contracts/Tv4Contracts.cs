@@ -121,7 +121,11 @@ public sealed record SessionDto(
     DateTime? KetThucThucTe,
     string TrangThai,
     bool DaHoanThanhNghiemThu,
-    string? GhiChuBuoiHoc);
+    string? GhiChuBuoiHoc,
+    bool HocSinhDaRoiPhong = false,
+    DateTime? ThoiGianRoiPhongHocSinh = null,
+    bool GiaoVienDaRoiPhong = false,
+    DateTime? ThoiGianRoiPhongGiaoVien = null);
 
 public sealed record CompleteSessionRequest([StringLength(500)] string? GhiChuBuoiHoc);
 
