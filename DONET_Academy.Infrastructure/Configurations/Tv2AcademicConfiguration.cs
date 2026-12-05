@@ -154,3 +154,19 @@ public sealed class TienDoBaiHocConfiguration : IEntityTypeConfiguration<TienDoB
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class KhoaHocYeuThichConfiguration : IEntityTypeConfiguration<KhoaHocYeuThich>
+{
+    public void Configure(EntityTypeBuilder<KhoaHocYeuThich> builder)
+    {
+        builder.HasKey(x => new { x.MaHoSoHocSinh, x.MaKhoaHoc });
+        builder.HasOne(x => x.HoSoHocSinh)
+            .WithMany()
+            .HasForeignKey(x => x.MaHoSoHocSinh)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.KhoaHoc)
+            .WithMany(k => k.KhoaHocYeuThichs)
+            .HasForeignKey(x => x.MaKhoaHoc)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

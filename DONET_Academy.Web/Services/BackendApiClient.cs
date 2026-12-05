@@ -125,12 +125,39 @@ public class BackendApiClient(IHttpClientFactory factory, IHttpContextAccessor a
             }
             else if (root.ValueKind == JsonValueKind.Object)
             {
+                if (root.TryGetProperty("errors", out var errorsEl))
+                {
+                    if (errorsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in errorsEl.EnumerateArray())
+                        {
+                            var text = item.GetString();
+                            if (!string.IsNullOrWhiteSpace(text) && text.Length <= 260) return text;
+                        }
+                    }
+                    else if (errorsEl.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var field in errorsEl.EnumerateObject())
+                        {
+                            if (field.Value.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var item in field.Value.EnumerateArray())
+                                {
+                                    var text = item.GetString();
+                                    if (!string.IsNullOrWhiteSpace(text) && text.Length <= 260) return text;
+                                }
+                            }
+                        }
+                    }
+                }
                 foreach (var prop in new[] { "message", "Message", "detail", "title" })
                 {
                     if (root.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String)
                     {
                         var text = el.GetString();
-                        if (!string.IsNullOrWhiteSpace(text) && text.Length <= 260) return text;
+                        if (!string.IsNullOrWhiteSpace(text) && text.Length <= 260 &&
+                            !string.Equals(text, "One or more validation errors occurred.", StringComparison.OrdinalIgnoreCase))
+                            return text;
                     }
                 }
             }

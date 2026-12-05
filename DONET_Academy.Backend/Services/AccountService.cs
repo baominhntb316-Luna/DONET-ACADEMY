@@ -19,7 +19,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
              !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon && x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh))) // TV2: chỉ tổ hợp mặc định
             return Fail("Khối lớp hoặc tổ hợp môn không hợp lệ.");
         if (input.Role == Tv1Roles.Teacher &&
-            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc) ||
+            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc && x.TrangThai) ||
              string.IsNullOrWhiteSpace(input.BangCapChungChi) || !SafeUrl(input.UrlHoSo)))
             return Fail("Môn dạy, bằng cấp hoặc URL hồ sơ HTTPS không hợp lệ.");
         var email = input.Email.Trim().ToLowerInvariant();

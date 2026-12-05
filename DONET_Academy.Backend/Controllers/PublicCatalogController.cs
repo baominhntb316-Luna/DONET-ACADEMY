@@ -14,7 +14,7 @@ public sealed class PublicCatalogController(ApplicationDbContext db) : Controlle
     public async Task<IActionResult> Home()
     {
         // Chỉ các trường công khai, tuyệt đối không trả tài khoản, ví, địa chỉ hoặc điện thoại.
-        var subjects = await db.MonHocs.Select(x => new MonHoc { MaMonHoc=x.MaMonHoc, TenMonHoc=x.TenMonHoc, MoTa=x.MoTa, IconName=x.IconName }).ToListAsync();
+        var subjects = await db.MonHocs.Where(x => x.TrangThai).Select(x => new MonHoc { MaMonHoc=x.MaMonHoc, TenMonHoc=x.TenMonHoc, MoTa=x.MoTa, IconName=x.IconName }).ToListAsync();
         var courses = await db.KhoaHocTriThucs.Where(x=>x.DaPhatHanh).Take(3).Select(x=>new KhoaHocTriThuc {
             MaKhoaHoc=x.MaKhoaHoc, TenKhoaHoc=x.TenKhoaHoc, MoTa=x.MoTa, GiaTien=x.GiaTien,HinhAnh=x.HinhAnh,
             MonHoc=new MonHoc { MaMonHoc=x.MaMonHoc, TenMonHoc=x.MonHoc!.TenMonHoc, IconName=x.MonHoc.IconName }

@@ -10,34 +10,34 @@
     <div class="ticker-badge">TIN MỚI</div>
     <div class="ticker-move">
         <div class="ticker-item">
-            🎉 Chào đón năm học mới: Khai mở lộ trình ôn thi Tốt nghiệp THPT 2026 với ngân hàng 5.000+ câu hỏi chuẩn Bộ GD&ĐT!
+            Chào đón năm học mới: Khai mở lộ trình ôn thi Tốt nghiệp THPT 2026 với ngân hàng 5.000+ câu hỏi chuẩn Bộ GD&amp;ĐT!
         </div>
         <div class="ticker-item">
-            🔥 Kết nối ngay với các Thủ khoa & Giảng viên giỏi trong tính năng <a href="/Student/Tutors">Gia Sư 1-1 Ký Quỹ An Toàn</a>.
+            Kết nối ngay với các Thủ khoa &amp; Giảng viên giỏi trong tính năng <a href="/Student/Tutors">Gia Sư 1-1 Ký Quỹ An Toàn</a>.
         </div>
         <div class="ticker-item">
-            ✨ Trợ lý <a href="/Student/AiTutor">AI Tutor 24/7</a> giải đáp tức thì mọi bài tập Toán, Lí, Hóa khó nhằn.
+            Trợ lý <a href="/Student/AiTutor">AI Tutor 24/7</a> giải đáp tức thì mọi bài tập Toán, Lí, Hóa khó nhằn.
         </div>
         <div class="ticker-item">
-            🏆 Hoàn thành <a href="/Student/Missions">Nhiệm Vụ Ngày</a> để nhận ngay Huy Hiệu Chăm Chỉ & tích lũy điểm thưởng XP.
+            Hoàn thành <a href="/Student/Missions">Nhiệm Vụ Ngày</a> để nhận ngay Huy Hiệu Chăm Chỉ &amp; tích lũy điểm thưởng XP.
         </div>
         <!-- Lặp lại để cuộn liên tục -->
         <div class="ticker-item">
-            🎉 Chào đón năm học mới: Khai mở lộ trình ôn thi Tốt nghiệp THPT 2026 với ngân hàng 5.000+ câu hỏi chuẩn Bộ GD&ĐT!
+            Chào đón năm học mới: Khai mở lộ trình ôn thi Tốt nghiệp THPT 2026 với ngân hàng 5.000+ câu hỏi chuẩn Bộ GD&amp;ĐT!
         </div>
         <div class="ticker-item">
-            🔥 Kết nối ngay với các Thủ khoa & Giảng viên giỏi trong tính năng <a href="/Student/Tutors">Gia Sư 1-1 Ký Quỹ An Toàn</a>.
+            Kết nối ngay với các Thủ khoa &amp; Giảng viên giỏi trong tính năng <a href="/Student/Tutors">Gia Sư 1-1 Ký Quỹ An Toàn</a>.
         </div>
         <div class="ticker-item">
-            ✨ Trợ lý <a href="/Student/AiTutor">AI Tutor 24/7</a> giải đáp tức thì mọi bài tập Toán, Lí, Hóa khó nhằn.
+            Trợ lý <a href="/Student/AiTutor">AI Tutor 24/7</a> giải đáp tức thì mọi bài tập Toán, Lí, Hóa khó nhằn.
         </div>
         <div class="ticker-item">
-            🏆 Hoàn thành <a href="/Student/Missions">Nhiệm Vụ Ngày</a> để nhận ngay Huy Hiệu Chăm Chỉ & tích lũy điểm thưởng XP.
+            Hoàn thành <a href="/Student/Missions">Nhiệm Vụ Ngày</a> để nhận ngay Huy Hiệu Chăm Chỉ &amp; tích lũy điểm thưởng XP.
         </div>
     </div>
 </div>
 
-<div class="container py-2">
+<div class="container-donet-wide py-2">
     <!-- Hero Section -->
     <div class="card-donet p-5 mb-5" style="background: radial-gradient(circle at 10% 20%, rgba(252, 183, 18, 0.18) 0%, transparent 50%), radial-gradient(circle at 90% 80%, rgba(250, 126, 10, 0.12) 0%, transparent 50%), #FFFFFF;">
         <div class="row align-items-center">
@@ -78,10 +78,11 @@
         <div class="row g-3">
             @foreach (var s in subjects)
             {
+                var monInitial = string.IsNullOrWhiteSpace(s.TenMonHoc) ? "M" : s.TenMonHoc[..1].ToUpperInvariant();
                 <div class="col-md-2 col-6 col-lg">
                     <a href="/Student/Courses?monHocId=@s.MaMonHoc" class="card-donet card-donet-interactive text-center py-4 h-100 d-flex flex-column align-items-center justify-content-center text-dark text-decoration-none">
-                        <div class="rounded-circle bg-light d-flex align-items-center justify-content-center mb-3" style="width: 54px; height: 54px; border: 1px solid var(--card-border);">
-                            <span class="fs-4">📖</span>
+                        <div class="rounded-circle d-flex align-items-center justify-content-center mb-3 fw-bold" style="width: 54px; height: 54px; background: linear-gradient(135deg, #FEF3C7, #FDE68A); color: #92400E; border: 1px solid #FCD34D; font-size: 1.25rem;">
+                            @monInitial
                         </div>
                         <h6 class="fw-bold mb-1">@s.TenMonHoc</h6>
                         <span class="small text-muted">@s.KhoiLop?.TenKhoi</span>

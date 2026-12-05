@@ -25,7 +25,7 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     private static Paper ReadPaper(string json) => JsonSerializer.Deserialize<Paper>(json)!;
 
     [HttpGet("subjects")]
-    public async Task<IActionResult> Subjects() => Ok(await db.MonHocs.OrderBy(x => x.TenMonHoc)
+    public async Task<IActionResult> Subjects() => Ok(await db.MonHocs.Where(x => x.TrangThai).OrderBy(x => x.TenMonHoc)
         .Select(x => new { id=x.MaMonHoc, name=x.TenMonHoc }).ToListAsync());
 
     [HttpGet("questions"), Authorize(Roles=Staff)]

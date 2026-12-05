@@ -51,8 +51,38 @@
     });
   }
 
+  function initFavoriteButton() {
+    const form = document.getElementById('tv2FavoriteForm');
+    const btn = document.getElementById('tv2FavoriteBtn');
+    if (!form || !btn || !window.DonetApi) return;
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (btn.disabled) return;
+      const courseId = btn.getAttribute('data-course-id');
+      if (!courseId) return;
+
+      btn.disabled = true;
+      const token = window.DonetApi.getAntiForgeryToken(form);
+      const res = await window.DonetApi.post('/Student/Courses/ToggleFavorite/' + courseId, {}, { token: token });
+      btn.disabled = false;
+      if (!res.ok || !res.data) return;
+
+      const isFav = !!res.data.daYeuThich;
+      btn.setAttribute('data-favorited', isFav ? 'true' : 'false');
+      btn.textContent = isFav ? 'Đã lưu yêu thích ✓' : 'Lưu vào yêu thích';
+      btn.classList.toggle('btn-donet', isFav);
+      btn.classList.toggle('btn-outline-donet', !isFav);
+
+      if (typeof window.showToast === 'function') {
+        window.showToast(isFav ? 'Đã lưu khóa học vào danh sách yêu thích.' : 'Đã bỏ khóa học khỏi danh sách yêu thích.', 'success');
+      }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initPurchaseGuard();
     initCompleteButton();
+    initFavoriteButton();
   });
 })();

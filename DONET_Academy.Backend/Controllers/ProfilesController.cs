@@ -17,7 +17,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     public async Task<RegistrationOptionsDto> Options() => new(
         await db.KhoiLops.OrderBy(x => x.ThuTu).Select(x => new LookupDto(x.MaKhoiLop, x.TenKhoi)).ToListAsync(),
         await db.ToHopMons.Where(x => x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh).Select(x => new LookupDto(x.MaToHopMon, x.TenToHop)).ToListAsync(), // TV2: ẩn tổ hợp tự tạo của học sinh khác
-        await db.MonHocs.Select(x => new LookupDto(x.MaMonHoc, x.TenMonHoc)).ToListAsync());
+        await db.MonHocs.Where(x => x.TrangThai).Select(x => new LookupDto(x.MaMonHoc, x.TenMonHoc)).ToListAsync());
     [HttpGet("me")]
     public async Task<IActionResult> Get()
     {

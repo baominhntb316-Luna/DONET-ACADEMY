@@ -21,6 +21,13 @@ public sealed class TutoringService(
 {
     private static byte[] NextRowVersion() => Guid.NewGuid().ToByteArray().Take(8).ToArray();
 
+    private static DateTime NormalizeToUtc(DateTime dt) => dt.Kind switch
+    {
+        DateTimeKind.Utc => dt,
+        DateTimeKind.Local => dt.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(dt.AddHours(-7), DateTimeKind.Utc) // Giờ Việt Nam (UTC+7)
+    };
+
     private static string? EncodeRowVersion(byte[]? rowVersion) =>
         rowVersion is { Length: > 0 } ? Convert.ToBase64String(rowVersion) : null;
 
@@ -226,8 +233,8 @@ public sealed class TutoringService(
         if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
             return Tv4ServiceResult<SlotDto>.Fail("Hồ sơ giáo viên hoặc môn học này chưa được Admin duyệt giảng dạy.", 403);
 
-        var start = request.ThoiGianBatDau.Kind == DateTimeKind.Local ? request.ThoiGianBatDau.ToUniversalTime() : request.ThoiGianBatDau;
-        var end = request.ThoiGianKetThuc.Kind == DateTimeKind.Local ? request.ThoiGianKetThuc.ToUniversalTime() : request.ThoiGianKetThuc;
+        var start = NormalizeToUtc(request.ThoiGianBatDau);
+        var end = NormalizeToUtc(request.ThoiGianKetThuc);
 
         if (start <= DateTime.UtcNow.AddMinutes(10))
             return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
@@ -296,8 +303,8 @@ public sealed class TutoringService(
                 db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
         }
 
-        var start = request.ThoiGianBatDau.Kind == DateTimeKind.Local ? request.ThoiGianBatDau.ToUniversalTime() : request.ThoiGianBatDau;
-        var end = request.ThoiGianKetThuc.Kind == DateTimeKind.Local ? request.ThoiGianKetThuc.ToUniversalTime() : request.ThoiGianKetThuc;
+        var start = NormalizeToUtc(request.ThoiGianBatDau);
+        var end = NormalizeToUtc(request.ThoiGianKetThuc);
         if (start <= DateTime.UtcNow.AddMinutes(10) || end <= start.AddMinutes(29))
             return Tv4ServiceResult<SlotDto>.Fail("Thời gian buổi học không hợp lệ (tối thiểu 30 phút và ở tương lai).", 400);
 
@@ -459,11 +466,14 @@ public sealed class TutoringService(
             {
                 MaDatLich = datLich.MaDatLich,
                 MaPhong = roomCode,
-                LinkPhongHoc = $"https://meet.donet.academy/{roomCode.ToLowerInvariant()}",
+                LinkPhongHoc = string.Empty,
                 TrangThai = TrangThaiPhienHoc.ChuaDienRa,
                 DaHoanThanhNghiemThu = false
             };
             db.PhienHoc1V1s.Add(session);
+            await db.SaveChangesAsync(ct);
+
+            session.LinkPhongHoc = $"/Classroom/Room/{session.MaPhienHoc}";
             await db.SaveChangesAsync(ct);
 
             if (tx != null) await tx.CommitAsync(ct);
@@ -471,14 +481,15 @@ public sealed class TutoringService(
             // Thông báo tới cả Học sinh và Giáo viên
             var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
             var subjectName = slot.MonHoc?.TenMonHoc ?? "môn học";
+            var vnStart = slot.ThoiGianBatDau.AddHours(7);
             await SafeNotifyAsync(student.MaNguoiDung,
                 "Đặt lịch gia sư 1-1 thành công",
-                $"Bạn đã đặt buổi học {subjectName} với {slot.HoSoGiaoVien?.NguoiDung?.HoTen} lúc {slot.ThoiGianBatDau:dd/MM HH:mm} UTC. Học phí {slot.GiaTien:N0}đ đang được tạm giữ an toàn.");
+                $"Bạn đã đặt buổi học {subjectName} với {slot.HoSoGiaoVien?.NguoiDung?.HoTen} lúc {vnStart:dd/MM HH:mm} (giờ VN). Học phí {slot.GiaTien:N0}đ đang được tạm giữ an toàn.");
             if (teacherUserId > 0)
             {
                 await SafeNotifyAsync(teacherUserId,
                     "Có học sinh mới đặt lịch 1-1",
-                    $"Học sinh {student.NguoiDung?.HoTen} vừa đặt ca dạy {subjectName} lúc {slot.ThoiGianBatDau:dd/MM HH:mm} UTC (Mã phòng: {roomCode}).");
+                    $"Học sinh {student.NguoiDung?.HoTen} vừa đặt ca dạy {subjectName} lúc {vnStart:dd/MM HH:mm} (giờ VN, Mã phòng: {roomCode}).");
             }
 
             var loaded = await db.DatLichs
@@ -547,6 +558,28 @@ public sealed class TutoringService(
         return items.Select(MapSession).ToList();
     }
 
+    public async Task<Tv4ServiceResult<SessionDto>> GetSessionByIdAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
+    {
+        var session = await db.PhienHoc1V1s
+            .AsNoTracking()
+            .Include(p => p.DatLich).ThenInclude(d => d!.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
+            .Include(p => p.DatLich).ThenInclude(d => d!.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
+            .Include(p => p.DatLich).ThenInclude(d => d!.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+            .FirstOrDefaultAsync(p => p.MaPhienHoc == maPhienHoc, ct);
+
+        if (session?.DatLich == null)
+            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+        if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy)
+            return Tv4ServiceResult<SessionDto>.Fail("Buổi học này đã bị hủy, phòng học không còn hiệu lực.", 400);
+
+        var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
+        var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
+        if (!isStudent && !isTeacher && role != Tv1Roles.Admin)
+            return Tv4ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
+
+        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session));
+    }
+
     public async Task<Tv4ServiceResult<SessionDto>> JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
         var session = await db.PhienHoc1V1s
@@ -611,12 +644,27 @@ public sealed class TutoringService(
         if (session.DaHoanThanhNghiemThu)
             return Tv4ServiceResult<SessionDto>.Fail("Buổi học này đã được nghiệm thu và quyết toán trước đó.", 409);
 
+        if (isTeacher && !isStudent && role != Tv1Roles.Admin &&
+            session.DatLich.LichRanhGiaoVien != null &&
+            DateTime.UtcNow < session.DatLich.LichRanhGiaoVien.ThoiGianBatDau)
+        {
+            return Tv4ServiceResult<SessionDto>.Fail("Chưa đến thời gian bắt đầu buổi học, giáo viên chưa thể tự nghiệm thu.", 400);
+        }
+
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
             : null;
 
         try
         {
+            // Quyết toán dòng tiền TRƯỚC khi đánh dấu Hoàn thành (đảm bảo an toàn kể cả ở chế độ InMemory không có transaction)
+            var settleResult = await walletService.QuyetToanBuoiHocAsync(session.MaDatLich, ct);
+            if (!settleResult.Success)
+            {
+                if (tx != null) await tx.RollbackAsync(ct);
+                return Tv4ServiceResult<SessionDto>.Fail($"Lỗi quyết toán học phí: {settleResult.Message}", 400);
+            }
+
             var now = DateTime.UtcNow;
             session.ThoiGianVaoThucTe ??= now;
             session.KetThucThucTe = now;
@@ -633,14 +681,6 @@ public sealed class TutoringService(
             }
 
             await db.SaveChangesAsync(ct);
-
-            var settleResult = await walletService.QuyetToanBuoiHocAsync(session.MaDatLich, ct);
-            if (!settleResult.Success)
-            {
-                if (tx != null) await tx.RollbackAsync(ct);
-                return Tv4ServiceResult<SessionDto>.Fail($"Lỗi quyết toán học phí: {settleResult.Message}", 400);
-            }
-
             if (tx != null) await tx.CommitAsync(ct);
 
             var studentUserId = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
@@ -679,7 +719,7 @@ public sealed class TutoringService(
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
                         (p.DatLich.TrangThai == TrangThaiDatLich.DaDat || p.DatLich.TrangThai == TrangThaiDatLich.DangDienRa) &&
-                        p.DatLich.YeuCauHuyBuoi == null &&
+                        (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
                         p.DatLich.LichRanhGiaoVien != null &&
                         p.DatLich.LichRanhGiaoVien.ThoiGianKetThuc <= threshold)
             .Select(p => p.MaPhienHoc)

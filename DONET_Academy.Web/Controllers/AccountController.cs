@@ -180,7 +180,20 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã đặt lại mật khẩu." : result.Error;
         return result.Success ? RedirectToAction(nameof(Login)) : View(request with { NewPassword="",ConfirmPassword="" });
     }
-    [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
+    [HttpGet, Authorize]
+    public async Task<IActionResult> WalletBalance()
+    {
+        var result = await api.GetAsync<WalletBalanceMiniDto>("api/dashboard/wallet-balance");
+        if (!result.Success || result.Value == null)
+            return Json(new { soDuKhaDung = 0m, soDuDongBang = 0m, ok = false });
+        return Json(new { soDuKhaDung = result.Value.SoDuKhaDung, soDuDongBang = result.Value.SoDuDongBang, ok = true });
+    }
+
+    [HttpGet] public IActionResult Denied()
+    {
+        Response.StatusCode = 403;
+        return View();
+    }
     private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Dữ liệu không hợp lệ."; return RedirectToAction(nameof(Profile)); }

@@ -56,17 +56,21 @@
     return row;
   }
 
+  let quotaExhausted = false;
+
   function updateQuota(quota) {
     if (!quota) return;
     const used = document.getElementById('tv2QuotaUsed');
     const limit = document.getElementById('tv2QuotaLimit');
     const out = document.getElementById('tv2QuotaOut');
     const btn = document.getElementById('aiSendBtn');
+    const input = document.getElementById('aiInput');
     if (used) used.textContent = quota.soLuotDaDung;
     if (limit) limit.textContent = quota.soLuotToiDaNgay;
-    const exhausted = quota.soLuotConLai <= 0;
-    if (out) out.classList.toggle('d-none', !exhausted);
-    if (btn) btn.disabled = exhausted;
+    quotaExhausted = quota.soLuotConLai <= 0;
+    if (out) out.classList.toggle('d-none', !quotaExhausted);
+    if (btn) btn.disabled = quotaExhausted;
+    if (input) input.disabled = quotaExhausted;
   }
 
   async function send() {
@@ -74,7 +78,7 @@
     const subject = document.getElementById('aiSubject');
     const area = document.getElementById('chatArea');
     const btn = document.getElementById('aiSendBtn');
-    if (!input || !area || !btn || sending || !window.DonetApi) return;
+    if (!input || !area || !btn || sending || btn.disabled || quotaExhausted || !window.DonetApi) return;
 
     const question = input.value.trim();
     if (question.length < 2) {
@@ -95,18 +99,22 @@
 
     typing.remove();
     sending = false;
-    btn.disabled = false;
 
     if (!res.ok || !res.data) {
       appendAi(area, res.error || 'Không thể gửi câu hỏi. Vui lòng thử lại.', true);
       if (res.status === 429) {
+        quotaExhausted = true;
         const out = document.getElementById('tv2QuotaOut');
         if (out) out.classList.remove('d-none');
         btn.disabled = true;
+        input.disabled = true;
+      } else {
+        btn.disabled = quotaExhausted;
       }
       return;
     }
 
+    btn.disabled = false;
     appendAi(area, res.data.traLoi, res.data.laTraLoiDuPhong);
     updateQuota(res.data.quota);
   }
@@ -114,11 +122,14 @@
   document.addEventListener('DOMContentLoaded', function () {
     const btn = document.getElementById('aiSendBtn');
     const input = document.getElementById('aiInput');
+    quotaExhausted = !!(btn && btn.disabled);
+    if (quotaExhausted && input) input.disabled = true;
     if (btn) btn.addEventListener('click', send);
     if (input) {
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
+          if (!btn || btn.disabled || quotaExhausted) return;
           send();
         }
       });

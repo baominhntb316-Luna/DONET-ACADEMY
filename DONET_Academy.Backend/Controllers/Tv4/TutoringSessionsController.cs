@@ -17,6 +17,13 @@ public sealed class TutoringSessionsController(
     public async Task<IActionResult> GetMySessions(CancellationToken ct) =>
         Ok(await tutoringService.GetMySessionsAsync(currentUser.GetCurrentUserId(), CurrentRole, ct));
 
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetSession(int id, CancellationToken ct)
+    {
+        var res = await tutoringService.GetSessionByIdAsync(currentUser.GetCurrentUserId(), CurrentRole, id, ct);
+        return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+
     [HttpPost("{id:int}/join")]
     public async Task<IActionResult> JoinSession(int id, CancellationToken ct)
     {

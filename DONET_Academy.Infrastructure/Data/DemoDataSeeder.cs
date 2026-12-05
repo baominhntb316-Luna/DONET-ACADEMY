@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using DONET_Academy.Core.Contracts.Tv3;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
+using DONET_Academy.Infrastructure.Services;
 
 namespace DONET_Academy.Infrastructure.Data
 {
@@ -84,7 +87,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.TaiKhoans.Add(tkGV);
             context.SaveChanges();
 
-            var ndGV = new NguoiDung { MaTaiKhoan = tkGV.MaTaiKhoan, HoTen = "ThS. Nguyễn Văn Bình", SoDienThoai = "0987654321", AnhDaiDien = "/images/avatar_teacher1.png", GioiTinh = "Nam", DiaChi = "Hà Nội" };
+            var ndGV = new NguoiDung { MaTaiKhoan = tkGV.MaTaiKhoan, HoTen = "ThS. Nguyễn Văn Bình", SoDienThoai = "0987654321", AnhDaiDien = "/images/mascot_oriole.png", GioiTinh = "Nam", DiaChi = "Hà Nội" };
             context.NguoiDungs.Add(ndGV);
             context.SaveChanges();
 
@@ -104,7 +107,9 @@ namespace DONET_Academy.Infrastructure.Data
             context.SaveChanges();
 
             context.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, MaMonHoc = mToan.MaMonHoc, GiaTienMoiGio = 180000, TrangThaiDuyet = TrangThaiHoSoGiaoVien.DaDuyet });
-            context.TaiKhoanNhanTiens.Add(new TaiKhoanNhanTien { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, TenNganHang = "Vietcombank", SoTaiKhoan = "0071000998877", TenChuTaiKhoan = "NGUYEN VAN BINH", ChiNhanh = "Bến Thành" });
+            var tkNganHangGV = new TaiKhoanNhanTien { MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien, TenNganHang = "Vietcombank", SoTaiKhoan = "0071000998877", TenChuTaiKhoan = "NGUYEN VAN BINH", ChiNhanh = "Bến Thành" };
+            context.TaiKhoanNhanTiens.Add(tkNganHangGV);
+            context.SaveChanges();
 
             context.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan = tkGV.MaTaiKhoan, MaVaiTro = rGiaoVien.MaVaiTro });
 
@@ -196,15 +201,18 @@ namespace DONET_Academy.Infrastructure.Data
             context.DatLichs.Add(datLich1);
             context.SaveChanges();
 
-            context.PhienHoc1V1s.Add(new PhienHoc1V1
+            var phien1 = new PhienHoc1V1
             {
                 MaDatLich = datLich1.MaDatLich,
                 MaPhong = "DONET-DEMO-101",
-                LinkPhongHoc = "https://meet.donet.academy/phien-101-toan12",
+                LinkPhongHoc = "/Classroom/Room/1",
                 TrangThai = TrangThaiPhienHoc.ChuaDienRa,
                 DaHoanThanhNghiemThu = false,
                 GhiChuBuoiHoc = "Luyện đề số 3 & Giải đáp thắc mắc câu 45-50"
-            });
+            };
+            context.PhienHoc1V1s.Add(phien1);
+            context.SaveChanges();
+            phien1.LinkPhongHoc = $"/Classroom/Room/{phien1.MaPhienHoc}";
 
             context.KhoanTamGius.Add(new KhoanTamGiu
             {
@@ -218,45 +226,70 @@ namespace DONET_Academy.Infrastructure.Data
             {
                 TieuDe = "Đề Khảo Sát Chất Lượng Toán 12 - Chuẩn Cấu Trúc Bộ GD&ĐT 2026",
                 MaMonHoc = mToan.MaMonHoc,
+                OwnerTeacherId = hsGV.MaHoSoGiaoVien,
                 ThoiGianLamBaiPhut = 90,
-                SoCauHoi = 50,
+                SoCauHoi = 2,
                 DiemToiDa = 10.0,
                 DaXuatBan = true
             };
             context.BoDes.Add(boDe1);
             context.SaveChanges();
 
-            var q1 = new CauHoi { NoiDung = "Cho hàm số y = f(x) có đạo hàm f'(x) = x(x - 1)^2 (x + 2). Số điểm cực trị của hàm số là:", MucDo = MucDoCauHoi.ThongHieu, GiaiThichChiTiet = "Nghiệm bội chẵn x = 1 không làm đổi dấu đạo hàm nên chỉ có 2 cực trị tại x = 0 và x = -2." };
-            var q2 = new CauHoi { NoiDung = "Trong không gian Oxyz, mặt cầu (S): x^2 + y^2 + z^2 - 2x + 4y - 6z - 2 = 0 có bán kính R bằng:", MucDo = MucDoCauHoi.NhanBiet, GiaiThichChiTiet = "Tâm I(1, -2, 3), R = sqrt(1 + 4 + 9 - (-2)) = sqrt(16) = 4." };
+            var q1 = new CauHoi { SubjectId = mToan.MaMonHoc, OwnerTeacherId = hsGV.MaHoSoGiaoVien, NoiDung = "Cho hàm số y = f(x) có đạo hàm f'(x) = x(x - 1)^2 (x + 2). Số điểm cực trị của hàm số là:", MucDo = MucDoCauHoi.ThongHieu, GiaiThichChiTiet = "Nghiệm bội chẵn x = 1 không làm đổi dấu đạo hàm nên chỉ có 2 cực trị tại x = 0 và x = -2." };
+            var q2 = new CauHoi { SubjectId = mToan.MaMonHoc, OwnerTeacherId = hsGV.MaHoSoGiaoVien, NoiDung = "Trong không gian Oxyz, mặt cầu (S): x^2 + y^2 + z^2 - 2x + 4y - 6z - 2 = 0 có bán kính R bằng:", MucDo = MucDoCauHoi.NhanBiet, GiaiThichChiTiet = "Tâm I(1, -2, 3), R = sqrt(1 + 4 + 9 - (-2)) = sqrt(16) = 4." };
             context.CauHois.AddRange(q1, q2);
             context.SaveChanges();
 
             context.ChiTietDes.AddRange(
-                new ChiTietDe { MaBoDe = boDe1.MaBoDe, MaCauHoi = q1.MaCauHoi, ThuTu = 1, DiemCau = 0.2 },
-                new ChiTietDe { MaBoDe = boDe1.MaBoDe, MaCauHoi = q2.MaCauHoi, ThuTu = 2, DiemCau = 0.2 }
+                new ChiTietDe { MaBoDe = boDe1.MaBoDe, MaCauHoi = q1.MaCauHoi, ThuTu = 1, DiemCau = 5.0 },
+                new ChiTietDe { MaBoDe = boDe1.MaBoDe, MaCauHoi = q2.MaCauHoi, ThuTu = 2, DiemCau = 5.0 }
             );
 
-            context.DapAns.AddRange(
-                new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "A. 1", LaDapAnDung = false, ThuTu = 1 },
-                new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "B. 2", LaDapAnDung = true, ThuTu = 2 },
-                new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "C. 3", LaDapAnDung = false, ThuTu = 3 },
-                new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "D. 4", LaDapAnDung = false, ThuTu = 4 },
-                new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "A. R = 4", LaDapAnDung = true, ThuTu = 1 },
-                new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "B. R = 2", LaDapAnDung = false, ThuTu = 2 },
-                new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "C. R = 16", LaDapAnDung = false, ThuTu = 3 },
-                new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "D. R = sqrt(14)", LaDapAnDung = false, ThuTu = 4 }
-            );
+            var q1a = new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "A. 1", LaDapAnDung = false, ThuTu = 1 };
+            var q1b = new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "B. 2", LaDapAnDung = true, ThuTu = 2 };
+            var q1c = new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "C. 3", LaDapAnDung = false, ThuTu = 3 };
+            var q1d = new DapAn { MaCauHoi = q1.MaCauHoi, NoiDung = "D. 4", LaDapAnDung = false, ThuTu = 4 };
+            var q2a = new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "A. R = 4", LaDapAnDung = true, ThuTu = 1 };
+            var q2b = new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "B. R = 2", LaDapAnDung = false, ThuTu = 2 };
+            var q2c = new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "C. R = 16", LaDapAnDung = false, ThuTu = 3 };
+            var q2d = new DapAn { MaCauHoi = q2.MaCauHoi, NoiDung = "D. R = sqrt(14)", LaDapAnDung = false, ThuTu = 4 };
+            context.DapAns.AddRange(q1a, q1b, q1c, q1d, q2a, q2b, q2c, q2d);
+            context.SaveChanges();
+
+            boDe1.PublishedPaper = JsonSerializer.Serialize(new Paper(
+                boDe1.TieuDe,
+                boDe1.ThoiGianLamBaiPhut,
+                10m,
+                new[]
+                {
+                    new PaperItem(q1.MaCauHoi, q1.NoiDung, new[]
+                    {
+                        new Choice(q1a.MaDapAn, q1a.NoiDung),
+                        new Choice(q1b.MaDapAn, q1b.NoiDung),
+                        new Choice(q1c.MaDapAn, q1c.NoiDung),
+                        new Choice(q1d.MaDapAn, q1d.NoiDung)
+                    }, q1b.MaDapAn, q1.GiaiThichChiTiet ?? "", 5m),
+                    new PaperItem(q2.MaCauHoi, q2.NoiDung, new[]
+                    {
+                        new Choice(q2a.MaDapAn, q2a.NoiDung),
+                        new Choice(q2b.MaDapAn, q2b.NoiDung),
+                        new Choice(q2c.MaDapAn, q2c.NoiDung),
+                        new Choice(q2d.MaDapAn, q2d.NoiDung)
+                    }, q2a.MaDapAn, q2.GiaiThichChiTiet ?? "", 5m)
+                }));
 
             // 7. Gamification & Nhiệm vụ
-            var mnv1 = new MauNhiemVu { TenNhiemVu = "Học tập chăm chỉ", MoTa = "Xem ít nhất 1 video bài giảng bất kỳ", PhanThuongXP = 50, IconName = "play-circle" };
-            var mnv2 = new MauNhiemVu { TenNhiemVu = "Chiến binh luyện đề", MoTa = "Làm hoàn thành 1 bài luyện thi trắc nghiệm", PhanThuongXP = 100, IconName = "pencil-square" };
-            var mnv3 = new MauNhiemVu { TenNhiemVu = "Hỏi bài cùng AI", MoTa = "Đặt 1 câu hỏi thắc mắc cho Trợ lý AI Tutor", PhanThuongXP = 30, IconName = "robot" };
+            var vnToday = MissionProgressService.VietnameseDay(DateTime.UtcNow);
+            var mnv1 = new MauNhiemVu { TenNhiemVu = "Học tập chăm chỉ", MoTa = "Hoàn thành ít nhất 1 bài giảng video bất kỳ", Condition = MissionProgressService.Lesson, PhanThuongXP = 50, IconName = "play-circle" };
+            var mnv2 = new MauNhiemVu { TenNhiemVu = "Chiến binh luyện đề", MoTa = "Làm hoàn thành 1 bài luyện thi trắc nghiệm", Condition = MissionProgressService.Exam, PhanThuongXP = 100, IconName = "pencil-square" };
+            var mnv3 = new MauNhiemVu { TenNhiemVu = "Hỏi bài cùng AI", MoTa = "Đặt 1 câu hỏi thắc mắc cho Trợ lý AI Tutor", Condition = MissionProgressService.Ai, PhanThuongXP = 30, IconName = "robot" };
             context.MauNhiemVus.AddRange(mnv1, mnv2, mnv3);
             context.SaveChanges();
 
-            var nvNgay1 = new NhiemVuNgay { MaMauNhiemVu = mnv1.MaMauNhiemVu, NgayApDung = today, SoLuongYeuCau = 1 };
-            var nvNgay2 = new NhiemVuNgay { MaMauNhiemVu = mnv2.MaMauNhiemVu, NgayApDung = today, SoLuongYeuCau = 1 };
-            context.NhiemVuNgays.AddRange(nvNgay1, nvNgay2);
+            var nvNgay1 = new NhiemVuNgay { MaMauNhiemVu = mnv1.MaMauNhiemVu, NgayApDung = vnToday, ScheduledName = mnv1.TenNhiemVu, Condition = mnv1.Condition, Reward = mnv1.PhanThuongXP, SoLuongYeuCau = 1 };
+            var nvNgay2 = new NhiemVuNgay { MaMauNhiemVu = mnv2.MaMauNhiemVu, NgayApDung = vnToday, ScheduledName = mnv2.TenNhiemVu, Condition = mnv2.Condition, Reward = mnv2.PhanThuongXP, SoLuongYeuCau = 1 };
+            var nvNgay3 = new NhiemVuNgay { MaMauNhiemVu = mnv3.MaMauNhiemVu, NgayApDung = vnToday, ScheduledName = mnv3.TenNhiemVu, Condition = mnv3.Condition, Reward = mnv3.PhanThuongXP, SoLuongYeuCau = 1 };
+            context.NhiemVuNgays.AddRange(nvNgay1, nvNgay2, nvNgay3);
             context.SaveChanges();
 
             context.TienDoNhiemVus.AddRange(
@@ -288,7 +321,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.LenhRutTiens.Add(new LenhRutTien
             {
                 MaHoSoGiaoVien = hsGV.MaHoSoGiaoVien,
-                MaTaiKhoanNhanTien = 1,
+                MaTaiKhoanNhanTien = tkNganHangGV.MaTaiKhoanNhanTien,
                 SoTien = 5000000,
                 TrangThai = TrangThaiLenhRut.ChoDuyet,
                 GhiChu = "Rút tiền giảng dạy tuần 4 tháng 10"

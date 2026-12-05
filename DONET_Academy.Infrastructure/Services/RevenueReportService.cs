@@ -20,7 +20,7 @@ namespace DONET_Academy.Infrastructure.Services
             int? nam = null,
             CancellationToken ct = default)
         {
-            var now = DateTime.UtcNow;
+            var now = DateTime.UtcNow.AddHours(7);
             int targetMonth = thang ?? now.Month;
             int targetYear = nam ?? now.Year;
 
@@ -96,18 +96,21 @@ namespace DONET_Academy.Infrastructure.Services
             int? nam = null,
             CancellationToken ct = default)
         {
-            var now = DateTime.UtcNow;
+            var now = DateTime.UtcNow.AddHours(7);
             int targetMonth = thang ?? now.Month;
             int targetYear = nam ?? now.Year;
 
+            var monthStartUtc = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
+            var monthEndUtc = monthStartUtc.AddMonths(1);
+
             var ledgersInMonth = await _db.GiaoDichVis
                 .Where(g => g.TrangThai == TrangThaiGiaoDich.ThanhCong
-                            && g.NgayTao.Month == targetMonth
-                            && g.NgayTao.Year == targetYear)
+                            && g.NgayTao >= monthStartUtc
+                            && g.NgayTao < monthEndUtc)
                 .ToListAsync(ct);
 
             var splitsInMonth = await _db.PhanChiaDoanhThus
-                .Where(p => p.NgayQuyetToan.Month == targetMonth && p.NgayQuyetToan.Year == targetYear)
+                .Where(p => p.NgayQuyetToan >= monthStartUtc && p.NgayQuyetToan < monthEndUtc)
                 .ToListAsync(ct);
 
             var pendingPayouts = await _db.LenhRutTiens
@@ -119,15 +122,19 @@ namespace DONET_Academy.Infrastructure.Services
                 .ThenByDescending(b => b.Thang)
                 .ToListAsync(ct);
 
+            var courseAndPremiumRevenue = ledgersInMonth
+                .Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanKhoaHoc || g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanPremium)
+                .Sum(g => Math.Abs(g.SoTien));
+
             return new AdminRevenueSummaryDto
             {
                 Thang = targetMonth,
                 Nam = targetYear,
-                TongNapTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => g.SoTien),
-                TongDoanhThuQuyetToan = splitsInMonth.Sum(s => s.TongTien),
-                TongPhiNenTang = splitsInMonth.Sum(s => s.TienSanNhan),
+                TongNapTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => Math.Abs(g.SoTien)),
+                TongDoanhThuQuyetToan = splitsInMonth.Sum(s => s.TongTien) + courseAndPremiumRevenue,
+                TongPhiNenTang = splitsInMonth.Sum(s => s.TienSanNhan) + courseAndPremiumRevenue,
                 TongChiTraGiaoVien = splitsInMonth.Sum(s => s.TienGiaoVienNhan),
-                TongHoanTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => g.SoTien),
+                TongHoanTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => Math.Abs(g.SoTien)),
                 SoLenhRutChoDuyet = pendingPayouts.Count,
                 TongTienChoDuyetRut = pendingPayouts.Sum(p => p.SoTien),
                 LichSuBaoCao = history

@@ -10,8 +10,8 @@ namespace DONET_Academy.Backend.Controllers.Tv2;
 public sealed class AcademicCoursesController(ICourseService courses, ICurrentUserService currentUser) : Tv2ControllerBase
 {
     [HttpGet("courses")]
-    public async Task<ActionResult<CourseCatalogDto>> GetCatalog(int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, CancellationToken ct) =>
-        Ok(await courses.GetCatalogAsync(currentUser.GetCurrentStudentId(), maMonHoc, maKhoiLop, chiKhoaCuaToi, ct));
+    public async Task<ActionResult<CourseCatalogDto>> GetCatalog(int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, CancellationToken ct = default) =>
+        Ok(await courses.GetCatalogAsync(currentUser.GetCurrentStudentId(), maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich, ct));
 
     [HttpGet("courses/{id:int}")]
     public async Task<IActionResult> GetDetail(int id, CancellationToken ct) =>
@@ -20,6 +20,10 @@ public sealed class AcademicCoursesController(ICourseService courses, ICurrentUs
     [HttpPost("courses/{id:int}/purchase")]
     public async Task<IActionResult> Purchase(int id, CancellationToken ct) =>
         FromResult(await courses.PurchaseAsync(currentUser.GetCurrentStudentId(), id, ct));
+
+    [HttpPost("courses/{id:int}/favorite")]
+    public async Task<IActionResult> ToggleFavorite(int id, CancellationToken ct) =>
+        FromResult(await courses.ToggleFavoriteAsync(currentUser.GetCurrentStudentId(), id, ct));
 
     [HttpGet("lessons/{id:int}")]
     public async Task<IActionResult> GetLesson(int id, CancellationToken ct) =>

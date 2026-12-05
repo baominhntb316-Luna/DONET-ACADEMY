@@ -1,0 +1,39 @@
+@using DONET_Academy.Core.Contracts
+@{
+    ViewData["Title"] = "Không có quyền truy cập";
+    var homeUrl = User.IsInRole(Tv1Roles.Admin)
+        ? "/Admin/Dashboard"
+        : User.IsInRole(Tv1Roles.Teacher)
+            ? "/Teacher/Dashboard"
+            : User.IsInRole(Tv1Roles.Student)
+                ? "/Student/Dashboard"
+                : "/";
+    var homeLabel = User.IsInRole(Tv1Roles.Admin)
+        ? "Về Cổng Quản Trị"
+        : User.IsInRole(Tv1Roles.Teacher)
+            ? "Về Cổng Giáo Viên"
+            : User.IsInRole(Tv1Roles.Student)
+                ? "Về Cổng Học Sinh"
+                : "Về Trang Chủ";
+    var logoutAction = User.IsInRole(Tv1Roles.Admin) ? "/Admin/Account/Logout" : "/Account/Logout";
+}
+
+<div class="container py-5" style="max-width: 640px;">
+    <div class="card-donet text-center p-5">
+        <div class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-3 py-2 mb-3 fw-bold">HTTP 403 · Phân quyền vai trò</div>
+        <h3 class="fw-bold mb-2">Khu vực này thuộc vai trò khác</h3>
+        <p class="text-muted mb-4">
+            Tài khoản hiện tại của bạn không có quyền truy cập trực tiếp trang này. Hãy quay lại cổng làm việc đúng vai trò của bạn hoặc đăng xuất để đổi tài khoản.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="@homeUrl" class="btn-donet text-decoration-none px-4">@homeLabel</a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form method="post" action="@logoutAction" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-outline-donet px-4">Đăng xuất để đổi vai trò</button>
+                </form>
+            }
+        </div>
+    </div>
+</div>

@@ -23,11 +23,12 @@ public interface ICombinationService
 /// </summary>
 public interface ICourseService
 {
-    Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, CancellationToken ct = default);
+    Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, CancellationToken ct = default);
     Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default);
     Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default);
     Task<Tv2ServiceResult<LessonDto>> GetLessonAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default);
     Task<Tv2ServiceResult<LessonProgressDto>> CompleteLessonAsync(int maHoSoHocSinh, int maBaiHoc, int? thoiGianHocGiay, CancellationToken ct = default);
+    Task<Tv2ServiceResult<CourseFavoriteResultDto>> ToggleFavoriteAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default);
 }
 
 /// <summary>

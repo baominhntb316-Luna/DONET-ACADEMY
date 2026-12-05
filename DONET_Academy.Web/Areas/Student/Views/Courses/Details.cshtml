@@ -5,7 +5,7 @@
                       ?? Model.Chuongs.SelectMany(c => c.BaiHocs).FirstOrDefault(b => b.CoTheXem);
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <a href="/Student/Courses" class="text-muted small d-inline-block mb-3">&larr; Quay lại danh sách khóa học</a>
 
     <div class="row g-4">
@@ -61,7 +61,7 @@
                                     }
                                     else
                                     {
-                                        <span class="small text-muted" title="Đăng ký khóa học để mở khóa">&#128274; Đã khóa</span>
+                                        <span class="small text-muted" title="Đăng ký khóa học để mở khóa">Đã khóa</span>
                                     }
                                 </div>
                             </div>
@@ -111,6 +111,17 @@
                             <div class="small text-muted">Thanh toán từ số dư ví DONET. <a href="/Student/Wallet">Nạp thêm tiền</a></div>
                         }
                     }
+
+                    <form method="post" action="/Student/Courses/ToggleFavorite/@Model.MaKhoaHoc" id="tv2FavoriteForm" class="mt-3">
+                        @Html.AntiForgeryToken()
+                        <button type="submit"
+                                id="tv2FavoriteBtn"
+                                data-course-id="@Model.MaKhoaHoc"
+                                data-favorited="@(Model.DaYeuThich ? "true" : "false")"
+                                class="@(Model.DaYeuThich ? "btn-donet" : "btn-outline-donet") w-100 py-2">
+                            @(Model.DaYeuThich ? "Đã lưu yêu thích ✓" : "Lưu vào yêu thích")
+                        </button>
+                    </form>
                 </div>
                 <div class="border-top pt-3 mt-2 small text-muted">
                     <div>Giá được chốt tại thời điểm mua — không bị ảnh hưởng nếu khóa học đổi giá sau này.</div>

@@ -13,19 +13,20 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 [Area("Student"), Authorize(Roles = Tv1Roles.Student)]
 public sealed class CoursesController(BackendApiClient api) : Controller
 {
-    public async Task<IActionResult> Index(int? monHocId, int? khoiLopId, bool mine = false)
+    public async Task<IActionResult> Index(int? monHocId, int? khoiLopId, bool mine = false, bool fav = false)
     {
         var qs = HttpUtility.ParseQueryString(string.Empty);
         if (monHocId.HasValue) qs["maMonHoc"] = monHocId.Value.ToString();
         if (khoiLopId.HasValue) qs["maKhoiLop"] = khoiLopId.Value.ToString();
         if (mine) qs["chiKhoaCuaToi"] = "true";
+        if (fav) qs["chiYeuThich"] = "true";
         var query = qs.Count > 0 ? "?" + qs : string.Empty;
 
         var res = await api.GetAsync<CourseCatalogDto>($"api/academic/courses{query}");
         if (!res.Success || res.Value == null)
         {
             ViewData["Error"] = res.Error;
-            return View(new CourseCatalogDto([], [], [], null, monHocId, khoiLopId, mine));
+            return View(new CourseCatalogDto([], [], [], null, monHocId, khoiLopId, mine, fav));
         }
         return View(res.Value);
     }
@@ -85,5 +86,30 @@ public sealed class CoursesController(BackendApiClient api) : Controller
         if (!res.Success)
             return StatusCode((int)res.Status, new { error = res.Error });
         return Ok(res.Value);
+    }
+
+    /// <summary>Lưu / Bỏ lưu khóa học yêu thích (hỗ trợ cả AJAX JSON và form POST chuẩn).</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleFavorite(int id)
+    {
+        var res = await api.PostAsync<CourseFavoriteResultDto>($"api/academic/courses/{id}/favorite");
+        var isAjax = string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                     || Request.Headers.Accept.Any(a => a != null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase));
+
+        if (isAjax)
+        {
+            if (!res.Success)
+                return StatusCode((int)res.Status, new { error = res.Error });
+            return Ok(res.Value);
+        }
+
+        if (!res.Success)
+            TempData["Error"] = res.Error;
+        else
+            TempData["Success"] = res.Value?.DaYeuThich == true
+                ? "Đã lưu khóa học vào danh sách yêu thích."
+                : "Đã bỏ khóa học khỏi danh sách yêu thích.";
+
+        return RedirectToAction(nameof(Details), new { id });
     }
 }

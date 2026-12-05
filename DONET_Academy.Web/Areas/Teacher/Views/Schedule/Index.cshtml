@@ -1,11 +1,12 @@
 @model DONET_Academy.Core.Contracts.TeacherSchedulePageDto
 @{
     ViewData["Title"] = "Quản Lý Lịch Rảnh Giảng Dạy 1-1";
-    var defaultStart = DateTime.UtcNow.AddDays(3).ToString("yyyy-MM-ddTHH:mm");
-    var defaultEnd = DateTime.UtcNow.AddDays(3).AddMinutes(90).ToString("yyyy-MM-ddTHH:mm");
+    var vnNow = DateTime.UtcNow.AddHours(7);
+    var defaultStart = vnNow.AddDays(3).ToString("yyyy-MM-ddTHH:mm");
+    var defaultEnd = vnNow.AddDays(3).AddMinutes(90).ToString("yyyy-MM-ddTHH:mm");
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Quản Lý Lịch Rảnh Dạy 1-1</h2>
@@ -40,8 +41,8 @@
                         <tr class="text-muted small">
                             <th>MÃ CA</th>
                             <th>MÔN HỌC</th>
-                            <th>BẮT ĐẦU (UTC)</th>
-                            <th>KẾT THÚC (UTC)</th>
+                            <th>BẮT ĐẦU (GIỜ VN)</th>
+                            <th>KẾT THÚC (GIỜ VN)</th>
                             <th>HỌC PHÍ</th>
                             <th>TRẠNG THÁI</th>
                             <th>HỌC SINH ĐẶT</th>
@@ -62,8 +63,8 @@
                             <tr>
                                 <td class="small fw-semibold">#LR-@s.MaLichRanh</td>
                                 <td class="fw-bold">@s.TenMonHoc</td>
-                                <td class="small">@s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm")</td>
-                                <td class="small">@s.ThoiGianKetThuc.ToString("HH:mm")</td>
+                                <td class="small">@s.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="small">@s.ThoiGianKetThuc.AddHours(7).ToString("HH:mm")</td>
                                 <td class="fw-bold">@s.GiaTien.ToString("N0") đ</td>
                                 <td><span class="badge @badgeClass">@s.TrangThai</span></td>
                                 <td class="small">@(string.IsNullOrWhiteSpace(s.TenHocSinhDat) ? "Chưa có" : s.TenHocSinhDat)</td>
@@ -77,8 +78,8 @@
                                                     data-bs-target="#editSlotModal"
                                                     data-slot-id="@s.MaLichRanh"
                                                     data-subject-id="@s.MaMonHoc"
-                                                    data-start-iso="@s.ThoiGianBatDau.ToString("yyyy-MM-ddTHH:mm")"
-                                                    data-end-iso="@s.ThoiGianKetThuc.ToString("yyyy-MM-ddTHH:mm")"
+                                                    data-start-iso="@s.ThoiGianBatDau.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
+                                                    data-end-iso="@s.ThoiGianKetThuc.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
                                                     data-price="@s.GiaTien.ToString("0")"
                                                     data-rowversion="@s.RowVersionBase64">
                                                 Sửa
@@ -133,11 +134,11 @@
                 </div>
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Thời gian bắt đầu (UTC)</label>
+                        <label class="form-label small fw-bold">Thời gian bắt đầu (Giờ Việt Nam)</label>
                         <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" value="@defaultStart" required />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Thời gian kết thúc (UTC)</label>
+                        <label class="form-label small fw-bold">Thời gian kết thúc (Giờ Việt Nam)</label>
                         <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" value="@defaultEnd" required />
                     </div>
                 </div>
@@ -178,11 +179,11 @@
                 </div>
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Bắt đầu (UTC)</label>
+                        <label class="form-label small fw-bold">Bắt đầu (Giờ Việt Nam)</label>
                         <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" required />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Kết thúc (UTC)</label>
+                        <label class="form-label small fw-bold">Kết thúc (Giờ Việt Nam)</label>
                         <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" required />
                     </div>
                 </div>

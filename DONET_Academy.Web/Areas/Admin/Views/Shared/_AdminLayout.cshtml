@@ -23,8 +23,9 @@
         .admin-nav-item .nav-link {
             color: #E6DDCF;
             border-radius: var(--radius-full);
-            padding: 8px 18px;
-            font-size: 0.92rem;
+            padding: 7px 12px;
+            font-size: 0.86rem;
+            white-space: nowrap;
             transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .admin-nav-item .nav-link:hover {
@@ -47,15 +48,15 @@
         }
     </style>
 </head>
-<body class="bg-body-tertiary">
+<body>
     <header>
-        <nav class="navbar navbar-expand-lg admin-navbar">
-            <div class="container-fluid px-lg-5">
+        <nav class="navbar navbar-expand-xl admin-navbar">
+            <div class="container-fluid px-3 px-xl-4">
                 <!-- Brand Official Lockup with Admin Badge -->
-                <a class="navbar-brand d-flex align-items-center gap-2 me-4" href="/Admin/Dashboard">
-                    <img src="~/images/donet_logo.png" alt="DONET ACADEMY" height="42" />
-                    <span class="badge bg-warning text-dark fw-bold px-2 py-1 ms-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                        ADMIN PORTAL
+                <a class="navbar-brand d-flex align-items-center gap-2 me-3" href="/Admin/Dashboard">
+                    <img src="~/images/donet_logo.png" alt="DONET ACADEMY" height="40" />
+                    <span class="badge bg-warning text-dark fw-bold px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">
+                        ADMIN
                     </span>
                 </a>
 
@@ -65,7 +66,7 @@
 
                 <div class="collapse navbar-collapse" id="adminNavbar">
                     <!-- Navigation Links Admin -->
-                    <ul class="navbar-nav me-auto align-items-lg-center gap-1">
+                    <ul class="navbar-nav me-auto align-items-xl-center gap-1">
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Dashboard" ? "active" : "")" href="/Admin/Dashboard">
                                 Tổng Quan
@@ -73,46 +74,46 @@
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Users" ? "active" : "")" href="/Admin/Users">
-                                Người Dùng & Quyền
+                                Người Dùng
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "TeacherVerifications" ? "active" : "")" href="/Admin/TeacherVerifications">
-                                Duyệt Hồ Sơ GV
+                                Duyệt GV
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Payouts" ? "active" : "")" href="/Admin/Payouts">
-                                Duyệt Rút Tiền
+                                Rút Tiền
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Moderation" ? "active" : "")" href="/Admin/Moderation">
-                                Kiểm Duyệt &amp; Hủy Lịch
+                                Kiểm Duyệt
+                            </a>
+                        </li>
+                        <li class="nav-item admin-nav-item">
+                            <a class="nav-link fw-semibold @(currentController == "Academics" ? "active" : "")" href="/Admin/Academics">
+                                Khảo Thí &amp; XP
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Settings" ? "active" : "")" href="/Admin/Settings">
-                                Cấu Hình Hệ Thống
+                                Cấu Hình
                             </a>
                         </li>
                     </ul>
 
-                    <a class="nav-link" href="/Admin/Academics">Khảo thí và nhiệm vụ</a>
                     <!-- Admin User Bar -->
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle d-none d-xl-inline-block px-3 py-2 rounded-pill">
-                            🟢 Phiên Làm Việc: Bảo Mật SSL
-                        </span>
-
-                        <a href="/" class="btn btn-sm btn-outline-light rounded-pill px-3 py-1 fw-semibold small" target="_blank" title="Mở cổng học sinh/giáo viên trong tab mới">
-                            Xem Cổng Người Dùng ↗
+                    <div class="d-flex align-items-center gap-2 mt-2 mt-xl-0">
+                        <a href="/" class="btn btn-sm btn-outline-light rounded-pill px-3 py-1 fw-semibold small text-nowrap" target="_blank" title="Mở cổng học sinh/giáo viên trong tab mới">
+                            Cổng Người Dùng
                         </a>
 
                         <div class="dropdown">
-                            <button class="btn btn-dark border border-secondary rounded-pill d-flex align-items-center gap-2 p-1 pe-3 shadow-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="btn btn-dark border border-secondary rounded-pill d-flex align-items-center gap-2 p-1 pe-3 shadow-sm dropdown-toggle text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <span class="badge bg-warning text-dark rounded-circle p-2">AD</span>
-                                <span class="fw-semibold small text-white">Quản Trị Viên</span>
+                                <span class="fw-semibold small text-white">Quản Trị</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
                                 <li><a class="dropdown-item small" href="/Admin/Settings">Cài Đặt Hệ Thống</a></li>
@@ -127,9 +128,13 @@
     </header>
 
     <main role="main" class="pb-5 pt-3 page-transition-container">
-        @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
-        @if (TempData["Error"] is string fail) { <div class="alert alert-danger">@fail</div> }
-        @if (ViewData["Error"] is string viewError) { <div class="alert alert-danger">@viewError</div> }
+        @if (TempData["Success"] is string ok) { <div class="container-donet-wide mb-3"><div class="alert alert-success border-0 shadow-sm rounded-4 mb-0">@ok</div></div> }
+        @if (TempData["Error"] is string fail) { <div class="container-donet-wide mb-3"><div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@fail</div></div> }
+        @if (ViewData["Error"] is string viewError && !string.IsNullOrWhiteSpace(viewError))
+        {
+            ViewData["_LayoutErrorRendered"] = true;
+            <div class="container-donet-wide mb-3"><div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@viewError</div></div>
+        }
         @RenderBody()
     </main>
 

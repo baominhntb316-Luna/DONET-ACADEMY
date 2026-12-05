@@ -85,12 +85,17 @@ public sealed class CourseService(
                     .ToList()))
             .ToList();
 
-    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, CancellationToken ct = default)
+    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, CancellationToken ct = default)
     {
         var myCourseIds = await db.DangKyKhoaHocs.AsNoTracking()
             .Where(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.TrangThai)
             .Select(d => d.MaKhoaHoc)
             .ToListAsync(ct);
+
+        var favoriteCourseIds = (await db.KhoaHocYeuThichs.AsNoTracking()
+            .Where(f => f.MaHoSoHocSinh == maHoSoHocSinh)
+            .Select(f => f.MaKhoaHoc)
+            .ToListAsync(ct)).ToHashSet();
 
         // Khóa chưa có bài nào (đang biên soạn) không hiện cho người chưa sở hữu: tránh bán khóa rỗng.
         var query = db.KhoaHocTriThucs.AsNoTracking()
@@ -98,6 +103,7 @@ public sealed class CourseService(
         if (maMonHoc.HasValue) query = query.Where(k => k.MaMonHoc == maMonHoc.Value);
         if (maKhoiLop.HasValue) query = query.Where(k => k.MaKhoiLop == maKhoiLop.Value || k.MaKhoiLop == null);
         if (chiKhoaCuaToi) query = query.Where(k => myCourseIds.Contains(k.MaKhoaHoc));
+        if (chiYeuThich) query = query.Where(k => favoriteCourseIds.Contains(k.MaKhoaHoc));
 
         var rows = await query
             .OrderByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc)
@@ -124,7 +130,7 @@ public sealed class CourseService(
             var enrolled = myCourseIds.Contains(r.MaKhoaHoc);
             var pct = enrolled ? Tv2Shared.Percent(doneByCourse.GetValueOrDefault(r.MaKhoaHoc), r.SoBai) : 0;
             return new CourseListItemDto(r.MaKhoaHoc, r.TenKhoaHoc, r.MoTa, r.MaMonHoc, r.TenMon, r.MaKhoiLop, r.TenKhoi,
-                r.GiaTien, r.HinhAnh, r.SoChuong, r.SoBai, r.TongPhut, enrolled, pct);
+                r.GiaTien, r.HinhAnh, r.SoChuong, r.SoBai, r.TongPhut, enrolled, pct, favoriteCourseIds.Contains(r.MaKhoaHoc));
         }).ToList();
 
         var subjects = await db.MonHocs.AsNoTracking()
@@ -141,7 +147,7 @@ public sealed class CourseService(
             .Select(h => h.MaKhoiLop)
             .FirstOrDefaultAsync(ct);
 
-        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi);
+        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich);
     }
 
     public async Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
@@ -160,6 +166,9 @@ public sealed class CourseService(
         var total = outline.Sum(c => c.BaiHocs.Count);
         var done = outline.Sum(c => c.BaiHocs.Count(b => b.DaHoanThanh));
 
+        var isFavorite = await db.KhoaHocYeuThichs.AsNoTracking()
+            .AnyAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
+
         return Tv2ServiceResult<CourseDetailDto>.Ok(new CourseDetailDto(
             course.MaKhoaHoc,
             course.TenKhoaHoc,
@@ -175,7 +184,40 @@ public sealed class CourseService(
             total,
             Tv2Shared.Percent(done, total),
             course.ChuongHocs.SelectMany(c => c.BaiHocs).Sum(b => b.ThoiLuongPhut),
-            outline));
+            outline,
+            isFavorite));
+    }
+
+    public async Task<Tv2ServiceResult<CourseFavoriteResultDto>> ToggleFavoriteAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
+    {
+        var courseExists = await db.KhoaHocTriThucs.AsNoTracking().AnyAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
+        if (!courseExists)
+            return Tv2ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
+
+        var existing = await db.KhoaHocYeuThichs
+            .FirstOrDefaultAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
+
+        bool nowFavorite;
+        if (existing != null)
+        {
+            db.KhoaHocYeuThichs.Remove(existing);
+            nowFavorite = false;
+        }
+        else
+        {
+            db.KhoaHocYeuThichs.Add(new KhoaHocYeuThich
+            {
+                MaHoSoHocSinh = maHoSoHocSinh,
+                MaKhoaHoc = maKhoaHoc,
+                NgayLuu = DateTime.UtcNow
+            });
+            nowFavorite = true;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Tv2ServiceResult<CourseFavoriteResultDto>.Ok(
+            new CourseFavoriteResultDto(maKhoaHoc, nowFavorite),
+            nowFavorite ? "Đã lưu khóa học vào danh sách yêu thích." : "Đã bỏ lưu khỏi danh sách yêu thích.");
     }
 
     public async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)

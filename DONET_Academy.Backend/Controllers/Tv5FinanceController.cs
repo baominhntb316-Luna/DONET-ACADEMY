@@ -12,8 +12,9 @@ namespace DONET_Academy.Backend.Controllers;
 [ApiController, Route("api/tv5"), Authorize]
 public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService wallets, IRevenueReportService reports, ICurrentUserService current, IWebHostEnvironment env, IConfiguration config) : ControllerBase
 {
-    private bool DemoEnabled => env.IsDevelopment() && !db.Database.IsRelational() && config.GetValue<bool>("Tv1:SeedDemo");
-    private IActionResult DemoUnavailable() => StatusCode(503,new { success=false,message="Chỉ hỗ trợ mô phỏng tiền trong InMemoryDemo. Chưa kết nối cổng thanh toán/ngân hàng thật." });
+    // Mở nạp/rút VietQR Sandbox ở môi trường Development cho cả InMemoryDemo và SQL Server thật (đã được duyệt ở P2)
+    private bool DemoEnabled => env.IsDevelopment() && config.GetValue<bool>("Tv1:SeedDemo");
+    private IActionResult DemoUnavailable() => StatusCode(503, new { success = false, message = "Cổng thanh toán Sandbox chỉ hoạt động trong môi trường Development." });
     [HttpGet("student/wallet"), Authorize(Roles=Tv1Roles.Student)]
     public async Task<IActionResult> StudentWallet(CancellationToken ct)
     {
@@ -76,7 +77,7 @@ public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService
         return Ok(await wallets.DuyetLenhRutTienAsync(id,r.Approve,r.Note,ct));
     }
     [HttpGet("admin/revenue"), Authorize(Roles=Tv1Roles.Admin)]
-    public async Task<IActionResult> AdminRevenue(CancellationToken ct) => Ok(await reports.GetAdminRevenueSummaryAsync(ct:ct));
+    public async Task<IActionResult> AdminRevenue([FromQuery] int? thang, [FromQuery] int? nam, CancellationToken ct = default) => Ok(await reports.GetAdminRevenueSummaryAsync(thang, nam, ct));
     [HttpGet("teacher/revenue"), Authorize(Roles=Tv1Roles.Teacher)]
-    public async Task<IActionResult> TeacherRevenue(CancellationToken ct) => Ok(await reports.GetTeacherRevenueSummaryAsync(current.GetCurrentTeacherId(),ct:ct));
+    public async Task<IActionResult> TeacherRevenue([FromQuery] int? thang, [FromQuery] int? nam, CancellationToken ct = default) => Ok(await reports.GetTeacherRevenueSummaryAsync(current.GetCurrentTeacherId(), thang, nam, ct));
 }

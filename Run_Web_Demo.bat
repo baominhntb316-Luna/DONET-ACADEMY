@@ -1,48 +1,74 @@
 @echo off
-chcp 65001 > nul
+setlocal
 cd /d "%~dp0"
-title DONET ACADEMY - Khởi Chạy 2 Host Backend & Frontend (evolve_01)
+title DONET ACADEMY - Khoi chay 2 Host Backend va Frontend (evolve_01)
 cls
 echo ===============================================================================
-echo                DONET ACADEMY — KIẾN TRÚC 2 HOST TÁCH BIỆT (evolve_01)
-echo      Host 1: DONET_Academy.Backend (API + DB Auto-Detect) — http://localhost:5129
-echo      Host 2: DONET_Academy.Web (Frontend MVC BFF)        — http://localhost:5128
+echo                DONET ACADEMY - KIEN TRUC 2 HOST TACH BIET (evolve_01)
+echo      Host 1: DONET_Academy.Backend (API + DB Auto-Detect) - http://localhost:5129
+echo      Host 2: DONET_Academy.Web (Frontend MVC BFF)        - http://localhost:5128
 echo ===============================================================================
 echo.
 
-echo [1/3] Đang kiểm tra môi trường .NET 10 SDK...
+echo [1/4] Dang kiem tra moi truong .NET 10 SDK...
 where dotnet >nul 2>nul
 if errorlevel 1 (
-    echo [LỖI] Máy tính chưa cài đặt .NET 10 SDK!
-    echo Vui lòng tải miễn phí tại: https://dotnet.microsoft.com/download
-    pause
+    echo [LOI] May tinh chua cai dat .NET 10 SDK!
+    echo Vui long tai mien phi tai: https://dotnet.microsoft.com/download
+    if not "%DONET_NO_BROWSER%"=="1" pause
     exit /b 1
 )
 
-REM Thiết lập biến môi trường demo cục bộ (chỉ dùng cho Development khi user chưa tự cấu hình)
+rem Dung cu phap set "VAR=VALUE" de cmd.exe KHONG them dau cach thua vao cuoi bien
+set "ASPNETCORE_ENVIRONMENT=Development"
+set "Backend__BaseUrl=http://localhost:5129/"
 if "%Tv1__AdminEmail%"=="" set "Tv1__AdminEmail=admin@donet.academy"
 if "%Tv1__AdminPassword%"=="" set "Tv1__AdminPassword=Admin@2026!"
 if "%Tv1__DemoPassword%"=="" set "Tv1__DemoPassword=Demo@2026!"
 
-echo [2/3] Đang khởi động đồng thời Backend API (5129) và Frontend MVC (5128)...
-start "DONET Backend API (5129)" cmd /k "set ASPNETCORE_ENVIRONMENT=Development && set Tv1__AdminEmail=%Tv1__AdminEmail% && set Tv1__AdminPassword=%Tv1__AdminPassword% && set Tv1__DemoPassword=%Tv1__DemoPassword% && dotnet run --project DONET_Academy.Backend --no-launch-profile --urls http://localhost:5129"
-timeout /t 3 /nobreak > nul
-start "DONET Frontend MVC (5128)" cmd /k "set ASPNETCORE_ENVIRONMENT=Development && set Backend__BaseUrl=http://localhost:5129/ && dotnet run --project DONET_Academy.Web --launch-profile http"
+echo [2/4] Dang don tien trinh demo cu (neu co) va bien dich DONET_Academy.slnx...
+taskkill /F /IM DONET_Academy.Backend.exe >nul 2>nul
+taskkill /F /IM DONET_Academy.Web.exe >nul 2>nul
+dotnet build DONET_Academy.slnx
+if errorlevel 1 (
+    echo.
+    echo [LOI] Build du an that bai. Vui long kiem tra thong bao loi o tren.
+    if not "%DONET_NO_BROWSER%"=="1" pause
+    exit /b 1
+)
 
-echo [3/3] Đang mở trình duyệt web tại http://localhost:5128 ...
-timeout /t 3 /nobreak > nul
-start "" "http://localhost:5128"
+echo.
+echo [3/4] Dang khoi dong Backend API port 5129 va cho san sang...
+start "DONET Backend API - 5129" cmd /k dotnet run --project DONET_Academy.Backend --no-build --no-launch-profile --urls http://localhost:5129
+
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 40;$i++){ try{ $r=Invoke-WebRequest -Uri 'http://localhost:5129/api/public/home' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -lt 500){ $ok=$true; break } } catch{}; Start-Sleep -Milliseconds 500 }; if(-not $ok){ exit 1 }"
+if errorlevel 1 (
+    echo [CANH BAO] Backend API port 5129 chua phan hoi sau 20 giay. Hay kiem tra cua so DONET Backend API.
+) else (
+    echo     - Backend API port 5129 da san sang!
+)
+
+echo [4/4] Dang khoi dong Frontend MVC port 5128 va cho san sang...
+start "DONET Frontend MVC - 5128" cmd /k dotnet run --project DONET_Academy.Web --no-build --no-launch-profile --urls http://localhost:5128
+
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ try{ $r=Invoke-WebRequest -Uri 'http://localhost:5128/' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -lt 500){ $ok=$true; break } } catch{}; Start-Sleep -Milliseconds 500 }; if(-not $ok){ exit 1 }"
+if errorlevel 1 (
+    echo [CANH BAO] Frontend MVC port 5128 chua phan hoi kip, vui long F5 trinh duyet sau vai giay.
+) else (
+    echo     - Frontend MVC port 5128 da san sang!
+    if not "%DONET_NO_BROWSER%"=="1" start "" "http://localhost:5128"
+)
 
 echo.
 echo -------------------------------------------------------------------------------
-echo    Cổng Người dùng (Web):    http://localhost:5128
-echo    Cổng Quản trị (Admin):    http://localhost:5128/Admin
+echo    Cong Nguoi dung (Web):    http://localhost:5128
+echo    Cong Quan tri (Admin):    http://localhost:5128/Admin
 echo    Backend API Host:         http://localhost:5129
 echo.
-echo    Tài khoản Demo (chỉ hiệu lực ở Development):
-echo      - Học sinh:   an.student@donet.academy    / %Tv1__DemoPassword%
-echo      - Giáo viên:  binh.teacher@donet.academy  / %Tv1__DemoPassword%
-echo      - Quản trị:   %Tv1__AdminEmail%           / %Tv1__AdminPassword%
+echo    Tai khoan Demo (chi hieu luc o Development):
+echo      - Hoc sinh:   an.student@donet.academy    / %Tv1__DemoPassword%
+echo      - Giao vien:  binh.teacher@donet.academy  / %Tv1__DemoPassword%
+echo      - Quan tri:   %Tv1__AdminEmail%           / %Tv1__AdminPassword%
 echo -------------------------------------------------------------------------------
 echo.
-pause
+if not "%DONET_NO_BROWSER%"=="1" pause
