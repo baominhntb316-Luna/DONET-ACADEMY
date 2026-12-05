@@ -18,11 +18,15 @@ if (mode == "Auto")
     if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Auto chỉ dùng Development.");
     try
     {
-        var cs = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection")) { ConnectTimeout=2 };
+        var cs = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"))
+        {
+            InitialCatalog = "master",
+            ConnectTimeout = 8
+        };
         using var conn=new Microsoft.Data.SqlClient.SqlConnection(cs.ConnectionString);
         conn.Open(); demo=false;
     }
-    catch { demo=true; }
+    catch (Microsoft.Data.SqlClient.SqlException ex) { Console.Error.WriteLine($"SQL Server unavailable ({ex.Number}); Development Auto uses InMemoryDemo."); demo=true; }
 }
 else if (mode is not ("SqlServer" or "InMemoryDemo")) throw new InvalidOperationException("DatabaseProvider:Mode không hợp lệ.");
 if (demo && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("InMemoryDemo chỉ dùng Development.");
@@ -67,7 +71,7 @@ if (!demo)
     Console.ForegroundColor = ConsoleColor.Green;
     Console.WriteLine("================================================================================");
     Console.WriteLine(" [DONET BACKEND API] ĐÃ KẾT NỐI SQL SERVER THÀNH CÔNG!");
-    Console.WriteLine(" [Cơ sở dữ liệu] 55 thực thể UML đang lưu trữ trực tiếp vào SQL Server.");
+    Console.WriteLine(" [Cơ sở dữ liệu] EF Core SQL Server / migrations.");
     Console.WriteLine("================================================================================");
     Console.ResetColor();
 }
