@@ -13,11 +13,40 @@ public static class Tv1Seed
         var db = provider.GetRequiredService<ApplicationDbContext>();
         var users = provider.GetRequiredService<UserManager<ApplicationUser>>();
         var roles = provider.GetRequiredService<RoleManager<ApplicationRole>>();
-        if (!db.Database.IsRelational() || config.GetValue<bool>("Tv1:CreateSchema"))
+        if (!db.Database.IsRelational())
             await db.Database.EnsureCreatedAsync();
+        else
+        {
+            if (!db.Database.GetMigrations().Any())
+                throw new InvalidOperationException("Chưa có migration. Chạy scripts/New-P3Migration.ps1 trước khi dùng SQL Server.");
+            if (config.GetValue<bool>("Tv1:CreateSchema"))
+            {
+                if (!development) throw new InvalidOperationException("Production: áp dụng migration đã review trước khi khởi động.");
+                // Never migrate an old EnsureCreated database over existing tables.
+                if (await db.Database.CanConnectAsync() && !(await db.Database.GetAppliedMigrationsAsync()).Any())
+                {
+                    await db.Database.OpenConnectionAsync();
+                    try
+                    {
+                        await using var cmd = db.Database.GetDbConnection().CreateCommand();
+                        cmd.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> '__EFMigrationsHistory'";
+                        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0)
+                            throw new InvalidOperationException("Database cũ chưa có lịch sử migration. Sao lưu và dùng database mới (DONET_Academy_V2_DB); không xóa dữ liệu cũ.");
+                    }
+                    finally { await db.Database.CloseConnectionAsync(); }
+                }
+                await db.Database.MigrateAsync();
+            }
+            else if ((await db.Database.GetPendingMigrationsAsync()).Any())
+                throw new InvalidOperationException("Database chưa được cập nhật migration.");
+        }
+
+        await using var seedTransaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        ReferenceDataSeeder.Seed(db);
         if (development && config.GetValue<bool>("Tv1:SeedDemo"))
         {
-            DemoDataSeeder.Seed(db);
+            DevDemoDataSeeder.Seed(db);
             if (!await db.GoiPremiums.AnyAsync())
             {
                 db.GoiPremiums.AddRange(
@@ -32,7 +61,7 @@ public static class Tv1Seed
             if (!await db.VaiTros.AnyAsync(x => x.TenVaiTro == name)) db.VaiTros.Add(new VaiTro { TenVaiTro = name });
         }
         await db.SaveChangesAsync();
-        // Không đặt mật khẩu mặc định hoặc tự động kích hoạt tài khoản mẫu trong SQL.
+        // No default passwords. Demo accounts are development-only.
         var adminEmail = config["Tv1:AdminEmail"];
         var adminPassword = config["Tv1:AdminPassword"];
         if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword) && await users.FindByEmailAsync(adminEmail) == null)
@@ -65,6 +94,7 @@ public static class Tv1Seed
                 Ensure(await users.AddToRoleAsync(user, role));
             }
         }
+        if (seedTransaction != null) await seedTransaction.CommitAsync();
     }
     private static void Ensure(IdentityResult result)
     {

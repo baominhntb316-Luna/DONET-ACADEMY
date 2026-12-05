@@ -13,62 +13,15 @@ namespace DONET_Academy.Infrastructure.Data
     /// </summary>
     public static class Tv2DemoSeeder
     {
-        private const string Marker = "Ngữ văn";
 
         public static void Seed(ApplicationDbContext context)
         {
-            if (!context.KhoiLops.Any()) return;                       // seed gốc chưa chạy
-            if (context.MonHocs.Any(m => m.TenMonHoc == Marker)) return; // đã seed TV2
-
+            if (!context.KhoiLops.Any()) return;
+            if (context.KhoaHocTriThucs.Any(x => x.TenKhoaHoc == "Nhập môn Luyện thi THPT: Phương pháp học & Lộ trình 3 năm")) return;
             var k10 = context.KhoiLops.FirstOrDefault(k => k.ThuTu == 10);
             var k12 = context.KhoiLops.FirstOrDefault(k => k.ThuTu == 12);
-
-            // 1. Nhóm môn cho các môn có sẵn + thêm môn Ngữ văn (D01 cần Văn)
-            foreach (var m in context.MonHocs.ToList())
-            {
-                m.NhomMon = m.TenMonHoc switch
-                {
-                    "Toán học" or "Vật lí" or "Hóa học" or "Sinh học" => "Tự nhiên",
-                    "Tiếng Anh" => "Ngoại ngữ",
-                    _ => m.NhomMon ?? "Khác"
-                };
-                m.TrangThai = true;
-            }
-            var mVan = new MonHoc { TenMonHoc = Marker, MoTa = "Nghị luận xã hội, Nghị luận văn học, Đọc hiểu", KhoiLop = k12, IconName = "bi-journal-text", NhomMon = "Xã hội", TrangThai = true };
-            context.MonHocs.Add(mVan);
-            context.SaveChanges();
-
             int Mon(string ten) => context.MonHocs.Where(m => m.TenMonHoc == ten).Select(m => m.MaMonHoc).First();
-            var toan = Mon("Toán học"); var li = Mon("Vật lí"); var hoa = Mon("Hóa học");
-            var sinh = Mon("Sinh học"); var anh = Mon("Tiếng Anh"); var van = mVan.MaMonHoc;
-
-            // 2. Tổ hợp mặc định: đảm bảo đủ 3 môn + thứ tự (B00, D01 trước đây chưa gắn môn)
-            void DamBaoToHop(string ten, params int[] monIds)
-            {
-                var th = context.ToHopMons.FirstOrDefault(t => t.TenToHop == ten && t.Loai == LoaiToHop.MacDinh);
-                if (th == null) return;
-                th.TrangThai = true;
-                var hienCo = context.ToHop_MonHocs.Where(x => x.MaToHopMon == th.MaToHopMon).ToList();
-                for (int i = 0; i < monIds.Length; i++)
-                {
-                    var row = hienCo.FirstOrDefault(x => x.MaMonHoc == monIds[i]);
-                    if (row == null)
-                        context.ToHop_MonHocs.Add(new ToHop_MonHoc { MaToHopMon = th.MaToHopMon, MaMonHoc = monIds[i], ThuTu = i + 1 });
-                    else
-                        row.ThuTu = i + 1;
-                }
-            }
-            DamBaoToHop("A00", toan, li, hoa);
-            DamBaoToHop("B00", toan, hoa, sinh);
-            DamBaoToHop("D01", toan, van, anh);
-
-            var a01 = new ToHopMon { TenToHop = "A01", MoTa = "Khối Kỹ thuật (Toán - Lí - Anh)", Loai = LoaiToHop.MacDinh, TrangThai = true };
-            context.ToHopMons.Add(a01);
-            context.SaveChanges();
-            context.ToHop_MonHocs.AddRange(
-                new ToHop_MonHoc { MaToHopMon = a01.MaToHopMon, MaMonHoc = toan, ThuTu = 1 },
-                new ToHop_MonHoc { MaToHopMon = a01.MaToHopMon, MaMonHoc = li, ThuTu = 2 },
-                new ToHop_MonHoc { MaToHopMon = a01.MaToHopMon, MaMonHoc = anh, ThuTu = 3 });
+            var toan = Mon("Toán học"); var van = Mon("Ngữ văn");
 
             // 3. Nội dung bài học có sẵn (trước đây trống)
             foreach (var b in context.BaiHocs.Where(b => b.NoiDung == null).ToList())

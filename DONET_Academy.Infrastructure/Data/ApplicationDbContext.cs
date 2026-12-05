@@ -10,7 +10,8 @@ namespace DONET_Academy.Infrastructure.Data
         {
         }
 
-        // 55 DbSets
+        public DbSet<KhoaHocYeuThich> KhoaHocYeuThichs => Set<KhoaHocYeuThich>();
+        // 55 original DbSets
         public DbSet<TaiKhoan> TaiKhoans => Set<TaiKhoan>();
         public DbSet<VaiTro> VaiTros => Set<VaiTro>();
         public DbSet<TaiKhoan_VaiTro> TaiKhoan_VaiTros => Set<TaiKhoan_VaiTro>();
@@ -30,7 +31,6 @@ namespace DONET_Academy.Infrastructure.Data
         public DbSet<BaiHoc> BaiHocs => Set<BaiHoc>();
         public DbSet<DangKyKhoaHoc> DangKyKhoaHocs => Set<DangKyKhoaHoc>();
         public DbSet<TienDoBaiHoc> TienDoBaiHocs => Set<TienDoBaiHoc>();
-        public DbSet<KhoaHocYeuThich> KhoaHocYeuThichs => Set<KhoaHocYeuThich>();
 
         public DbSet<LichRanhGiaoVien> LichRanhGiaoViens => Set<LichRanhGiaoVien>();
         public DbSet<ChinhSachHuy> ChinhSachHuys => Set<ChinhSachHuy>();
@@ -93,7 +93,6 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<GiaoVien_MonHoc>().HasKey(x => new { x.MaHoSoGiaoVien, x.MaMonHoc });
             builder.Entity<Vote>().HasKey(x => new { x.MaBaiDang, x.MaNguoiDung });
             builder.Entity<TheoDoi>().HasKey(x => new { x.MaHoSoHocSinh, x.MaHoSoGiaoVien });
-            builder.Entity<KhoaHocYeuThich>().HasKey(x => new { x.MaHoSoHocSinh, x.MaKhoaHoc });
 
             // Explicit 1-to-1 Relationships
             builder.Entity<TaiKhoan>()
@@ -114,7 +113,7 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<NguoiDung>()
                 .HasOne(n => n.ViTien)
                 .WithOne(v => v.NguoiDung)
-                .HasForeignKey<ViTien>(v => v.MaNguoiDung);
+                .HasForeignKey<ViTien>(v => v.MaNguoiDung).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<HoSoHocSinh>()
                 .HasOne(h => h.QuotaAI)
@@ -124,32 +123,32 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<DatLich>()
                 .HasOne(d => d.PhienHoc1V1)
                 .WithOne(p => p.DatLich)
-                .HasForeignKey<PhienHoc1V1>(p => p.MaDatLich);
+                .HasForeignKey<PhienHoc1V1>(p => p.MaDatLich).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<DatLich>()
                 .HasOne(d => d.KhoanTamGiu)
                 .WithOne(k => k.DatLich)
-                .HasForeignKey<KhoanTamGiu>(k => k.MaDatLich);
+                .HasForeignKey<KhoanTamGiu>(k => k.MaDatLich).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<DatLich>()
                 .HasOne(d => d.YeuCauHuyBuoi)
                 .WithOne(y => y.DatLich)
-                .HasForeignKey<YeuCauHuyBuoi>(y => y.MaDatLich);
+                .HasForeignKey<YeuCauHuyBuoi>(y => y.MaDatLich).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<DatLich>()
                 .HasOne(d => d.DanhGia)
                 .WithOne(dg => dg.DatLich)
-                .HasForeignKey<DanhGia>(dg => dg.MaDatLich);
+                .HasForeignKey<DanhGia>(dg => dg.MaDatLich).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<YeuCauHuyBuoi>()
                 .HasOne(y => y.HoanTien)
                 .WithOne(h => h.YeuCauHuyBuoi)
-                .HasForeignKey<HoanTien>(h => h.MaYeuCauHuy);
+                .HasForeignKey<HoanTien>(h => h.MaYeuCauHuy).OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<KhoanTamGiu>()
                 .HasOne(k => k.PhanChiaDoanhThu)
                 .WithOne(p => p.KhoanTamGiu)
-                .HasForeignKey<PhanChiaDoanhThu>(p => p.MaKhoanTamGiu);
+                .HasForeignKey<PhanChiaDoanhThu>(p => p.MaKhoanTamGiu).OnDelete(DeleteBehavior.Restrict);
 
             // Optimistic Concurrency with RowVersion
             builder.Entity<ViTien>().Property(p => p.RowVersion).IsRowVersion();
