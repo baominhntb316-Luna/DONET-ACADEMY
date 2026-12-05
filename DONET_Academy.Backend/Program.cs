@@ -46,7 +46,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
 }).AddRoles<ApplicationRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddSignInManager().AddDefaultTokenProviders();
 builder.Services.AddAuthentication("Tv1Bearer").AddBearerToken("Tv1Bearer", o =>
 {
-    o.BearerTokenExpiration = TimeSpan.FromMinutes(30);
+    o.BearerTokenExpiration = TimeSpan.FromHours(3);
 });
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();

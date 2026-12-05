@@ -2,8 +2,8 @@
 @{
     ViewData["Title"] = "Quản Lý Lịch Rảnh Giảng Dạy 1-1";
     var vnNow = DateTime.UtcNow.AddHours(7);
-    var defaultStart = vnNow.AddDays(3).ToString("yyyy-MM-ddTHH:mm");
-    var defaultEnd = vnNow.AddDays(3).AddMinutes(90).ToString("yyyy-MM-ddTHH:mm");
+    var defaultStart = vnNow.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm");
+    var defaultEnd = vnNow.AddMinutes(120).ToString("yyyy-MM-ddTHH:mm");
 }
 
 <div class="container-donet-wide py-4">
@@ -132,16 +132,17 @@
                         }
                     </select>
                 </div>
-                <div class="row g-3 mb-3">
+                <div class="row g-3 mb-2">
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Thời gian bắt đầu (Giờ Việt Nam)</label>
-                        <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" value="@defaultStart" required />
+                        <input type="datetime-local" name="thoiGianBatDau" step="60" class="form-control input-apple" value="@defaultStart" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Thời gian kết thúc (Giờ Việt Nam)</label>
-                        <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" value="@defaultEnd" required />
+                        <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" value="@defaultEnd" required />
                     </div>
                 </div>
+                <div class="form-text small text-muted mb-3" data-slot-sync-preview></div>
                 <div class="mb-4">
                     <label class="form-label small fw-bold">Học phí mỗi buổi (VNĐ)</label>
                     <input type="number" name="giaTien" class="form-control input-apple" value="180000" min="50000" step="10000" required />
@@ -177,16 +178,17 @@
                         }
                     </select>
                 </div>
-                <div class="row g-3 mb-3">
+                <div class="row g-3 mb-2">
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Bắt đầu (Giờ Việt Nam)</label>
-                        <input type="datetime-local" name="thoiGianBatDau" class="form-control input-apple" required />
+                        <input type="datetime-local" name="thoiGianBatDau" step="60" class="form-control input-apple" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Kết thúc (Giờ Việt Nam)</label>
-                        <input type="datetime-local" name="thoiGianKetThuc" class="form-control input-apple" required />
+                        <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" required />
                     </div>
                 </div>
+                <div class="form-text small text-muted mb-3" data-slot-sync-preview></div>
                 <div class="mb-4">
                     <label class="form-label small fw-bold">Học phí (VNĐ)</label>
                     <input type="number" name="giaTien" class="form-control input-apple" min="50000" step="10000" required />

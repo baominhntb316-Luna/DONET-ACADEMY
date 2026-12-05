@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
@@ -16,16 +17,40 @@ public sealed class CommunityService(
     INotificationService notificationService,
     ILogger<CommunityService> logger) : ICommunityService
 {
-    private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung)
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> _postVoteLocks = new();
+
+    private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung, string? linkLienKet = null)
     {
         try
         {
-            await notificationService.TaoThongBaoAsync(maNguoiDung, tieuDe, noiDung);
+            await notificationService.TaoThongBaoAsync(maNguoiDung, tieuDe, noiDung, linkLienKet);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Không thể gửi thông báo tới người dùng #{UserId}", maNguoiDung);
         }
+    }
+
+    private static DateTime EnsureUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
+    private async Task<bool> IsAdminUserAsync(int maNguoiDung, int? maTaiKhoan, CancellationToken ct)
+    {
+        if (maTaiKhoan.HasValue && await (
+                from link in db.TaiKhoan_VaiTros.AsNoTracking()
+                join role in db.VaiTros.AsNoTracking() on link.MaVaiTro equals role.MaVaiTro
+                where link.MaTaiKhoan == maTaiKhoan.Value && role.TenVaiTro == Tv1Roles.Admin
+                select link).AnyAsync(ct))
+        {
+            return true;
+        }
+
+        return await (
+            from user in db.Users.AsNoTracking()
+            join link in db.UserRoles.AsNoTracking() on user.Id equals link.UserId
+            join role in db.Roles.AsNoTracking() on link.RoleId equals role.Id
+            where user.MaNguoiDung == maNguoiDung && role.Name == Tv1Roles.Admin
+            select link).AnyAsync(ct);
     }
 
     private static string Truncate(string text, int maxLen = 220)
@@ -75,7 +100,7 @@ public sealed class CommunityService(
                 p.NguoiDung?.HoTen ?? "Thành viên DONET",
                 p.TieuDe,
                 Truncate(p.NoiDung),
-                p.NgayDang,
+                EnsureUtc(p.NgayDang),
                 p.LuotXem,
                 voteSum,
                 commentCount,
@@ -120,7 +145,7 @@ public sealed class CommunityService(
                 c.MaNguoiDung,
                 c.NguoiDung?.HoTen ?? "Thành viên DONET",
                 c.NoiDung,
-                c.NgayBinhLuan,
+                EnsureUtc(c.NgayBinhLuan),
                 currentUserId.HasValue && c.MaNguoiDung == currentUserId.Value))
             .ToList();
 
@@ -130,7 +155,7 @@ public sealed class CommunityService(
             post.NguoiDung?.HoTen ?? "Thành viên DONET",
             post.TieuDe,
             post.NoiDung,
-            post.NgayDang,
+            EnsureUtc(post.NgayDang),
             post.LuotXem,
             voteSum,
             userVote,
@@ -172,7 +197,7 @@ public sealed class CommunityService(
                 author.HoTen,
                 post.TieuDe,
                 Truncate(post.NoiDung),
-                post.NgayDang,
+                EnsureUtc(post.NgayDang),
                 0, 0, 0, 0, true),
             "Đăng bài viết cộng đồng thành công!",
             201);
@@ -243,11 +268,12 @@ public sealed class CommunityService(
         {
             await SafeNotifyAsync(post.MaNguoiDung,
                 "Bài viết của bạn có bình luận mới",
-                $"{author.HoTen} vừa bình luận trong bài viết \"{Truncate(post.TieuDe, 80)}\".");
+                $"{author.HoTen} vừa bình luận trong bài viết \"{Truncate(post.TieuDe, 80)}\".",
+                $"/Student/Community/Details/{maBaiDang}");
         }
 
         return Tv4ServiceResult<CommentDto>.Ok(
-            new CommentDto(comment.MaBinhLuan, comment.MaBaiDang, comment.MaNguoiDung, author.HoTen, comment.NoiDung, comment.NgayBinhLuan, true),
+            new CommentDto(comment.MaBinhLuan, comment.MaBaiDang, comment.MaNguoiDung, author.HoTen, comment.NoiDung, EnsureUtc(comment.NgayBinhLuan), true),
             "Đã đăng bình luận.",
             201);
     }
@@ -270,37 +296,53 @@ public sealed class CommunityService(
         if (request.DiemVote != 1 && request.DiemVote != -1)
             return Tv4ServiceResult<VoteResultDto>.Fail("Giá trị vote phải là +1 hoặc -1.", 400);
 
-        var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
-        if (post == null)
-            return Tv4ServiceResult<VoteResultDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
-
-        var existing = await db.Votes.FindAsync([maBaiDang, maNguoiDung], ct);
-        int finalUserVote;
-
-        if (existing == null)
+        var postLock = _postVoteLocks.GetOrAdd(maBaiDang, _ => new SemaphoreSlim(1, 1));
+        await postLock.WaitAsync(ct);
+        try
         {
-            db.Votes.Add(new Vote { MaBaiDang = maBaiDang, MaNguoiDung = maNguoiDung, DiemVote = request.DiemVote });
-            finalUserVote = request.DiemVote;
+            await using var tx = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+
+            var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
+            if (post == null)
+                return Tv4ServiceResult<VoteResultDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
+
+            var existing = await db.Votes.FindAsync([maBaiDang, maNguoiDung], ct);
+            int finalUserVote;
+
+            if (existing == null)
+            {
+                db.Votes.Add(new Vote { MaBaiDang = maBaiDang, MaNguoiDung = maNguoiDung, DiemVote = request.DiemVote });
+                finalUserVote = request.DiemVote;
+            }
+            else if (existing.DiemVote == request.DiemVote)
+            {
+                // Bấm lại đúng nút đã vote -> hủy vote (toggle về 0)
+                db.Votes.Remove(existing);
+                finalUserVote = 0;
+            }
+            else
+            {
+                // Chuyển chiều vote (+1 <-> -1)
+                existing.DiemVote = request.DiemVote;
+                finalUserVote = request.DiemVote;
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            post.DiemVote = await db.Votes.Where(v => v.MaBaiDang == maBaiDang).SumAsync(v => v.DiemVote, ct);
+            await db.SaveChangesAsync(ct);
+
+            if (tx != null)
+                await tx.CommitAsync(ct);
+
+            return Tv4ServiceResult<VoteResultDto>.Ok(new VoteResultDto(maBaiDang, post.DiemVote, finalUserVote), "Đã cập nhật bình chọn.");
         }
-        else if (existing.DiemVote == request.DiemVote)
+        finally
         {
-            // Bấm lại đúng nút đã vote -> hủy vote (toggle về 0)
-            db.Votes.Remove(existing);
-            finalUserVote = 0;
+            postLock.Release();
         }
-        else
-        {
-            // Chuyển chiều vote (+1 <-> -1)
-            existing.DiemVote = request.DiemVote;
-            finalUserVote = request.DiemVote;
-        }
-
-        await db.SaveChangesAsync(ct);
-
-        post.DiemVote = await db.Votes.Where(v => v.MaBaiDang == maBaiDang).SumAsync(v => v.DiemVote, ct);
-        await db.SaveChangesAsync(ct);
-
-        return Tv4ServiceResult<VoteResultDto>.Ok(new VoteResultDto(maBaiDang, post.DiemVote, finalUserVote), "Đã cập nhật bình chọn.");
     }
 
     public async Task<Tv4ServiceResult<ReportDto>> CreateReportAsync(int maNguoiDung, CreateReportRequest request, CancellationToken ct = default)
@@ -312,34 +354,53 @@ public sealed class CommunityService(
         if (lyDo.Length < 5)
             return Tv4ServiceResult<ReportDto>.Fail("Vui lòng mô tả lý do báo cáo tối thiểu 5 ký tự.", 400);
 
-        var duplicatePending = await db.BaoCaoViPhams.AnyAsync(r =>
-            r.MaNguoiDungBaoCao == maNguoiDung &&
-            r.LoaiDoiTuong == loai &&
-            r.MaDoiTuong == request.MaDoiTuong &&
-            r.TrangThai == TrangThaiBaoCao.ChoXuLy, ct);
-
-        if (duplicatePending)
-            return Tv4ServiceResult<ReportDto>.Fail("Bạn đã gửi báo cáo cho nội dung này và đang chờ Admin xử lý.", 409);
-
         string? excerpt = null;
+        int targetOwnerId = 0;
+
         if (loai == "BaiDang")
         {
-            var post = await db.BaiDangs.AsNoTracking().FirstOrDefaultAsync(b => b.MaBaiDang == request.MaDoiTuong, ct);
-            if (post == null) return Tv4ServiceResult<ReportDto>.Fail("Bài viết được báo cáo không tồn tại.", 404);
+            var post = await db.BaiDangs.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.MaBaiDang == request.MaDoiTuong && !b.DaXoaAn && b.TrangThai, ct);
+            if (post == null)
+                return Tv4ServiceResult<ReportDto>.Fail("Bài viết được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
             excerpt = post.TieuDe;
+            targetOwnerId = post.MaNguoiDung;
         }
         else if (loai == "BinhLuan")
         {
-            var comment = await db.BinhLuans.AsNoTracking().FirstOrDefaultAsync(c => c.MaBinhLuan == request.MaDoiTuong, ct);
-            if (comment == null) return Tv4ServiceResult<ReportDto>.Fail("Bình luận được báo cáo không tồn tại.", 404);
+            var comment = await db.BinhLuans.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.MaBinhLuan == request.MaDoiTuong && !c.DaXoaAn, ct);
+            if (comment == null)
+                return Tv4ServiceResult<ReportDto>.Fail("Bình luận được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
             excerpt = Truncate(comment.NoiDung, 120);
+            targetOwnerId = comment.MaNguoiDung;
         }
         else if (loai == "NguoiDung")
         {
-            var targetUser = await db.NguoiDungs.AsNoTracking().FirstOrDefaultAsync(n => n.MaNguoiDung == request.MaDoiTuong, ct);
-            if (targetUser == null) return Tv4ServiceResult<ReportDto>.Fail("Người dùng được báo cáo không tồn tại.", 404);
+            var targetUser = await db.NguoiDungs.AsNoTracking()
+                .FirstOrDefaultAsync(n => n.MaNguoiDung == request.MaDoiTuong, ct);
+            if (targetUser == null)
+                return Tv4ServiceResult<ReportDto>.Fail("Người dùng được báo cáo không tồn tại.", 404);
+            if (targetUser.MaNguoiDung != maNguoiDung && await IsAdminUserAsync(targetUser.MaNguoiDung, targetUser.MaTaiKhoan, ct))
+                return Tv4ServiceResult<ReportDto>.Fail("Không thể báo cáo tài khoản Quản trị viên.", 400);
             excerpt = targetUser.HoTen;
+            targetOwnerId = targetUser.MaNguoiDung;
         }
+
+        if (targetOwnerId == maNguoiDung)
+            return Tv4ServiceResult<ReportDto>.Fail("Bạn không thể tự báo cáo nội dung hoặc tài khoản của chính mình.", 400);
+
+        var existingStatuses = await db.BaoCaoViPhams.AsNoTracking()
+            .Where(r => r.MaNguoiDungBaoCao == maNguoiDung &&
+                        r.LoaiDoiTuong == loai &&
+                        r.MaDoiTuong == request.MaDoiTuong)
+            .Select(r => r.TrangThai)
+            .ToListAsync(ct);
+
+        if (existingStatuses.Contains(TrangThaiBaoCao.ChoXuLy))
+            return Tv4ServiceResult<ReportDto>.Fail("Bạn đã gửi báo cáo cho nội dung này và đang chờ Admin xử lý.", 409);
+        if (existingStatuses.Count > 0)
+            return Tv4ServiceResult<ReportDto>.Fail("Bạn đã báo cáo đối tượng này trước đó rồi.", 409);
 
         var report = new BaoCaoViPham
         {
@@ -360,7 +421,7 @@ public sealed class CommunityService(
             .FirstOrDefaultAsync(ct) ?? "Thành viên";
 
         return Tv4ServiceResult<ReportDto>.Ok(
-            new ReportDto(report.MaBaoCao, reporterName, report.LoaiDoiTuong, report.MaDoiTuong, excerpt, report.LyDo, report.TrangThai.ToString(), report.GhiChuXuLy, report.NgayTao),
+            new ReportDto(report.MaBaoCao, reporterName, report.LoaiDoiTuong, report.MaDoiTuong, excerpt, report.LyDo, report.TrangThai.ToString(), report.GhiChuXuLy, EnsureUtc(report.NgayTao)),
             "Cảm ơn bạn! Báo cáo vi phạm đã được gửi tới Tổ kiểm duyệt DONET.",
             201);
     }
@@ -379,14 +440,29 @@ public sealed class CommunityService(
 
         var postIds = reports.Where(r => r.LoaiDoiTuong == "BaiDang").Select(r => r.MaDoiTuong).Distinct().ToList();
         var commentIds = reports.Where(r => r.LoaiDoiTuong == "BinhLuan").Select(r => r.MaDoiTuong).Distinct().ToList();
+        var userIds = reports.Where(r => r.LoaiDoiTuong == "NguoiDung").Select(r => r.MaDoiTuong).Distinct().ToList();
 
-        var postTitles = await db.BaiDangs.AsNoTracking()
-            .Where(b => postIds.Contains(b.MaBaiDang))
-            .ToDictionaryAsync(b => b.MaBaiDang, b => b.TieuDe + (b.DaXoaAn ? " [Đã ẩn]" : ""), ct);
+        var postTitles = postIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.BaiDangs.AsNoTracking()
+                .Where(b => postIds.Contains(b.MaBaiDang))
+                .ToDictionaryAsync(b => b.MaBaiDang, b => b.TieuDe + (b.DaXoaAn ? " [Đã ẩn]" : ""), ct);
 
-        var commentTexts = await db.BinhLuans.AsNoTracking()
-            .Where(c => commentIds.Contains(c.MaBinhLuan))
-            .ToDictionaryAsync(c => c.MaBinhLuan, c => Truncate(c.NoiDung, 100) + (c.DaXoaAn ? " [Đã ẩn]" : ""), ct);
+        var commentTexts = commentIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.BinhLuans.AsNoTracking()
+                .Where(c => commentIds.Contains(c.MaBinhLuan))
+                .ToDictionaryAsync(c => c.MaBinhLuan, c => Truncate(c.NoiDung, 100) + (c.DaXoaAn ? " [Đã ẩn]" : ""), ct);
+
+        var userNames = userIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.NguoiDungs.AsNoTracking()
+                .Include(n => n.TaiKhoan)
+                .Where(n => userIds.Contains(n.MaNguoiDung))
+                .ToDictionaryAsync(
+                    n => n.MaNguoiDung,
+                    n => n.HoTen + (n.TaiKhoan != null && !n.TaiKhoan.TrangThai ? " [Đã khóa]" : ""),
+                    ct);
 
         return reports.Select(r =>
         {
@@ -394,6 +470,7 @@ public sealed class CommunityService(
             {
                 "BaiDang" => postTitles.GetValueOrDefault(r.MaDoiTuong, $"Bài đăng #{r.MaDoiTuong}"),
                 "BinhLuan" => commentTexts.GetValueOrDefault(r.MaDoiTuong, $"Bình luận #{r.MaDoiTuong}"),
+                "NguoiDung" => userNames.GetValueOrDefault(r.MaDoiTuong, $"Người dùng #{r.MaDoiTuong}"),
                 _ => $"Đối tượng #{r.MaDoiTuong}"
             };
 
@@ -406,7 +483,7 @@ public sealed class CommunityService(
                 r.LyDo,
                 r.TrangThai.ToString(),
                 r.GhiChuXuLy,
-                r.NgayTao);
+                EnsureUtc(r.NgayTao));
         }).ToList();
     }
 
@@ -421,6 +498,7 @@ public sealed class CommunityService(
         if (report.TrangThai != TrangThaiBaoCao.ChoXuLy)
             return Tv4ServiceResult<ReportDto>.Fail("Báo cáo này đã được xử lý trước đó.", 409);
 
+        var note = string.IsNullOrWhiteSpace(request.GhiChuXuLy) ? null : request.GhiChuXuLy.Trim();
         string? excerpt = null;
         int? targetAuthorId = null;
 
@@ -449,26 +527,84 @@ public sealed class CommunityService(
                     comment.DaXoaAn = true;
             }
         }
+        else if (report.LoaiDoiTuong == "NguoiDung")
+        {
+            var targetUser = await db.NguoiDungs
+                .Include(n => n.TaiKhoan)
+                .FirstOrDefaultAsync(n => n.MaNguoiDung == report.MaDoiTuong, ct);
+            if (targetUser != null)
+            {
+                excerpt = targetUser.HoTen + (targetUser.TaiKhoan != null && !targetUser.TaiKhoan.TrangThai ? " [Đã khóa]" : "");
+                targetAuthorId = targetUser.MaNguoiDung;
+                if (request.HideContent)
+                {
+                    if (await IsAdminUserAsync(targetUser.MaNguoiDung, targetUser.MaTaiKhoan, ct))
+                        return Tv4ServiceResult<ReportDto>.Fail("Không thể khóa tài khoản quản trị.", 400);
+
+                    if (targetUser.TaiKhoan != null)
+                    {
+                        targetUser.TaiKhoan.TrangThai = false;
+                        var lockReason = note ?? $"Vi phạm cộng đồng: {report.LyDo}";
+                        targetUser.TaiKhoan.LyDoKhoa = lockReason.Length <= 500 ? lockReason : lockReason[..500];
+                    }
+
+                    var identityUser = await db.Users.FirstOrDefaultAsync(u => u.MaNguoiDung == targetUser.MaNguoiDung, ct);
+                    if (identityUser != null)
+                        identityUser.SecurityStamp = Guid.NewGuid().ToString();
+
+                    excerpt = $"{targetUser.HoTen} [Đã khóa]";
+                }
+            }
+        }
 
         report.TrangThai = request.HideContent ? TrangThaiBaoCao.DaXuLy : TrangThaiBaoCao.TuChoi;
         report.DaXuLy = true;
         report.AdminXuLy = adminUserId;
-        report.GhiChuXuLy = request.GhiChuXuLy?.Trim();
+        report.GhiChuXuLy = note;
+
+        if (request.HideContent)
+        {
+            var relatedPendingReports = await db.BaoCaoViPhams
+                .Where(r => r.MaBaoCao != report.MaBaoCao
+                            && r.LoaiDoiTuong == report.LoaiDoiTuong
+                            && r.MaDoiTuong == report.MaDoiTuong
+                            && r.TrangThai == TrangThaiBaoCao.ChoXuLy)
+                .ToListAsync(ct);
+
+            var syncNote = $"Đã xử lý đồng bộ theo báo cáo #{report.MaBaoCao}";
+            foreach (var related in relatedPendingReports)
+            {
+                related.TrangThai = TrangThaiBaoCao.DaXuLy;
+                related.DaXuLy = true;
+                related.AdminXuLy = adminUserId;
+                related.GhiChuXuLy = syncNote;
+            }
+        }
 
         await db.SaveChangesAsync(ct);
 
+        var targetLink = report.LoaiDoiTuong == "BaiDang"
+            ? $"/Student/Community/Details/{report.MaDoiTuong}"
+            : "/Student/Community";
+
         if (request.HideContent && targetAuthorId.HasValue && targetAuthorId.Value > 0)
         {
-            await SafeNotifyAsync(targetAuthorId.Value,
-                "Nội dung cộng đồng đã bị ẩn do vi phạm",
-                $"Nội dung ({report.LoaiDoiTuong} #{report.MaDoiTuong}) của bạn đã bị Tổ kiểm duyệt ẩn. Lý do: {report.GhiChuXuLy ?? report.LyDo}");
+            var notifyTitle = report.LoaiDoiTuong == "NguoiDung"
+                ? "Tài khoản của bạn đã bị khóa do vi phạm cộng đồng"
+                : "Nội dung cộng đồng đã bị ẩn do vi phạm";
+            var notifyBody = report.LoaiDoiTuong == "NguoiDung"
+                ? $"Tài khoản của bạn đã bị khóa bởi Tổ kiểm duyệt. Lý do: {report.GhiChuXuLy ?? report.LyDo}"
+                : $"Nội dung ({report.LoaiDoiTuong} #{report.MaDoiTuong}) của bạn đã bị Tổ kiểm duyệt ẩn. Lý do: {report.GhiChuXuLy ?? report.LyDo}";
+
+            await SafeNotifyAsync(targetAuthorId.Value, notifyTitle, notifyBody, targetLink);
         }
 
         await SafeNotifyAsync(report.MaNguoiDungBaoCao,
             "Kết quả xử lý báo cáo vi phạm",
             request.HideContent
-                ? $"Báo cáo #{report.MaBaoCao} của bạn đã được xác nhận và ẩn nội dung vi phạm. Cảm ơn bạn đã góp phần xây dựng cộng đồng DONET!"
-                : $"Báo cáo #{report.MaBaoCao} của bạn đã được xem xét nhưng chưa đủ cơ sở vi phạm.");
+                ? $"Báo cáo #{report.MaBaoCao} của bạn đã được xác nhận và xử lý vi phạm. Cảm ơn bạn đã góp phần xây dựng cộng đồng DONET!"
+                : $"Báo cáo #{report.MaBaoCao} của bạn đã được xem xét nhưng chưa đủ cơ sở vi phạm.",
+            targetLink);
 
         return Tv4ServiceResult<ReportDto>.Ok(
             new ReportDto(
@@ -480,7 +616,9 @@ public sealed class CommunityService(
                 report.LyDo,
                 report.TrangThai.ToString(),
                 report.GhiChuXuLy,
-                report.NgayTao),
-            request.HideContent ? "Đã ẩn nội dung vi phạm và hoàn tất báo cáo." : "Đã bỏ qua báo cáo.");
+                EnsureUtc(report.NgayTao)),
+            request.HideContent
+                ? (report.LoaiDoiTuong == "NguoiDung" ? "Đã khóa tài khoản vi phạm và hoàn tất báo cáo." : "Đã ẩn nội dung vi phạm và hoàn tất báo cáo.")
+                : "Đã bỏ qua báo cáo.");
     }
 }

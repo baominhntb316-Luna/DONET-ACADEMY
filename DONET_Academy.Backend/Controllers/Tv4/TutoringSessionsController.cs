@@ -31,6 +31,13 @@ public sealed class TutoringSessionsController(
         return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
     }
 
+    [HttpPost("{id:int}/leave")]
+    public async Task<IActionResult> LeaveSession(int id, CancellationToken ct)
+    {
+        var res = await tutoringService.LeaveSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, ct);
+        return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+
     [HttpPost("{id:int}/complete")]
     public async Task<IActionResult> CompleteSession(int id, [FromBody] CompleteSessionRequest? request, CancellationToken ct)
     {

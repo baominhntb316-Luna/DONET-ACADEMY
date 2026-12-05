@@ -5,5 +5,5 @@ namespace DONET_Academy.Core.Interfaces;
 /// </summary>
 public interface INotificationService
 {
-    Task TaoThongBaoAsync(int maNguoiDung, string tieuDe, string noiDung);
+    Task TaoThongBaoAsync(int maNguoiDung, string tieuDe, string noiDung, string? linkLienKet = null);
 }

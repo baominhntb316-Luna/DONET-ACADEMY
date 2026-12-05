@@ -11,8 +11,8 @@ public sealed class SessionAutoCompletionService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Đợi 1 phút sau khi khởi động rồi quét định kỳ mỗi 15 phút
-        try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); }
+        // Đợi 30 giây sau khi khởi động rồi quét định kỳ mỗi 1 phút
+        try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
         while (!stoppingToken.IsCancellationRequested)
@@ -34,7 +34,7 @@ public sealed class SessionAutoCompletionService(
                 logger.LogWarning(ex, "Lỗi trong tiến trình tự động nghiệm thu phiên học 1-1.");
             }
 
-            try { await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken); }
+            try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }

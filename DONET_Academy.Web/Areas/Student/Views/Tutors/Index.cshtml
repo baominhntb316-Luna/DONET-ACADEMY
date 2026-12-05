@@ -111,7 +111,14 @@
                                             </form>
                                         </div>
                                         <div class="small my-1 fw-semibold" style="color: #D97706;">
-                                            @gv.DanhGiaTB.ToString("0.0") / 5.0
+                                            @if (gv.TongDanhGia == 0)
+                                            {
+                                                <span>Chưa có đánh giá</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@gv.DanhGiaTB.ToString("0.0") / 5.0</span>
+                                            }
                                             <span class="text-muted fw-normal">(@gv.TongDanhGia đánh giá · @gv.SoNamKinhNghiem năm kinh nghiệm)</span>
                                         </div>
                                         @if (!string.IsNullOrWhiteSpace(gv.BangCapChungChi))
@@ -224,7 +231,7 @@
                                         <a href="/Classroom/Room/@b.MaPhienHoc.Value" class="btn-donet py-1 px-3 small text-decoration-none">Vào phòng học</a>
                                     }
 
-                                    @if ((b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan") && !b.DaCoYeuCauHuy && hoursLeft > 0)
+                                    @if ((b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan" || b.TrangThai == "DangDienRa") && (!b.DaCoYeuCauHuy || b.TrangThaiYeuCauHuy == "TuChoi") && hoursLeft > 0)
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-danger rounded-pill px-3"
@@ -234,7 +241,8 @@
                                                 data-subject="@b.TenMonHoc"
                                                 data-start="@b.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)"
                                                 data-hours-left="@hoursLeft.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-policy-hours="@b.SoGioBaoTruocHuy">
+                                                data-policy-hours="@b.SoGioBaoTruocHuy"
+                                                data-policy-rate="@((b.TiLeHoanDungHan * 100).ToString("0"))">
                                             Yêu cầu hủy
                                         </button>
                                     }
