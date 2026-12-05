@@ -49,3 +49,9 @@ dotnet run --project DONET_Academy.Web --launch-profile http
 * **Cổng Giáo viên:** `http://localhost:5128/Teacher/Dashboard`
 * **Cổng Quản trị (Admin):** `http://localhost:5128/Admin`
 * **Tài liệu kỹ thuật chi tiết TV1 & nhóm:** xem `docs/TV1_INTEGRATION.md`.
+
+---
+
+## 4. Lưu ý phân hệ Tài chính — Ví VNĐ (TV5)
+* Các thao tác mô phỏng dòng tiền (**Nạp tiền VietQR**, **Xác nhận nạp demo**, **Tạo lệnh rút tiền** và **Admin duyệt lệnh rút**) trong `Tv5FinanceController` chỉ bật ở chế độ **`InMemoryDemo`** (`Development` + `Tv1:SeedDemo = true`).
+* Khi chạy kết nối **SQL Server**, các endpoint mô phỏng trên sẽ chủ động trả mã **`503 Service Unavailable`** do đồ án chưa tích hợp cổng thanh toán VietQR / ngân hàng thật.

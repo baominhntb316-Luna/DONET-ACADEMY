@@ -24,6 +24,9 @@ namespace DONET_Academy.Infrastructure.Services
             int targetMonth = thang ?? now.Month;
             int targetYear = nam ?? now.Year;
 
+            var monthStartUtc = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
+            var monthEndUtc = monthStartUtc.AddMonths(1);
+
             var teacher = await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == maHoSoGiaoVien, ct);
             var wallet = teacher != null
                 ? await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == teacher.MaNguoiDung, ct)
@@ -46,8 +49,8 @@ namespace DONET_Academy.Infrastructure.Services
 
             var splitsInMonth = await _db.PhanChiaDoanhThus
                 .Where(p => teacherEscrowIds.Contains(p.MaKhoanTamGiu)
-                            && p.NgayQuyetToan.Month == targetMonth
-                            && p.NgayQuyetToan.Year == targetYear)
+                            && p.NgayQuyetToan >= monthStartUtc
+                            && p.NgayQuyetToan < monthEndUtc)
                 .ToListAsync(ct);
 
             var history = await _db.BaoCaoDoanhThuGiaoViens
