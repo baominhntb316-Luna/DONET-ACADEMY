@@ -84,6 +84,11 @@ public sealed class CancellationService(
 
     public async Task<Tv4ServiceResult<CancelPolicyDto>> UpdatePolicyAsync(UpdateCancelPolicyRequest request, CancellationToken ct = default)
     {
+        // WalletService (TV5) chỉ hỗ trợ hoàn toàn bộ khoản tạm giữ hoặc không hoàn (quyết toán cho GV).
+        // Tỉ lệ lẻ (vd 0.5) sẽ làm mọi lần duyệt hủy đúng hạn thất bại → chặn ngay tại đây.
+        if (request.TiLeHoanTien is not (0.0 or 1.0))
+            return Tv4ServiceResult<CancelPolicyDto>.Fail("Tỷ lệ hoàn tiền chỉ hỗ trợ 1 (hoàn 100%) hoặc 0 (không hoàn).", 400);
+
         var oldPolicies = await db.ChinhSachHuys.Where(x => x.TrangThai).ToListAsync(ct);
         foreach (var old in oldPolicies)
             old.TrangThai = false;
@@ -253,6 +258,25 @@ public sealed class CancellationService(
 
             if (request.Approve)
             {
+                // Xử lý dòng tiền TRƯỚC khi đổi trạng thái: In-Memory (chế độ demo) không có transaction,
+                // nếu đổi trạng thái trước mà ví lỗi thì yêu cầu kẹt ở DaDuyet, lịch đã hủy nhưng chưa hoàn tiền.
+                WalletOperationResult walletRes;
+                if (yc.SoTienDuocHoan > 0)
+                {
+                    walletRes = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, yc.SoTienDuocHoan, ct);
+                }
+                else
+                {
+                    // Hủy sát giờ (<48h, hoàn 0đ): Giải phóng Escrow đền bù cho giáo viên theo quyết toán
+                    walletRes = await walletService.QuyetToanBuoiHocAsync(booking.MaDatLich, ct);
+                }
+
+                if (!walletRes.Success)
+                {
+                    if (tx != null) await tx.RollbackAsync(ct);
+                    return Tv4ServiceResult<CancellationDto>.Fail($"Lỗi xử lý dòng tiền hoàn/đền bù: {walletRes.Message}", 400);
+                }
+
                 yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
                 yc.DaDuyet = true;
                 yc.NguoiDuyet = adminUserId;
@@ -271,24 +295,6 @@ public sealed class CancellationService(
                     booking.PhienHoc1V1.TrangThai = TrangThaiPhienHoc.VangMat;
 
                 await db.SaveChangesAsync(ct);
-
-                WalletOperationResult walletRes;
-                if (yc.SoTienDuocHoan > 0)
-                {
-                    walletRes = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, yc.SoTienDuocHoan, ct);
-                }
-                else
-                {
-                    // Hủy sát giờ (<48h, hoàn 0đ): Giải phóng Escrow đền bù cho giáo viên theo quyết toán
-                    walletRes = await walletService.QuyetToanBuoiHocAsync(booking.MaDatLich, ct);
-                }
-
-                if (!walletRes.Success)
-                {
-                    if (tx != null) await tx.RollbackAsync(ct);
-                    return Tv4ServiceResult<CancellationDto>.Fail($"Lỗi xử lý dòng tiền hoàn/đền bù: {walletRes.Message}", 400);
-                }
-
                 if (tx != null) await tx.CommitAsync(ct);
 
                 if (studentUserId > 0)

@@ -1,0 +1,29 @@
+-- Apply to an existing TV3 database before running the new application.
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF COL_LENGTH('dbo.CauHoi', 'Archived') IS NULL OR COL_LENGTH('dbo.BaiLam', 'DraftAnswers') IS NULL
+    THROW 51003, 'Apply the existing TV3 schema upgrades first.', 1;
+
+IF COL_LENGTH('dbo.CauHoi', 'Revision') IS NULL
+    ALTER TABLE dbo.CauHoi ADD Revision int NOT NULL CONSTRAINT DF_TV3_CauHoi_Revision DEFAULT 0;
+IF COL_LENGTH('dbo.NhiemVuNgay', 'ScheduledName') IS NULL
+    ALTER TABLE dbo.NhiemVuNgay ADD ScheduledName nvarchar(150) NULL;
+EXEC(N'UPDATE d SET ScheduledName = t.TenNhiemVu
+    FROM dbo.NhiemVuNgay d JOIN dbo.MauNhiemVu t ON t.MaMauNhiemVu = d.MaMauNhiemVu
+    WHERE d.ScheduledName IS NULL AND d.Condition IS NOT NULL');
+
+UPDATE s SET MaCapDo = eligible.MaCapDo
+FROM dbo.HoSoHocSinh s
+OUTER APPLY (SELECT TOP (1) l.MaCapDo FROM dbo.CapDo l
+    WHERE l.DiemXPToiThieu <= s.DiemXP ORDER BY l.DiemXPToiThieu DESC) eligible
+WHERE s.MaCapDo <> eligible.MaCapDo OR (s.MaCapDo IS NULL AND eligible.MaCapDo IS NOT NULL)
+    OR (s.MaCapDo IS NOT NULL AND eligible.MaCapDo IS NULL);
+
+-- Only previously submitted exams with a nonstandard scale can need a score repair.
+UPDATE a SET TongDiem = scale.MaxScore
+FROM dbo.BaiLam a
+CROSS APPLY (VALUES (TRY_CONVERT(float, JSON_VALUE(a.Paper, '$.MaxScore')))) scale(MaxScore)
+WHERE a.DaNop = 1 AND scale.MaxScore > 0 AND scale.MaxScore <> ROUND(scale.MaxScore, 2)
+    AND a.TongDiem <> scale.MaxScore
+    AND (a.TongDiem > scale.MaxScore OR a.SoCauDung = (SELECT COUNT(*) FROM OPENJSON(a.Paper, '$.Items')));
+COMMIT TRANSACTION;

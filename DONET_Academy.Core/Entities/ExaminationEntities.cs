@@ -58,6 +58,7 @@ namespace DONET_Academy.Core.Entities
         public string? HinhAnh { get; set; }
         public MucDoCauHoi MucDo { get; set; } = MucDoCauHoi.ThongHieu;
         public bool Archived { get; set; }
+        public int Revision { get; set; }
         public string? GiaiThichChiTiet { get; set; }
 
         public virtual ICollection<DapAn> DapAns { get; set; } = new List<DapAn>();

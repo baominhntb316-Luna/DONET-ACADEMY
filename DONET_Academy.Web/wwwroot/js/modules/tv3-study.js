@@ -54,6 +54,7 @@ function field(parent, label, type='text', initial='') {
 function select(parent,label,items,multiple=false) {
     const wrap=el('label',label,parent); wrap.className='d-block mb-2';
     const node=el('select',null,wrap); node.className='form-select'; node.multiple=multiple;
+    node.setAttribute('aria-label',label);
     items.forEach(item=>{ el('option',item.name,node).value=item.id; });
     return node;
 }
@@ -316,8 +317,14 @@ async function assignmentsStaff() {
     pick.onchange=()=>{
         const row=rows.find(x=>x.id===+pick.value);
         title.value=row?.title??''; instructions.value=row?.instructions??'';
+        exam.querySelector('[data-assigned]')?.remove();
+        if(row?.examId && !Array.from(exam.options).some(o=>+o.value===row.examId)) {
+            const retained=el('option','Giữ đề đã giao #'+row.examId,exam);
+            retained.value=row.examId; retained.dataset.assigned='';
+        }
+        exam.value=row?.examId??'';
         if(row) {
-            subject.value=row.subjectId; exam.value=row.examId??''; if(teacher) teacher.value=row.teacherId;
+            subject.value=row.subjectId; if(teacher) teacher.value=row.teacherId;
             const time=new Date(row.due.replace(/Z?$/,'Z'));
             due.value=new Date(time-time.getTimezoneOffset()*60000).toISOString().slice(0,16);
         } else due.value='';
@@ -329,6 +336,7 @@ async function assignmentsStaff() {
         if(!due.value || new Date(due.value)<=new Date()) {due.focus();throw Error('Chọn hạn nộp trong tương lai.');}
         return saved('assignments'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+subject.value,teacherId:teacher?+teacher.value:null,
         students:students.filter(o=>o.checked).map(o=>+o.value),examId:exam.value?+exam.value:null,
+        previousExamId:rows.find(r=>r.id===+pick.value)?.examId??null,
         due:new Date(due.value).toISOString(),instructions:instructions.value},!!+pick.value);
     }).classList.add('primary');
     await assignmentList(true);
@@ -353,7 +361,8 @@ async function bank() {
         correct.value=q?Math.max(0,q.options.findIndex(o=>o.correct)):0;
     };
     button(qbox,'Lưu câu hỏi',()=>saved('questions'+(+qsel.value?'/'+qsel.value:''),{subjectId:+subject.value,text:text.value,
-        options:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value},!!+qsel.value));
+        options:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value,
+        revision:questions.find(q=>q.id===+qsel.value)?.revision},!!+qsel.value));
     const archive=button(qbox,'Lưu trữ câu hỏi',()=>{
         if(confirm('Ngừng dùng câu hỏi này trong đề mới? Các lượt thi cũ vẫn xem được.'))
             return saved('questions/'+qsel.value+'/archive',{});
@@ -362,6 +371,7 @@ async function bank() {
     const box=panel('Ghép đề thi');
     const pick=select(box,'Đề',[{id:0,name:'Tạo mới'},...exams.map(x=>({id:x.id,name:x.title}))]);
     const title=field(box,'Tên đề'), course=select(box,'Môn',subjects), minutes=field(box,'Số phút','number',45), max=field(box,'Điểm tối đa','number',10);
+    max.min='0.01'; max.max='1000'; max.step='0.01'; max.required=true;
     el('p','Nhập thứ tự và trọng số cho các câu muốn đưa vào đề.',box);
     const items=questions.map(q=>{
         const line=el('div',q.text,box); line.className='border-top py-2';
@@ -379,6 +389,7 @@ async function bank() {
             status.textContent='Đề có câu đã lưu trữ. Khi lưu nháp lại, hãy chọn câu thay thế.';
     };
     button(box,'Lưu đề nháp',()=>{
+        if(!max.reportValidity()) return;
         const picked=items.filter(i=>i.order.value).sort((a,b)=>a.order.value-b.order.value);
         if(new Set(picked.map(i=>+i.order.value)).size!==picked.length || picked.some(i=>+i.order.value<=0)) throw Error('Thứ tự phải dương và khác nhau.');
         return saved('exams'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+course.value,minutes:+minutes.value,
@@ -389,7 +400,7 @@ async function bank() {
 async function settings() {
     const data=await api('settings'), box=panel('Nhiệm vụ ngày');
     const template=select(box,'Mẫu nhiệm vụ',[{id:0,name:'Tạo mẫu mới'},...data.templates]);
-    const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',[{id:'exam',name:'Hoàn thành đề'},{id:'assignment',name:'Nộp bài tập'}]);
+    const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',data.conditions);
     const reward=field(box,'XP thưởng','number',20);
     template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
     button(box,'Lưu mẫu',async()=>{
@@ -403,8 +414,11 @@ async function settings() {
         template.dispatchEvent(new Event('change')); status.textContent='Đã lưu mẫu nhiệm vụ.';
     });
     const date=field(box,'Ngày áp dụng','date',new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()));
+    date.min=date.value; date.required=true;
     const target=field(box,'Số lần cần hoàn thành','number',1);
-    const schedule=button(box,'Giao mẫu đang chọn cho ngày này',()=>saved('daily',{templateId:+template.value,day:date.value,target:+target.value}));
+    const schedule=button(box,'Giao mẫu đang chọn cho ngày này',()=>{
+        if(date.reportValidity()) return saved('daily',{templateId:+template.value,day:date.value,target:+target.value});
+    });
     schedule.disabled=!+template.value;
     template.addEventListener('change',()=>schedule.disabled=!+template.value);
     data.daily.forEach(m=>{el('h3',m.name+' · '+m.day.slice(0,10),box).className='h6';m.progress.forEach(p=>el('p',p.student+' · '+p.count+'/'+m.target+(p.claimed?' · Đã nhận':''),box));});

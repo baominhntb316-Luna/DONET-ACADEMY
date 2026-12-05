@@ -1,0 +1,58 @@
+// ========================================================
+// DONET ACADEMY — TV2 COURSES MODULE (evolve_01)
+// • Chống bấm đúp nút Mua/Ghi danh khóa học (Backend vẫn chặn trùng bằng unique index).
+// • Đánh dấu hoàn thành bài học qua AJAX (Frontend BFF), cập nhật thanh tiến độ không tải lại trang.
+// • Đo thời gian học trên trang để lưu ThoiGianHocGiay.
+// ========================================================
+(function () {
+  const startedAt = Date.now();
+
+  function initPurchaseGuard() {
+    document.querySelectorAll('form[data-tv2-purchase]').forEach(function (form) {
+      form.addEventListener('submit', function () {
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Đang xử lý...';
+        }
+      });
+    });
+  }
+
+  function initCompleteButton() {
+    const btn = document.getElementById('tv2CompleteBtn');
+    if (!btn || !window.DonetApi) return;
+
+    btn.addEventListener('click', async function () {
+      const lessonId = btn.getAttribute('data-lesson-id');
+      if (!lessonId || btn.disabled) return;
+
+      btn.disabled = true;
+      const seconds = Math.min(86400, Math.round((Date.now() - startedAt) / 1000));
+      const token = window.DonetApi.getAntiForgeryToken(document.getElementById('tv2AntiforgeryForm') || document);
+      const res = await window.DonetApi.post('/Student/Courses/Complete/' + lessonId, { thoiGianHocGiay: seconds }, { token: token });
+      if (!res.ok || !res.data) {
+        btn.disabled = false;
+        return;
+      }
+
+      btn.textContent = 'Đã hoàn thành ✓';
+      const pct = res.data.phanTramHoanThanh;
+      const bar = document.getElementById('tv2ProgressBar');
+      const text = document.getElementById('tv2ProgressText');
+      if (bar) bar.style.width = pct + '%';
+      if (text) text.textContent = pct + '%';
+      const mark = document.querySelector('[data-outline-lesson="' + lessonId + '"] .tv2-done-mark');
+      if (mark) mark.classList.remove('d-none');
+
+      if (typeof window.showToast === 'function') {
+        window.showToast('Đã hoàn thành bài học! Tiến độ khóa học: ' + pct + '%', 'success');
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initPurchaseGuard();
+    initCompleteButton();
+  });
+})();

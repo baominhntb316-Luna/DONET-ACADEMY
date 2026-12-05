@@ -40,7 +40,9 @@ public static class ExamGrader
             });
         }
         if (remaining.Count != 0) return null;
-        var score = Math.Round(paper.MaxScore * correctWeight / totalWeight, 2, MidpointRounding.AwayFromZero);
+        // Existing paper snapshots can use finer precision than the current two-decimal scale.
+        var rounded = Math.Round(paper.MaxScore * correctWeight / totalWeight, 2, MidpointRounding.AwayFromZero);
+        var score = correctCount == paper.Items.Length ? paper.MaxScore : Math.Min(rounded, paper.MaxScore);
         return new ExamGrade((double)score, correctCount, details);
     }
 }

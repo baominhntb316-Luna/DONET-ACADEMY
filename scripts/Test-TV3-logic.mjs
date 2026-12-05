@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+
+export async function checkLogic({api, teacher, student, admin, subjectId, me, today, warmup, warmDay, level, browserLogin}) {
+    const missions=()=>api(student,'me/missions');
+    const original=(await missions()).missions.find(m=>m.id===warmDay.id);
+    await api(admin,'templates/'+warmup.id,{name:'Hỏi AI',condition:'ai',reward:5},'PUT');
+    const revised=(await missions()).missions.find(m=>m.id===warmDay.id);
+    assert.deepEqual(revised,original);
+    assert.equal((await api(admin,'settings')).daily.find(d=>d.id===warmDay.id).name,original.name);
+    const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+    await api(admin,'daily',{templateId:warmup.id,target:1,day:yesterday},'POST',400);
+    await api(admin,'levels/'+level.id,{name:'Cấp kiểm thử',threshold:10000},'PUT');
+    assert.notEqual((await missions()).level,'Cấp kiểm thử');
+    await api(admin,'levels/'+level.id,{name:'Cấp kiểm thử',threshold:100},'PUT');
+    assert.equal((await missions()).level,'Cấp kiểm thử');
+
+    const question={subjectId,text:'2 + 2',explanation:'Cộng hai số',options:['3','4','5','6'],correct:0};
+    const q=await api(teacher,'questions',question);
+    const readQuestion=async()=>(await api(teacher,'questions')).find(x=>x.id===q.id);
+    const first=await readQuestion(), second=await readQuestion();
+    await api(teacher,'questions/'+q.id,{...question,correct:1,revision:first.revision},'PUT');
+    await api(teacher,'questions/'+q.id,{...question,revision:second.revision,explanation:'Tab cũ'},'PUT',409);
+    await api(teacher,'questions/'+q.id,question,'PUT',409);
+    const latest=await readQuestion();
+    assert.equal(latest.options.find(o=>o.correct).text,'4');
+    assert.equal(latest.explanation,question.explanation);
+    await api(teacher,'questions/'+q.id,{...question,correct:1,revision:latest.revision,explanation:'Đã đối chiếu'},'PUT');
+
+    const paper={subjectId,title:'Bản A',minutes:10,maxScore:0.01,items:[{questionId:q.id,weight:1}]};
+    await api(teacher,'exams',{...paper,maxScore:0.005},'POST',400);
+    const exam=await api(teacher,'exams',paper);
+    const publish=()=>api(teacher,'exams/'+exam.id+'/publish',{});
+    await publish();
+    const task={subjectId,students:[me.maHoSoHocSinh],title:'Kiểm thử đổi hạn',instructions:'Trắc nghiệm',
+        examId:exam.id,due:new Date(Date.now()+86400000)};
+    const firstTask=await api(teacher,'assignments',task);
+    const hiddenTask=await api(teacher,'assignments',task);
+    const convertTask=await api(teacher,'assignments',task);
+    const updated={...paper,title:'Bản B',maxScore:100};
+    await api(teacher,'exams/'+exam.id,updated,'PUT');
+    await publish();
+    const reschedule=id=>api(teacher,'assignments/'+id,{...task,due:new Date(Date.now()+172800000)},'PUT');
+    await reschedule(firstTask.id);
+    await api(teacher,'exams/'+exam.id,updated,'PUT');
+    if(browserLogin) await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
+    else await reschedule(hiddenTask.id);
+    for(const assignmentId of [firstTask.id,hiddenTask.id]) {
+        const attempt=await api(student,'exams/'+exam.id+'/attempts',{assignmentId});
+        const room=await api(student,'attempts/'+attempt.id);
+        assert.equal(room.title,'Bản A');
+        const answer={questionId:q.id,optionId:room.questions[0].options[1].id};
+        const result=await api(student,'attempts/'+attempt.id+'/submit',{answers:[answer]});
+        assert.equal(result.score,paper.maxScore);
+    }
+    await publish();
+    const path='assignments/'+convertTask.id;
+    const essay={...task,examId:null};
+    await api(teacher,path,essay,'PUT',409);
+    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
+    const staleTitle='Thay đổi từ tab cũ';
+    await api(teacher,path,{...task,title:staleTitle,previousExamId:exam.id},'PUT',409);
+    await api(teacher,path,{...task,title:staleTitle},'PUT',409);
+    const visible=async()=>(await api(student,'assignments')).find(row=>row.id===convertTask.id);
+    assert.equal((await visible()).examId,null);
+    assert.equal((await visible()).title,task.title);
+    await api(teacher,path,{...task,previousExamId:null},'PUT');
+    await api(teacher,path,{...essay,title:staleTitle,previousExamId:null},'PUT',409);
+    // Even if both tabs now request the same type, the stale tab must not update other fields.
+    await api(teacher,path,{...task,title:staleTitle,previousExamId:null},'PUT',409);
+    assert.equal((await visible()).examId,exam.id);
+    assert.equal((await visible()).title,task.title);
+    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
+    await api(student,'assignments/'+convertTask.id+'/submissions',{essay:'Đã chuyển sang tự luận.'});
+    console.log('PASS TV3 logic: assigned snapshots, explicit conversion, stale question edits, score precision, mission history, past dates and level changes');
+}
+
+async function rescheduleInBrowser({base,password},taskId,examId) {
+    const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
+    const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-proxy-server']});
+    try {
+        const page=await browser.newPage();
+        await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+        const login=base+'/Account/Login';
+        const csrf=(await (await page.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
+        const response=await page.request.post(login,{form:{username:'binh.teacher@donet.academy',password,role:'GiaoVien',
+            __RequestVerificationToken:csrf},maxRedirects:0});
+        assert.equal(response.status(),302);
+        await page.goto(base+'/Teacher/Grading',{waitUntil:'commit'});
+        await page.getByLabel('Bài giao',{exact:true}).selectOption(String(taskId));
+        assert.equal(await page.getByLabel('Loại bài',{exact:true}).inputValue(),String(examId));
+        await page.getByLabel('Hạn nộp theo giờ địa phương').fill(new Date(Date.now()+3*86400000).toISOString().slice(0,16));
+        const saved=page.waitForResponse(r=>r.url().includes('/assignments/'+taskId+'?update=true'));
+        await page.getByRole('button',{name:'Lưu bài giao'}).click();
+        assert.equal((await saved).status(),200);
+    } finally {await browser.close();}
+}

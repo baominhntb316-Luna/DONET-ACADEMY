@@ -8,6 +8,8 @@ public sealed class MissionProgressService(ApplicationDbContext db)
 {
     public const string Exam = "exam";
     public const string Assignment = "assignment";
+    public const string Lesson = "lesson";
+    public const string Ai = "ai";
 
     public static DateTime VietnameseDay(DateTime utc) => utc.AddHours(7).Date;
 
