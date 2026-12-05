@@ -80,6 +80,7 @@ namespace DONET_Academy.Core.Entities
 
         public int SoLuotToiDaNgay { get; set; } = 20;
         public int SoLuotDaDung { get; set; } = 0;
+        [Timestamp] public byte[]? RowVersion { get; set; }
         public DateTime NgayReset { get; set; } = DateTime.UtcNow.Date;
     }
 

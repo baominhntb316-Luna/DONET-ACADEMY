@@ -54,7 +54,7 @@ public sealed class Tv1TeacherSubjectConfiguration : IEntityTypeConfiguration<Gi
         builder.HasOne(x => x.HoSoGiaoVien)
             .WithMany(x => x.GiaoVien_MonHocs)
             .HasForeignKey(x => x.MaHoSoGiaoVien)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.MonHoc)
             .WithMany(x => x.GiaoVien_MonHocs)

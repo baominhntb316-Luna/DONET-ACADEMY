@@ -26,7 +26,7 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaTaiKhoan { get; set; }
-        [Required, MaxLength(100)]
+        [Required, MaxLength(150)]
         public string TenDangNhap { get; set; } = string.Empty;
         [Required, MaxLength(150)]
         public string Email { get; set; } = string.Empty;
