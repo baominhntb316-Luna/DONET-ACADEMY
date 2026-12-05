@@ -101,10 +101,11 @@ public sealed class AiTutorService(
     {
         if (db.Database.IsRelational())
         {
-            var today = Tv2Shared.TodayVn;
+            var today = s.Quota.NgayReset;
+            if (today != Tv2Shared.TodayVn) return false;
             var hanMuc = s.HanMuc;
             var rows = await db.QuotaAIs
-                .Where(q => q.MaQuotaAI == s.Quota.MaQuotaAI && q.NgayReset == today && q.SoLuotDaDung < hanMuc)
+                .Where(q => q.MaQuotaAI == s.Quota.MaQuotaAI && q.NgayReset == today && q.SoLuotToiDaNgay == hanMuc && q.SoLuotDaDung < hanMuc)
                 .ExecuteUpdateAsync(set => set.SetProperty(q => q.SoLuotDaDung, q => q.SoLuotDaDung + 1), ct);
             if (rows != 1) return false;
             db.Entry(s.Quota).State = EntityState.Detached; // giá trị trong DB đã đổi ngoài change tracker
@@ -126,7 +127,7 @@ public sealed class AiTutorService(
             if (db.Database.IsRelational())
             {
                 await db.QuotaAIs
-                    .Where(q => q.MaQuotaAI == s.Quota.MaQuotaAI && q.SoLuotDaDung > 0)
+                    .Where(q => q.MaQuotaAI == s.Quota.MaQuotaAI && q.NgayReset == s.Quota.NgayReset && q.SoLuotDaDung > 0)
                     .ExecuteUpdateAsync(set => set.SetProperty(q => q.SoLuotDaDung, q => q.SoLuotDaDung - 1));
             }
             else

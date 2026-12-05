@@ -9,6 +9,7 @@ try {
     dotnet tool install dotnet-ef --tool-path $toolDir --version 10.0.14
     if ($LASTEXITCODE -ne 0) { throw 'dotnet-ef install failed' }
     $ef = Join-Path $toolDir 'dotnet-ef'
+    if (Test-Path "$ef.exe") { $ef = "$ef.exe" }
     $infra = 'DONET_Academy.Infrastructure'
     $backend = 'DONET_Academy.Backend'
     if (-not (Test-Path "$infra/Migrations/ApplicationDbContextModelSnapshot.cs")) {

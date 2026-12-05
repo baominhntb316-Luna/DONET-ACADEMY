@@ -1,7 +1,7 @@
 name: TV1 build and smoke
 on:
   push:
-    branches: [TuanEm, main, TuanEm-tv1-complete, integration-all-members, integration-review-20261205]
+    branches: [TuanEm, main, TuanEm-tv1-complete, integration-all-members, integration-review-20261205, feature/sqlserver-database-p3]
   pull_request:
     branches: [main]
 permissions:
