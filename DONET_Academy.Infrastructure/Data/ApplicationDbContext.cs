@@ -30,6 +30,7 @@ namespace DONET_Academy.Infrastructure.Data
         public DbSet<BaiHoc> BaiHocs => Set<BaiHoc>();
         public DbSet<DangKyKhoaHoc> DangKyKhoaHocs => Set<DangKyKhoaHoc>();
         public DbSet<TienDoBaiHoc> TienDoBaiHocs => Set<TienDoBaiHoc>();
+        public DbSet<KhoaHocYeuThich> KhoaHocYeuThichs => Set<KhoaHocYeuThich>();
 
         public DbSet<LichRanhGiaoVien> LichRanhGiaoViens => Set<LichRanhGiaoVien>();
         public DbSet<ChinhSachHuy> ChinhSachHuys => Set<ChinhSachHuy>();
@@ -92,6 +93,7 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<GiaoVien_MonHoc>().HasKey(x => new { x.MaHoSoGiaoVien, x.MaMonHoc });
             builder.Entity<Vote>().HasKey(x => new { x.MaBaiDang, x.MaNguoiDung });
             builder.Entity<TheoDoi>().HasKey(x => new { x.MaHoSoHocSinh, x.MaHoSoGiaoVien });
+            builder.Entity<KhoaHocYeuThich>().HasKey(x => new { x.MaHoSoHocSinh, x.MaKhoaHoc });
 
             // Explicit 1-to-1 Relationships
             builder.Entity<TaiKhoan>()

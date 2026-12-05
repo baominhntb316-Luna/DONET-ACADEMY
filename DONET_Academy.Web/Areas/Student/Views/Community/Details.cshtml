@@ -3,7 +3,7 @@
     ViewData["Title"] = Model.TieuDe;
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="mb-3">
         <a href="/Student/Community" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quay lại Diễn đàn</a>
     </div>
@@ -32,7 +32,7 @@
             <div class="flex-grow-1">
                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                     <h3 class="fw-bold mb-0">@Model.TieuDe</h3>
-                    <span class="small text-muted">@Model.NgayDang.ToString("dd/MM/yyyy HH:mm") UTC · @Model.LuotXem lượt xem</span>
+                    <span class="small text-muted">@Model.NgayDang.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN) · @Model.LuotXem lượt xem</span>
                 </div>
                 <div class="small text-muted mb-3">
                     Tác giả: <strong class="text-dark">@Model.TenTacGia</strong>
@@ -94,7 +94,7 @@
                     <div class="p-3 rounded-4 border" style="background: #FFFFFF;">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                             <strong class="small text-dark">@c.TenNguoiDung</strong>
-                            <span class="small text-muted">@c.NgayBinhLuan.ToString("dd/MM/yyyy HH:mm") UTC</span>
+                            <span class="small text-muted">@c.NgayBinhLuan.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</span>
                         </div>
                         <p class="small mb-2" style="white-space: pre-wrap;">@c.NoiDung</p>
                         <div class="d-flex justify-content-end gap-2">

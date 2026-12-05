@@ -6,7 +6,7 @@ using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Backend.Demo.Teacher
 {
-    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class DashboardController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -36,7 +36,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         }
     }
 
-    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class ScheduleController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -58,7 +58,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         }
     }
 
-    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class ClassroomsController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -122,7 +122,7 @@ namespace DONET_Academy.Backend.Demo.Teacher
         }
     }
 
-    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Teacher"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "GiaoVien"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class WalletController : Controller
     {
         private readonly ApplicationDbContext _db;

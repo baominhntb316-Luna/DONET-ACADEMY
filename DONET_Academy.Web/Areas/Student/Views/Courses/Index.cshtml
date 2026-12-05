@@ -1,28 +1,31 @@
 @model DONET_Academy.Core.Contracts.CourseCatalogDto
 @{
     ViewData["Title"] = "Kho Khóa Học Tri Thức";
-    string Link(int? m, int? k, bool my)
+    string Link(int? m, int? k, bool my, bool fv)
     {
         var parts = new List<string>();
         if (m.HasValue) parts.Add($"monHocId={m.Value}");
         if (k.HasValue) parts.Add($"khoiLopId={k.Value}");
         if (my) parts.Add("mine=true");
+        if (fv) parts.Add("fav=true");
         return "/Student/Courses" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
     }
     var mon = Model.MaMonHocDangLoc;
     var khoi = Model.MaKhoiLopDangLoc;
     var mine = Model.ChiKhoaCuaToi;
+    var fav = Model.ChiYeuThich;
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
             <h2 class="fw-bold mb-1">Khóa Học Tri Thức THPT</h2>
             <p class="text-muted mb-0">Học trực tuyến bài bản theo khối lớp và chuyên đề thi THPT Quốc gia</p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="@Link(mon, khoi, !mine)" class="role-badge @(mine ? "active" : "")">Khóa học của tôi</a>
-            <a href="/Student/Combinations" class="btn-outline-donet py-1 px-3 small">Tổ hợp môn của tôi</a>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <a href="@Link(mon, khoi, !mine, fav)" class="role-badge @(mine ? "active" : "")">Khóa học của tôi</a>
+            <a href="@Link(mon, khoi, mine, !fav)" class="role-badge @(fav ? "active" : "")">Đã yêu thích</a>
+            <a href="/Student/Combinations" class="btn-outline-donet py-1 px-3 small text-decoration-none">Tổ hợp môn của tôi</a>
         </div>
     </div>
 
@@ -31,18 +34,18 @@
     <div class="card-donet mb-4 p-3">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="small text-muted me-1">Môn:</span>
-            <a href="@Link(null, khoi, mine)" class="role-badge @(!mon.HasValue ? "active" : "")">Tất cả</a>
+            <a href="@Link(null, khoi, mine, fav)" class="role-badge @(!mon.HasValue ? "active" : "")">Tất cả</a>
             @foreach (var s in Model.MonHocs)
             {
-                <a href="@Link(s.MaMonHoc, khoi, mine)" class="role-badge @(mon == s.MaMonHoc ? "active" : "")">@s.TenMonHoc</a>
+                <a href="@Link(s.MaMonHoc, khoi, mine, fav)" class="role-badge @(mon == s.MaMonHoc ? "active" : "")">@s.TenMonHoc</a>
             }
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="small text-muted me-1">Khối:</span>
-            <a href="@Link(mon, null, mine)" class="role-badge @(!khoi.HasValue ? "active" : "")">Tất cả</a>
+            <a href="@Link(mon, null, mine, fav)" class="role-badge @(!khoi.HasValue ? "active" : "")">Tất cả</a>
             @foreach (var k in Model.KhoiLops)
             {
-                <a href="@Link(mon, k.Id, mine)" class="role-badge @(khoi == k.Id ? "active" : "")">
+                <a href="@Link(mon, k.Id, mine, fav)" class="role-badge @(khoi == k.Id ? "active" : "")">
                     @k.Name@(Model.MaKhoiLopCuaToi == k.Id ? " (khối của tôi)" : "")
                 </a>
             }
@@ -60,7 +63,13 @@
             <div class="col-md-6 col-lg-4">
                 <div class="card-donet card-donet-interactive h-100 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="badge bg-warning text-dark">@c.TenMonHoc</span>
+                        <div class="d-flex gap-1 align-items-center">
+                            <span class="badge bg-warning text-dark">@c.TenMonHoc</span>
+                            @if (c.DaYeuThich)
+                            {
+                                <span class="badge bg-warning-subtle text-dark border border-warning">Đã lưu</span>
+                            }
+                        </div>
                         <span class="badge bg-light text-dark border">@(c.TenKhoi ?? "Mọi khối")</span>
                     </div>
                     <h5 class="fw-bold mb-2">@c.TenKhoaHoc</h5>

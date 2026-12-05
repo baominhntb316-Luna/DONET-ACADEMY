@@ -81,7 +81,8 @@ public sealed record CourseListItemDto(
     int SoBaiHoc,
     int TongThoiLuongPhut,
     bool DaDangKy,
-    int PhanTramHoanThanh);
+    int PhanTramHoanThanh,
+    bool DaYeuThich = false);
 
 public sealed record CourseCatalogDto(
     List<CourseListItemDto> KhoaHocs,
@@ -90,7 +91,8 @@ public sealed record CourseCatalogDto(
     int? MaKhoiLopCuaToi,
     int? MaMonHocDangLoc,
     int? MaKhoiLopDangLoc,
-    bool ChiKhoaCuaToi);
+    bool ChiKhoaCuaToi,
+    bool ChiYeuThich = false);
 
 public sealed record LessonOutlineDto(
     int MaBaiHoc,
@@ -118,7 +120,10 @@ public sealed record CourseDetailDto(
     int TongSoBai,
     int PhanTramHoanThanh,
     int TongThoiLuongPhut,
-    List<ChapterDto> Chuongs);
+    List<ChapterDto> Chuongs,
+    bool DaYeuThich = false);
+
+public sealed record CourseFavoriteResultDto(int MaKhoaHoc, bool DaYeuThich);
 
 public sealed record LessonDto(
     int MaBaiHoc,

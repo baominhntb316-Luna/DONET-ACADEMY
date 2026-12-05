@@ -90,3 +90,61 @@ a:hover {
   color: var(--primary-orange);
 }
 
+/* ========================================================
+   LAYOUT RỘNG CHUẨN DESKTOP & FILTER PILL (.role-badge)
+   ======================================================== */
+.container-donet-wide {
+  width: 100%;
+  max-width: 1680px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+@media (max-width: 767.98px) {
+  .container-donet-wide {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.role-badge:hover {
+  border-color: var(--primary-yellow);
+  background: #FFFBF0;
+  color: #B45309;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(252, 183, 18, 0.16);
+}
+
+.role-badge.active {
+  background: var(--gradient-primary);
+  border-color: transparent;
+  color: #FFFFFF !important;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(250, 126, 10, 0.28);
+}
+
+.role-badge:focus-visible {
+  outline: 2px solid var(--primary-orange);
+  outline-offset: 2px;
+}
+
+

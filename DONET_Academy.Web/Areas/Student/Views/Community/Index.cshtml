@@ -5,7 +5,7 @@
     string sort = ViewBag.FilterSort as string ?? "newest";
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Diễn Đàn Cộng Đồng Học Tập</h2>
@@ -78,7 +78,7 @@
                                 <a href="/Student/Community/Details/@p.MaBaiDang" class="text-decoration-none text-dark">
                                     <h5 class="fw-bold mb-0">@p.TieuDe</h5>
                                 </a>
-                                <span class="small text-muted">@p.NgayDang.ToString("dd/MM/yyyy HH:mm") UTC</span>
+                                <span class="small text-muted">@p.NgayDang.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</span>
                             </div>
                             <div class="small text-muted mb-2">
                                 Đăng bởi <strong class="text-dark">@p.TenTacGia</strong>

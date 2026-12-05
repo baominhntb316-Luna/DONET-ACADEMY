@@ -10,9 +10,10 @@
     double commissionRate = ViewBag.CommissionRate is double r ? r : 0.20;
     double platformPct = Math.Round(commissionRate * 100, 0);
     double teacherPct = 100 - platformPct;
+    var revenue = ViewBag.Revenue as DONET_Academy.Core.Interfaces.TeacherRevenueSummaryDto;
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Ví Giảng Viên & Quyết Toán Doanh Thu</h2>
@@ -38,6 +39,36 @@
             </div>
         </div>
     </div>
+
+    @if (revenue != null)
+    {
+        <div class="card-donet mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Tổng Hợp Doanh Thu Tháng @revenue.Thang/@revenue.Nam</h5>
+                <span class="badge bg-light text-dark border">Cập nhật theo giờ VN</span>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Thu nhập tháng này</div>
+                        <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongThuNhapThang.ToString("N0") đ</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Số buổi dạy hoàn thành</div>
+                        <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.SoBuoiDayThang buổi</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Đang chờ duyệt rút</div>
+                        <div class="h5 fw-bold text-warning mb-0 mt-1">@revenue.TongChoDuyetRut.ToString("N0") đ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- Bank Accounts Section -->
     <div class="card-donet mb-4">
@@ -93,7 +124,7 @@
                             <td>#RT-@p.MaLenhRut</td>
                             <td class="fw-bold text-danger">-@p.SoTien.ToString("N0") đ</td>
                             <td>@p.TaiKhoanNhanTien?.TenNganHang (@p.TaiKhoanNhanTien?.SoTaiKhoan)</td>
-                            <td class="small text-muted">@p.NgayYeuCau.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small text-muted">@p.NgayYeuCau.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
                             <td>
                                 @if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.ChoDuyet)
                                 {
@@ -272,5 +303,3 @@
         }
     </script>
 }
-
-@if(ViewBag.Revenue is DONET_Academy.Core.Interfaces.TeacherRevenueSummaryDto revenue){<section class="container card-donet p-4 my-3"><h4>Doanh thu tháng @revenue.Thang/@revenue.Nam</h4><p>Thu nhập: @revenue.TongThuNhapThang.ToString("N0") đ · Số buổi: @revenue.SoBuoiDayThang · Đang chờ rút: @revenue.TongChoDuyetRut.ToString("N0") đ</p></section>}

@@ -115,6 +115,7 @@ namespace DONET_Academy.Core.Entities
 
         public virtual ICollection<ChuongHoc> ChuongHocs { get; set; } = new List<ChuongHoc>();
         public virtual ICollection<DangKyKhoaHoc> DangKyKhoaHocs { get; set; } = new List<DangKyKhoaHoc>();
+        public virtual ICollection<KhoaHocYeuThich> KhoaHocYeuThichs { get; set; } = new List<KhoaHocYeuThich>();
     }
 
     [Table("ChuongHoc")]
@@ -183,6 +184,18 @@ namespace DONET_Academy.Core.Entities
         public bool DaHoanThanh { get; set; } = false;
         public int ThoiGianHocGiay { get; set; } = 0;
         public DateTime NgayCapNhat { get; set; } = DateTime.UtcNow;
+    }
+
+    [Table("KhoaHocYeuThich")]
+    public class KhoaHocYeuThich
+    {
+        public int MaHoSoHocSinh { get; set; }
+        public virtual HoSoHocSinh? HoSoHocSinh { get; set; }
+
+        public int MaKhoaHoc { get; set; }
+        public virtual KhoaHocTriThuc? KhoaHoc { get; set; }
+
+        public DateTime NgayLuu { get; set; } = DateTime.UtcNow;
     }
 }
 

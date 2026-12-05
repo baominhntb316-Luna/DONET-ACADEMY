@@ -4,7 +4,7 @@
     var escrow = ViewBag.Escrow as List<DONET_Academy.Core.Entities.KhoanTamGiu> ?? new();
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Ví Tiền Học Sinh DONET</h2>
@@ -53,10 +53,10 @@
                             <td>#TG-@k.MaKhoanTamGiu</td>
                             <td><strong>@k.DatLich?.LichRanhGiaoVien?.MonHoc?.TenMonHoc</strong> (Gia sư 1-1)</td>
                             <td class="fw-bold text-dark">@k.SoTien.ToString("N0") đ</td>
-                            <td class="small text-muted">@k.NgayGiu.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small text-muted">@k.NgayGiu.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</td>
                             <td><span class="badge bg-warning text-dark">Đang tạm giữ</span></td>
                             <td>
-                                <button onclick="showToast('Yêu cầu hủy buổi học đã được gửi tới hệ thống xử lý hoàn tiền.', 'warning')" class="btn-outline-donet py-1 px-2 small">Yêu cầu hủy</button>
+                                <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quản lý / Hủy lịch</a>
                             </td>
                         </tr>
                     }
@@ -99,7 +99,7 @@
                                     @(isCredit ? "+" : "-")@Math.Abs(gd.SoTien).ToString("N0") đ
                                 </td>
                                 <td>@gd.SoDuSau.ToString("N0") đ</td>
-                                <td class="small text-muted">@gd.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="small text-muted">@gd.NgayTao.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
                                 <td>
                                     @if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.ThanhCong)
                                     {
@@ -135,7 +135,7 @@
                 <h4 class="fw-bold mb-0">Nạp Tiền Vào Ví DONET</h4>
                 <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('topupModal')">✕</button>
             </div>
-            <p class="text-muted small mb-4">Mô phỏng VietQR trong môi trường InMemoryDemo. Không chuyển tiền thật.</p>
+            <p class="text-muted small mb-4">Cổng mô phỏng VietQR Sandbox (Development). Số dư sẽ được cộng trực tiếp vào ví sau khi xác thực webhook.</p>
             
             <div class="mb-3">
                 <label class="form-label small fw-bold">Chọn số tiền nạp:</label>

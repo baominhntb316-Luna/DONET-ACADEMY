@@ -4,16 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DONET_Academy.Infrastructure.Configurations;
 
-internal sealed class Tv3GiaoVien_MonHocConfiguration : IEntityTypeConfiguration<GiaoVien_MonHoc>
-{
-    public void Configure(EntityTypeBuilder<GiaoVien_MonHoc> builder)
-    {
-        builder.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.GiaoVien_MonHocs)
-            .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.NoAction);
-        builder.HasOne(x => x.MonHoc).WithMany(x => x.GiaoVien_MonHocs)
-            .HasForeignKey(x => x.MaMonHoc).OnDelete(DeleteBehavior.NoAction);
-    }
-}
+// GiaoVien_MonHoc đã được cấu hình tường minh duy nhất tại Tv1AccountConfiguration.cs
 
 internal sealed class Tv3BoDeConfiguration : IEntityTypeConfiguration<BoDe>
 {

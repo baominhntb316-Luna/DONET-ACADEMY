@@ -13,7 +13,7 @@ namespace DONET_Academy.Backend.Services;
 /// </summary>
 public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration config, ILogger<Tv2GeminiTextGenerator> logger) : IAiTextGenerator
 {
-    private const string DefaultModel = "gemini-3.5-flash-lite";
+    private const string DefaultModel = "gemini-2.5-flash";
 
     private string? ApiKey => config["Tv2:Gemini:ApiKey"];
     private string Model => string.IsNullOrWhiteSpace(config["Tv2:Gemini:Model"]) ? DefaultModel : config["Tv2:Gemini:Model"]!.Trim();

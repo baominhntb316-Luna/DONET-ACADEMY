@@ -18,7 +18,7 @@ public sealed class LichRanhGiaoVienConfiguration : IEntityTypeConfiguration<Lic
             .HasForeignKey(x => x.MaHoSoGiaoVien)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.MonHoc)
-            .WithMany()
+            .WithMany(m => m.LichRanhGiaoViens)
             .HasForeignKey(x => x.MaMonHoc)
             .OnDelete(DeleteBehavior.Restrict);
     }

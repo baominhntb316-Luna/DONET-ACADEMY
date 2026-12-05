@@ -28,8 +28,8 @@
                             <div class="fw-bold text-dark fs-6">@slot.TenMonHoc</div>
                         </div>
                         <div class="col-sm-6">
-                            <div class="text-muted">Khung giờ học (UTC)</div>
-                            <div class="fw-bold text-dark">@slot.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @slot.ThoiGianKetThuc.ToString("HH:mm")</div>
+                            <div class="text-muted">Khung giờ học (Giờ Việt Nam)</div>
+                            <div class="fw-bold text-dark">@slot.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") – @slot.ThoiGianKetThuc.AddHours(7).ToString("HH:mm")</div>
                         </div>
                         <div class="col-sm-6">
                             <div class="text-muted">Học phí tạm giữ (Escrow)</div>

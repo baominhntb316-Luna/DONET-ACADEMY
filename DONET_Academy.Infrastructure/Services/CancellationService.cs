@@ -84,6 +84,9 @@ public sealed class CancellationService(
 
     public async Task<Tv4ServiceResult<CancelPolicyDto>> UpdatePolicyAsync(UpdateCancelPolicyRequest request, CancellationToken ct = default)
     {
+        var tenChinhSach = (request.TenChinhSach ?? string.Empty).Trim();
+        if (tenChinhSach.Length < 3)
+            return Tv4ServiceResult<CancelPolicyDto>.Fail("Tên chính sách hủy tối thiểu 3 ký tự.", 400);
         // WalletService (TV5) chỉ hỗ trợ hoàn toàn bộ khoản tạm giữ hoặc không hoàn (quyết toán cho GV).
         // Tỉ lệ lẻ (vd 0.5) sẽ làm mọi lần duyệt hủy đúng hạn thất bại → chặn ngay tại đây.
         if (request.TiLeHoanTien is not (0.0 or 1.0))
@@ -95,7 +98,7 @@ public sealed class CancellationService(
 
         var newPolicy = new ChinhSachHuy
         {
-            TenChinhSach = request.TenChinhSach.Trim(),
+            TenChinhSach = tenChinhSach,
             SoGioTruocBuoiHoc = request.SoGioTruocBuoiHoc,
             TiLeHoanTien = request.TiLeHoanTien,
             MoTa = request.MoTa?.Trim(),
@@ -110,6 +113,10 @@ public sealed class CancellationService(
 
     public async Task<Tv4ServiceResult<CancellationDto>> RequestCancellationAsync(int maNguoiDung, string role, CreateCancellationRequest request, CancellationToken ct = default)
     {
+        var lyDoHuy = (request.LyDoHuy ?? string.Empty).Trim();
+        if (lyDoHuy.Length < 5)
+            return Tv4ServiceResult<CancellationDto>.Fail("Vui lòng nhập lý do hủy buổi học (tối thiểu 5 ký tự).", 400);
+
         var booking = await db.DatLichs
             .Include(d => d.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
             .Include(d => d.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
@@ -153,7 +160,7 @@ public sealed class CancellationService(
             MaDatLich = booking.MaDatLich,
             MaNguoiDungHuy = maNguoiDung,
             ThoiGianHuy = now,
-            LyDoHuy = request.LyDoHuy.Trim(),
+            LyDoHuy = lyDoHuy,
             SoTienDuocHoan = refundAmount,
             DungHan = dungHan,
             TrangThai = TrangThaiYeuCauHuy.ChoDuyet,

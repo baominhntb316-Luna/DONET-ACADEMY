@@ -30,6 +30,8 @@ public sealed class AiTutorService(
         "Nếu câu hỏi không liên quan đến học tập, lịch sự từ chối và gợi ý hỏi về bài học. " +
         "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh.";
 
+    private static int _aiMissionSeq = (int)(DateTime.UtcNow.Ticks % 1_000_000);
+
     private sealed record QuotaState(QuotaAI Quota, bool LaPremium, int HanMuc);
 
     private static AiQuotaDto Map(QuotaState s) => new(
@@ -48,7 +50,7 @@ public sealed class AiTutorService(
         if (student == null) return null;
 
         var today = Tv2Shared.TodayVn;
-        var laPremium = student.NgayHetHanPremium.HasValue && student.NgayHetHanPremium.Value > DateTime.UtcNow;
+        var laPremium = student.MaGoiPremium.HasValue && student.NgayHetHanPremium.HasValue && student.NgayHetHanPremium.Value > DateTime.UtcNow;
         var hanMuc = Math.Max(0, laPremium ? options.QuotaPremium : options.QuotaFree);
 
         var quota = student.QuotaAI;
@@ -194,9 +196,10 @@ public sealed class AiTutorService(
                 "AI tạm thời không khả dụng — câu hỏi này không bị trừ lượt.");
         }
 
-        // Nhiệm vụ "Hỏi AI" (TV3): chỉ tính câu trả lời thật (đã trừ lượt). Không có bảng lịch sử hỏi AI nên dùng
-        // số thứ tự lượt trong ngày làm mã nguồn (nhiệm vụ cũng theo ngày). Lỗi ở đây không được làm mất câu trả lời.
-        await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHoiAi, state.Quota.SoLuotDaDung);
+        // Nhiệm vụ "Hỏi AI" (TV3): dùng mã nguồn tăng đơn điệu (Interlocked) để không va chạm SourceId
+        // khi có request đồng thời bị lỗi/hoàn lượt trước đó.
+        var missionSourceId = Interlocked.Increment(ref _aiMissionSeq);
+        await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHoiAi, missionSourceId);
         try
         {
             await db.SaveChangesAsync(CancellationToken.None);
