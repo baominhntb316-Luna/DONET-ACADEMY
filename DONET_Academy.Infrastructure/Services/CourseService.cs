@@ -222,7 +222,20 @@ public sealed class CourseService(
             nowFavorite = true;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // Bấm đúp / 2 tab: request kia vừa thêm (trùng khóa chính) hoặc vừa xóa (0 dòng bị ảnh hưởng) trước.
+            // Không báo lỗi 500 — trả về trạng thái thực tế đang lưu trong DB.
+            logger.LogInformation(ex, "Yêu thích khóa #{KhoaHoc} của HS #{HocSinh} vừa bị request khác cập nhật", maKhoaHoc, maHoSoHocSinh);
+            db.ChangeTracker.Clear();
+            nowFavorite = await db.KhoaHocYeuThichs.AsNoTracking()
+                .AnyAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
+        }
+
         return Tv2ServiceResult<CourseFavoriteResultDto>.Ok(
             new CourseFavoriteResultDto(maKhoaHoc, nowFavorite),
             nowFavorite ? "Đã lưu khóa học vào danh sách yêu thích." : "Đã bỏ lưu khỏi danh sách yêu thích.");

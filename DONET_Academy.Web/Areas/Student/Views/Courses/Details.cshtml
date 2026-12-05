@@ -6,7 +6,7 @@
 }
 
 <div class="container-donet-wide py-4">
-    <a href="/Student/Courses" class="text-muted small d-inline-block mb-3">&larr; Quay lại danh sách khóa học</a>
+    <a href="/Student/Courses" class="text-muted small d-inline-block py-2 mb-2">&larr; Quay lại danh sách khóa học</a>
 
     <div class="row g-4">
         <div class="col-lg-8">
@@ -30,6 +30,19 @@
                             <div class="progress-bar bg-warning" role="progressbar" style="width: @Model.PhanTramHoanThanh%" aria-valuenow="@Model.PhanTramHoanThanh" aria-valuemin="0" aria-valuemax="100"></div>
                         </div>
                     </div>
+                }
+                @* Điện thoại: khung mua/học nằm cuối trang (sau toàn bộ chương) → thêm nút hành động ngay đầu trang. *@
+                @if (Model.DaDangKy && firstLesson != null)
+                {
+                    <a href="/Student/Courses/Learn/@firstLesson.MaBaiHoc?khoaHoc=@Model.MaKhoaHoc" class="btn-donet w-100 py-2 mt-3 d-lg-none text-center text-decoration-none">
+                        @(Model.SoBaiDaHoanThanh > 0 ? "Học tiếp" : "Bắt đầu học")
+                    </a>
+                }
+                else if (!Model.DaDangKy && Model.DaPhatHanh && Model.TongSoBai > 0)
+                {
+                    <a href="#tv2Cta" class="btn-donet w-100 py-2 mt-3 d-lg-none text-center text-decoration-none">
+                        @(Model.GiaTien > 0 ? "Mua khóa học · " + Model.GiaTien.ToString("N0") + " đ" : "Đăng ký học miễn phí")
+                    </a>
                 }
             </div>
 
@@ -57,7 +70,7 @@
                                     }
                                     @if (b.CoTheXem)
                                     {
-                                        <a href="/Student/Courses/Learn/@b.MaBaiHoc?khoaHoc=@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Vào học</a>
+                                        <a href="/Student/Courses/Learn/@b.MaBaiHoc?khoaHoc=@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small text-nowrap">Vào học</a>
                                     }
                                     else
                                     {
@@ -72,7 +85,7 @@
         </div>
 
         <div class="col-lg-4">
-            <div class="card-donet sticky-top" style="top: 90px;">
+            <div class="card-donet sticky-top" style="top: 90px;" id="tv2Cta">
                 <div class="text-center py-3">
                     @if (Model.DaDangKy)
                     {

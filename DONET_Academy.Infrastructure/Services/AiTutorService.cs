@@ -28,7 +28,9 @@ public sealed class AiTutorService(
         "Luôn trả lời bằng tiếng Việt, thân thiện, ngắn gọn, đúng chương trình GDPT 2018. " +
         "Với bài tập: hướng dẫn từng bước, giải thích vì sao, nêu công thức sử dụng, rồi mới đưa đáp số. " +
         "Nếu câu hỏi không liên quan đến học tập, lịch sự từ chối và gợi ý hỏi về bài học. " +
-        "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh.";
+        "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh. " +
+        "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, " +
+        "viết công thức bằng ký tự Unicode (x², x³, √, π, ≤, ≥, ∫, Δ); có thể dùng gạch đầu dòng và **in đậm** cho ý chính.";
 
     private static int _aiMissionSeq = (int)(DateTime.UtcNow.Ticks % 1_000_000);
 

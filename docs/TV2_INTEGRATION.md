@@ -2,18 +2,24 @@
 
 ## 1. Sau khi pull nhánh này
 - **Đã thêm cột mới** (`ToHopMon.Loai/MaNguoiTao/TrangThai`, `ToHop_MonHoc.ThuTu`, `HocSinh_ToHop.LaToHopChinh`, `MonHoc.NhomMon/TrangThai`) và unique index mới.
-  Dự án dùng `EnsureCreated` (không có migration) ⇒ **máy nào đã có database `DONET_Academy_DB` phải xóa database rồi chạy lại Backend** để tạo lại schema.
-  Chế độ In-Memory không bị ảnh hưởng.
+  Từ P3 schema SQL Server đi theo EF migration (`Infrastructure/Migrations`); chạy Development với LocalDB sẽ tự tạo database `DONET_Academy_V2_DB`.
+  Không dùng lại database cũ `DONET_Academy_DB` (tạo bằng `EnsureCreated`, không có lịch sử migration).
+- **Test TV2 trên SQL Server, không chỉ In-Memory**: In-Memory chạy được cả những truy vấn SQL Server không dịch được (từng gây lỗi 500 ở trang chi tiết/học bài).
 - Dữ liệu mẫu TV2 nằm riêng ở `Infrastructure/Data/Tv2DemoSeeder.cs` (chạy sau `DemoDataSeeder`, chạy lại nhiều lần không nhân bản).
 
 ## 2. Cấu hình AI Tutor (Gemini) — KHÔNG commit key
+Dùng biến môi trường cấp người dùng (không sửa file nào trong repo, đổi nhánh không bị chặn như User Secrets):
 ```powershell
-dotnet user-secrets init --project DONET_Academy.Backend
-dotnet user-secrets set "Tv2:Gemini:ApiKey" "<API_KEY>" --project DONET_Academy.Backend
-# tùy chọn:
-dotnet user-secrets set "Tv2:Gemini:Model" "gemini-3.5-flash-lite" --project DONET_Academy.Backend
+[Environment]::SetEnvironmentVariable("Tv2__Gemini__ApiKey", "<API_KEY>", "User")
+# tùy chọn (mặc định gemini-flash-latest):
+[Environment]::SetEnvironmentVariable("Tv2__Gemini__Model", "gemini-flash-latest", "User")
 ```
+Sau đó **tắt hẳn Visual Studio rồi mở lại** để VS đọc biến mới.
+- Key tạo ở AI Studio hiện có dạng `AQ.…` (dài hơn kiểu cũ `AIza…`) — vẫn dùng bình thường với endpoint `generateContent`.
+- Key mới có thể không được cấp `gemini-2.5-flash` → Gemini trả lỗi và app rơi về câu trả lời dự phòng. Xem log Backend dòng `Gemini trả về HTTP …`.
+
 Quota mặc định: `Tv2:AiQuotaFree = 20`, `Tv2:AiQuotaPremium = 100` lượt/ngày (reset 0h giờ VN).
+Test hết lượt nhanh: `[Environment]::SetEnvironmentVariable("Tv2__AiQuotaFree", "3", "User")` (nhớ xóa sau khi test).
 Chưa cấu hình key hoặc Gemini lỗi ⇒ trả lời dự phòng và **không trừ lượt**.
 
 ## 3. API Backend (Bearer, Role = HocSinh)

@@ -86,17 +86,13 @@
                     }
                     <div class="d-flex justify-content-between align-items-center pt-3 border-top">
                         <div>
-                            @if (c.DaDangKy)
-                            {
-                                <span class="text-muted small">Tiếp tục học</span>
-                            }
-                            else
+                            @if (!c.DaDangKy)
                             {
                                 <span class="text-muted small">Học phí:</span>
                                 <span class="fw-bold text-dark fs-5 ms-1">@(c.GiaTien > 0 ? c.GiaTien.ToString("N0") + " đ" : "Miễn phí")</span>
                             }
                         </div>
-                        <a href="/Student/Courses/Details/@c.MaKhoaHoc" class="btn-donet py-1 px-3">Chi tiết</a>
+                        <a href="/Student/Courses/Details/@c.MaKhoaHoc" class="btn-donet py-1 px-3">@(c.DaDangKy ? "Tiếp tục học" : "Chi tiết")</a>
                     </div>
                 </div>
             </div>

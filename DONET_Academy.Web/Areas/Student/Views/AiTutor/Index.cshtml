@@ -39,9 +39,16 @@
         }
     </div>
 
-    <div class="card-donet p-0 overflow-hidden mb-3">
-        <div class="p-4 d-flex flex-column gap-3" style="min-height: 420px; max-height: 60vh; overflow-y: auto; background: #FAF8F5;" id="chatArea" aria-live="polite">
-            <div class="d-flex gap-3 align-items-start" style="max-width: 80%;">
+    <style>
+    #chatArea .tv2-chat-row { max-width: 80%; }
+    @@media (max-width: 575.98px) {
+        #chatArea { padding: 1rem !important; }
+        #chatArea .tv2-chat-row { max-width: 96%; gap: .5rem !important; }
+    }
+</style>
+<div class="card-donet p-0 overflow-hidden mb-3">
+        <div class="p-4 d-flex flex-column gap-3" style="min-height: min(420px, 45vh); max-height: 60vh; overflow-y: auto; background: #FAF8F5;" id="chatArea" aria-live="polite">
+            <div class="d-flex gap-3 align-items-start tv2-chat-row">
                 <img src="~/images/mascot_oriole.png" alt="AI Mascot" width="40" height="40" class="rounded-circle border bg-white p-1" />
                 <div class="p-3 bg-white border rounded-4 shadow-sm">
                     <div class="fw-bold small text-warning mb-1">Bé Chim Hoàng Anh AI</div>

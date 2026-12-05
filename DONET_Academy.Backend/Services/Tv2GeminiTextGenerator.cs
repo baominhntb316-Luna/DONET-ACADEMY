@@ -8,12 +8,12 @@ namespace DONET_Academy.Backend.Services;
 /// TV2 — Gọi Gemini API (REST generateContent) cho AI Tutor.
 /// Cấu hình (KHÔNG commit key lên Git — dùng user-secrets hoặc biến môi trường):
 ///   dotnet user-secrets set "Tv2:Gemini:ApiKey" "&lt;key&gt;" --project DONET_Academy.Backend
-///   (tùy chọn) "Tv2:Gemini:Model" — mặc định gemini-3.5-flash-lite
+///   (tùy chọn) "Tv2:Gemini:Model" — mặc định gemini-flash-latest
 /// Lỗi mạng / hết quota Gemini / chưa cấu hình → trả null để AiTutorService trả lời dự phòng và hoàn lượt.
 /// </summary>
 public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration config, ILogger<Tv2GeminiTextGenerator> logger) : IAiTextGenerator
 {
-    private const string DefaultModel = "gemini-2.5-flash";
+    private const string DefaultModel = "gemini-flash-latest"; // alias luôn trỏ bản Flash mới nhất; key AQ. mới không chắc được cấp gemini-2.5-flash
 
     private string? ApiKey => config["Tv2:Gemini:ApiKey"];
     private string Model => string.IsNullOrWhiteSpace(config["Tv2:Gemini:Model"]) ? DefaultModel : config["Tv2:Gemini:Model"]!.Trim();

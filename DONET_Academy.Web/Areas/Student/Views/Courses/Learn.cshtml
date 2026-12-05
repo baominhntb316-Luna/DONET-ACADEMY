@@ -12,7 +12,7 @@
 }
 
 <div class="container-fluid px-lg-5 py-4">
-    <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="text-muted small d-inline-block mb-3">&larr; Quay lại thông tin khóa học</a>
+    <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="text-muted small d-inline-block py-2 mb-2">&larr; Quay lại thông tin khóa học</a>
     <form class="d-none" id="tv2AntiforgeryForm">@Html.AntiForgeryToken()</form>
 
     <div class="row g-4">
@@ -26,9 +26,9 @@
                 }
                 else
                 {
-                    <div class="d-flex align-items-center justify-content-center text-white" style="height: 360px; background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
+                    <div class="d-flex align-items-center justify-content-center text-white" style="aspect-ratio: 16 / 9; min-height: 200px; max-height: 360px; background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
                         <div class="text-center px-3">
-                            <h4 class="fw-bold mb-1">@Model.TieuDe</h4>
+                            <h4 class="fw-bold mb-1 text-white">@Model.TieuDe</h4>
                             <p class="small mb-3" style="color:#D6D3D1;">Thời lượng: @Model.ThoiLuongPhut phút</p>
                             @if (!string.IsNullOrWhiteSpace(video) && video.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                             {

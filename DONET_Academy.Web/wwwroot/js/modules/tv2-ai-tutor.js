@@ -13,8 +13,7 @@
 
   function appendStudent(area, text) {
     const row = document.createElement('div');
-    row.className = 'd-flex gap-3 align-items-start align-self-end flex-row-reverse';
-    row.style.maxWidth = '80%';
+    row.className = 'd-flex gap-3 align-items-start align-self-end flex-row-reverse tv2-chat-row';
     const bubble = document.createElement('div');
     bubble.className = 'p-3 text-white rounded-4 shadow-sm small';
     bubble.style.background = 'var(--gradient-primary)';
@@ -25,10 +24,29 @@
     scrollToBottom(area);
   }
 
+  // Gemini hay trả Markdown (#, **, ---). Hiển thị gọn mà vẫn an toàn: chỉ tạo text node và <strong>,
+  // không bao giờ dùng innerHTML với nội dung AI.
+  function renderAiText(el, text) {
+    const lines = String(text || '').replace(/\r/g, '').split('\n')
+      .filter(function (l) { return !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l); });
+    lines.forEach(function (line, i) {
+      if (i > 0) el.appendChild(document.createTextNode('\n'));
+      line = line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^(\s*)[*-]\s+/, '$1• ');
+      line.split(/(\*\*[^*]+\*\*)/g).forEach(function (part) {
+        if (/^\*\*[^*]+\*\*$/.test(part)) {
+          const b = document.createElement('strong');
+          b.textContent = part.slice(2, -2);
+          el.appendChild(b);
+        } else if (part) {
+          el.appendChild(document.createTextNode(part));
+        }
+      });
+    });
+  }
+
   function appendAi(area, text, isFallback) {
     const row = document.createElement('div');
-    row.className = 'd-flex gap-3 align-items-start';
-    row.style.maxWidth = '80%';
+    row.className = 'd-flex gap-3 align-items-start tv2-chat-row';
 
     const img = document.createElement('img');
     img.src = mascot;
@@ -45,7 +63,7 @@
     const body = document.createElement('div');
     body.className = 'small text-dark';
     body.style.whiteSpace = 'pre-line';
-    body.textContent = text;
+    renderAiText(body, text);
 
     bubble.appendChild(name);
     bubble.appendChild(body);
