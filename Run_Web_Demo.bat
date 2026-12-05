@@ -1,4 +1,5 @@
 @echo off
+setlocal
 chcp 65001 > nul
 cd /d "%~dp0"
 title DONET ACADEMY - Khởi Chạy 2 Host Backend & Frontend (evolve_01)
@@ -10,7 +11,7 @@ echo      Host 2: DONET_Academy.Web (Frontend MVC BFF)        — http://localho
 echo ===============================================================================
 echo.
 
-echo [1/3] Đang kiểm tra môi trường .NET 10 SDK...
+echo [1/4] Đang kiểm tra môi trường .NET 10 SDK...
 where dotnet >nul 2>nul
 if errorlevel 1 (
     echo [LỖI] Máy tính chưa cài đặt .NET 10 SDK!
@@ -19,19 +20,45 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM Thiết lập biến môi trường demo cục bộ (chỉ dùng cho Development khi user chưa tự cấu hình)
+REM Dùng cú pháp set "VAR=VALUE" để cmd.exe KHÔNG thêm dấu cách thừa vào cuối giá trị biến
+set "ASPNETCORE_ENVIRONMENT=Development"
+set "Backend__BaseUrl=http://localhost:5129/"
 if "%Tv1__AdminEmail%"=="" set "Tv1__AdminEmail=admin@donet.academy"
 if "%Tv1__AdminPassword%"=="" set "Tv1__AdminPassword=Admin@2026!"
 if "%Tv1__DemoPassword%"=="" set "Tv1__DemoPassword=Demo@2026!"
 
-echo [2/3] Đang khởi động đồng thời Backend API (5129) và Frontend MVC (5128)...
-start "DONET Backend API (5129)" cmd /k "set ASPNETCORE_ENVIRONMENT=Development && set Tv1__AdminEmail=%Tv1__AdminEmail% && set Tv1__AdminPassword=%Tv1__AdminPassword% && set Tv1__DemoPassword=%Tv1__DemoPassword% && dotnet run --project DONET_Academy.Backend --no-launch-profile --urls http://localhost:5129"
-timeout /t 3 /nobreak > nul
-start "DONET Frontend MVC (5128)" cmd /k "set ASPNETCORE_ENVIRONMENT=Development && set Backend__BaseUrl=http://localhost:5129/ && dotnet run --project DONET_Academy.Web --launch-profile http"
+echo [2/4] Đang dọn tiến trình demo cũ (nếu có) và biên dịch DONET_Academy.slnx...
+taskkill /F /IM DONET_Academy.Backend.exe >nul 2>nul
+taskkill /F /IM DONET_Academy.Web.exe >nul 2>nul
+dotnet build DONET_Academy.slnx
+if errorlevel 1 (
+    echo.
+    echo [LỖI] Build dự án thất bại. Vui lòng kiểm tra thông báo lỗi ở trên.
+    pause
+    exit /b 1
+)
 
-echo [3/3] Đang mở trình duyệt web tại http://localhost:5128 ...
-timeout /t 3 /nobreak > nul
-start "" "http://localhost:5128"
+echo.
+echo [3/4] Đang khởi động Backend API (5129) và chờ sẵn sàng...
+start "DONET Backend API (5129)" cmd /k dotnet run --project DONET_Academy.Backend --no-build --no-launch-profile --urls http://localhost:5129
+
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 40;$i++){ try{ $r=Invoke-WebRequest -Uri 'http://localhost:5129/api/public/home' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -lt 500){ $ok=$true; break } } catch{}; Start-Sleep -Milliseconds 500 }; if(-not $ok){ exit 1 }"
+if errorlevel 1 (
+    echo [CẢNH BÁO] Backend API (5129) chưa phản hồi sau 20 giây. Hãy kiểm tra cửa sổ "DONET Backend API (5129)".
+) else (
+    echo     - Backend API (5129) đã sẵn sàng!
+)
+
+echo [4/4] Đang khởi động Frontend MVC (5128) và chờ sẵn sàng...
+start "DONET Frontend MVC (5128)" cmd /k dotnet run --project DONET_Academy.Web --no-build --no-launch-profile --urls http://localhost:5128
+
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ try{ $r=Invoke-WebRequest -Uri 'http://localhost:5128/' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -lt 500){ $ok=$true; break } } catch{}; Start-Sleep -Milliseconds 500 }; if(-not $ok){ exit 1 }"
+if errorlevel 1 (
+    echo [CẢNH BÁO] Frontend MVC (5128) chưa phản hồi kịp, vui lòng F5 trình duyệt sau vài giây.
+) else (
+    echo     - Frontend MVC (5128) đã sẵn sàng! Đang mở trình duyệt...
+    start "" "http://localhost:5128"
+)
 
 echo.
 echo -------------------------------------------------------------------------------
