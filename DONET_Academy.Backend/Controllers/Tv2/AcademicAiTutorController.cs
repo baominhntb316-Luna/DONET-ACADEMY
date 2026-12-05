@@ -14,6 +14,17 @@ public sealed class AcademicAiTutorController(IAiTutorService aiTutor, ICurrentU
         Ok(await aiTutor.GetQuotaAsync(currentUser.GetCurrentStudentId(), ct));
 
     [HttpPost("ask")]
-    public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest request, CancellationToken ct) =>
-        FromResult(await aiTutor.AskAsync(currentUser.GetCurrentStudentId(), request, ct));
+    public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return FromResult(await aiTutor.AskAsync(currentUser.GetCurrentStudentId(), request, ct));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Người gọi (Web BFF / trình duyệt) đã hủy hoặc hết thời gian chờ: service đã hoàn lượt,
+            // không còn ai nhận phản hồi → kết thúc gọn thay vì để exception lan ra (và làm debugger dừng).
+            return new EmptyResult();
+        }
+    }
 }

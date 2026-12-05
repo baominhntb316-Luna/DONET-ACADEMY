@@ -20,6 +20,22 @@ public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration confi
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 
+    /// <summary>
+    /// Model "suy nghĩ" (Gemini 3.x, gemini-flash-latest) có thể mất >17s → bị cắt và rơi về câu dự phòng.
+    /// Với gia sư THPT, mức suy nghĩ "low" đủ dùng và nhanh hơn nhiều. Dòng 1.x/2.x không có thinkingLevel
+    /// (gửi vào sẽ bị 400) nên bỏ qua. Ghi đè bằng cấu hình Tv2:Gemini:ThinkingLevel ("none" = không gửi).
+    /// </summary>
+    private object BuildGenerationConfig()
+    {
+        var level = config["Tv2:Gemini:ThinkingLevel"] ?? "low";
+        if (level.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)) level = "";
+        var model = Model.ToLowerInvariant();
+        var hoTroThinkingLevel = !model.StartsWith("gemini-1") && !model.StartsWith("gemini-2");
+        return hoTroThinkingLevel && !string.IsNullOrWhiteSpace(level)
+            ? new { temperature = 0.4, maxOutputTokens = 2048, thinkingConfig = new { thinkingLevel = level.Trim() } }
+            : new { temperature = 0.4, maxOutputTokens = 2048 };
+    }
+
     public async Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
@@ -29,7 +45,7 @@ public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration confi
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
             contents = new[] { new { role = "user", parts = new[] { new { text = userMessage } } } },
-            generationConfig = new { temperature = 0.4, maxOutputTokens = 2048 }
+            generationConfig = BuildGenerationConfig()
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)

@@ -40,7 +40,9 @@ public static class TeamModuleExtensions
                 QuotaPremium = config.GetValue("Tv2:AiQuotaPremium", 100)
             };
         });
-        services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(30));
+        // Phải NGẮN hơn timeout Web → Backend (20s, DONET_Academy.Web/Program.cs): Gemini chậm thì Backend tự trả lời
+        // dự phòng (hoàn lượt, báo rõ ràng) thay vì để Web hết giờ trước và báo nhầm "không kết nối được Backend".
+        services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(17));
         // Mua khóa học dùng IWalletService do TV5 đăng ký (AddTv5Module).
         return services;
     }
