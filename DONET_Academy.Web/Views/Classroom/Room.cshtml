@@ -2,6 +2,7 @@
 @using DONET_Academy.Core.Contracts
 @{
     ViewData["Title"] = $"Phòng học 1-1 · {Model.MaPhong}";
+    if (User.IsInRole(Tv1Roles.Admin)) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     var isTeacher = User.IsInRole(Tv1Roles.Teacher);
     var isAdmin = User.IsInRole(Tv1Roles.Admin);
     var backUrl = isTeacher ? "/Teacher/Classrooms" : isAdmin ? "/Admin/Moderation" : "/Student/Tutors?tab=bookings";

@@ -1,6 +1,7 @@
 @model DONET_Academy.Core.Contracts.PostDetailDto
 @{
     ViewData["Title"] = Model.TieuDe;
+    if (User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin)) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
 }
 
 <div class="container-donet-wide py-4">

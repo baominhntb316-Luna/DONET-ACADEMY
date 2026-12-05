@@ -189,7 +189,11 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         return Json(new { soDuKhaDung = result.Value.SoDuKhaDung, soDuDongBang = result.Value.SoDuDongBang, ok = true });
     }
 
-    [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
+    [HttpGet] public IActionResult Denied()
+    {
+        Response.StatusCode = 403;
+        return View();
+    }
     private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Dữ liệu không hợp lệ."; return RedirectToAction(nameof(Profile)); }

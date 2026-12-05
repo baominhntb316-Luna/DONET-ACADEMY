@@ -1,6 +1,7 @@
 @model DONET_Academy.Core.Contracts.PagedResult<DONET_Academy.Core.Contracts.PostListItemDto>
 @{
     ViewData["Title"] = "Diễn Đàn Cộng Đồng Học Tập DONET";
+    if (User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin)) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     string? search = ViewBag.FilterSearch as string;
     string sort = ViewBag.FilterSort as string ?? "newest";
 }
