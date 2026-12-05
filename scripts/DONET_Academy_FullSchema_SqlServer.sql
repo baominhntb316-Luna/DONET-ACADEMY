@@ -1944,3 +1944,55 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261205051520_AddCourseFavoritesAndWithdrawalIndex'
+)
+BEGIN
+    DROP INDEX [IX_LenhRutTien_MaHoSoGiaoVien] ON [LenhRutTien];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261205051520_AddCourseFavoritesAndWithdrawalIndex'
+)
+BEGIN
+    CREATE TABLE [KhoaHocYeuThich] (
+        [MaHoSoHocSinh] int NOT NULL,
+        [MaKhoaHoc] int NOT NULL,
+        [NgayLuu] datetime2 NOT NULL,
+        CONSTRAINT [PK_KhoaHocYeuThich] PRIMARY KEY ([MaHoSoHocSinh], [MaKhoaHoc]),
+        CONSTRAINT [FK_KhoaHocYeuThich_HoSoHocSinh_MaHoSoHocSinh] FOREIGN KEY ([MaHoSoHocSinh]) REFERENCES [HoSoHocSinh] ([MaHoSoHocSinh]) ON DELETE CASCADE,
+        CONSTRAINT [FK_KhoaHocYeuThich_KhoaHocTriThuc_MaKhoaHoc] FOREIGN KEY ([MaKhoaHoc]) REFERENCES [KhoaHocTriThuc] ([MaKhoaHoc]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261205051520_AddCourseFavoritesAndWithdrawalIndex'
+)
+BEGIN
+    CREATE INDEX [IX_LenhRutTien_MaHoSoGiaoVien_TrangThai] ON [LenhRutTien] ([MaHoSoGiaoVien], [TrangThai]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261205051520_AddCourseFavoritesAndWithdrawalIndex'
+)
+BEGIN
+    CREATE INDEX [IX_KhoaHocYeuThich_MaKhoaHoc] ON [KhoaHocYeuThich] ([MaKhoaHoc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261205051520_AddCourseFavoritesAndWithdrawalIndex'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261205051520_AddCourseFavoritesAndWithdrawalIndex', N'10.0.14');
+END;
+
+COMMIT;
+GO
+

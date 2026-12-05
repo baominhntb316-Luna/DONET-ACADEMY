@@ -1281,6 +1281,24 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.ToTable("KhoaHocTriThuc");
                 });
 
+            modelBuilder.Entity("DONET_Academy.Core.Entities.KhoaHocYeuThich", b =>
+                {
+                    b.Property<int>("MaHoSoHocSinh")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaKhoaHoc")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("NgayLuu")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("MaHoSoHocSinh", "MaKhoaHoc");
+
+                    b.HasIndex("MaKhoaHoc");
+
+                    b.ToTable("KhoaHocYeuThich");
+                });
+
             modelBuilder.Entity("DONET_Academy.Core.Entities.KhoanTamGiu", b =>
                 {
                     b.Property<int>("MaKhoanTamGiu")
@@ -1374,9 +1392,9 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     b.HasKey("MaLenhRut");
 
-                    b.HasIndex("MaHoSoGiaoVien");
-
                     b.HasIndex("MaTaiKhoanNhanTien");
+
+                    b.HasIndex("MaHoSoGiaoVien", "TrangThai");
 
                     b.ToTable("LenhRutTien");
                 });
@@ -2691,6 +2709,25 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Navigation("MonHoc");
                 });
 
+            modelBuilder.Entity("DONET_Academy.Core.Entities.KhoaHocYeuThich", b =>
+                {
+                    b.HasOne("DONET_Academy.Core.Entities.HoSoHocSinh", "HoSoHocSinh")
+                        .WithMany()
+                        .HasForeignKey("MaHoSoHocSinh")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DONET_Academy.Core.Entities.KhoaHocTriThuc", "KhoaHoc")
+                        .WithMany("KhoaHocYeuThichs")
+                        .HasForeignKey("MaKhoaHoc")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("HoSoHocSinh");
+
+                    b.Navigation("KhoaHoc");
+                });
+
             modelBuilder.Entity("DONET_Academy.Core.Entities.KhoanTamGiu", b =>
                 {
                     b.HasOne("DONET_Academy.Core.Entities.DatLich", "DatLich")
@@ -3205,6 +3242,8 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Navigation("ChuongHocs");
 
                     b.Navigation("DangKyKhoaHocs");
+
+                    b.Navigation("KhoaHocYeuThichs");
                 });
 
             modelBuilder.Entity("DONET_Academy.Core.Entities.KhoanTamGiu", b =>
