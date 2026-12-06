@@ -22,7 +22,8 @@ public sealed class CourseService(
     IWalletService walletService,
     INotificationService notificationService,
     MissionProgressService missions,
-    ILogger<CourseService> logger) : ICourseService
+    ILogger<CourseService> logger,
+    Tv2CourseOptions courseOptions) : ICourseService
 {
     private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung)
     {
@@ -422,7 +423,8 @@ public sealed class CourseService(
     private async Task<int> GhiNhanMoBaiAsync(int maHoSoHocSinh, BaiHoc lesson, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var toiThieu = Tv2Rules.ThoiGianHocToiThieuGiay(lesson.ThoiLuongPhut);
+        var toiThieu = Tv2Rules.ThoiGianHocToiThieuGiay(lesson.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
+        if (toiThieu == 0) return 0; // luật đã tắt bằng cấu hình
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == lesson.MaBaiHoc, ct);
         if (tienDo == null)
         {
@@ -469,11 +471,12 @@ public sealed class CourseService(
         var now = DateTime.UtcNow;
 
         // Phải mở bài và học đủ thời gian tối thiểu (tính từ lúc mở bài, theo giờ máy chủ — không tin số giây trình duyệt gửi).
-        if (lanDauHoanThanh)
+        var toiThieuGiay = Tv2Rules.ThoiGianHocToiThieuGiay(bai.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
+        if (lanDauHoanThanh && toiThieuGiay > 0)
         {
             if (tienDo == null)
                 return Tv2ServiceResult<LessonProgressDto>.Fail("Hãy mở bài học và xem video trước khi đánh dấu hoàn thành.", 400);
-            var conLai = Tv2Rules.ThoiGianHocToiThieuGiay(bai.ThoiLuongPhut) - (int)(now - tienDo.NgayCapNhat).TotalSeconds;
+            var conLai = toiThieuGiay - (int)(now - tienDo.NgayCapNhat).TotalSeconds;
             if (conLai > 0)
                 return Tv2ServiceResult<LessonProgressDto>.Fail($"Bạn cần học thêm khoảng {conLai} giây nữa mới đánh dấu hoàn thành được.", 400);
         }

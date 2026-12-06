@@ -12,7 +12,8 @@ const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
 const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
-    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/'};
+    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/',
+    Tv2__LessonMinStudySeconds:'0'}; // TV2: tắt luật thời gian học tối thiểu khi test tự động bấm hoàn thành bài
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
 if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
@@ -91,9 +92,8 @@ try {
         for(const entry of lessons) {
             const lesson=await call(student,'academic/lessons/'+entry.maBaiHoc);
             assert(lesson.noiDung.includes('Tự luyện:'));
-            const video=await fetch('http://127.0.0.1:5148'+lesson.videoUrl,{method:'HEAD'});
-            assert.equal(video.status,200);
-            assert.equal(video.headers.get('content-type'),'video/mp4');
+            // TV2 (fix-25): video bài ôn tập là link nhúng YouTube, không còn file MP4 trong wwwroot.
+            assert.match(lesson.videoUrl,/^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}$/);
         }
     }
     const binary=await api(teacher,'questions',{subjectId,text:'2 là số chẵn.',explanation:'2 chia hết cho 2.',

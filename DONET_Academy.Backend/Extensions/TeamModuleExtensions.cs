@@ -41,6 +41,10 @@ public static class TeamModuleExtensions
                 QuotaPremium = config.GetValue("Tv2:AiQuotaPremium", 100)
             };
         });
+        services.AddSingleton(sp => new Tv2CourseOptions
+        {
+            ThoiGianHocToiDaGiay = sp.GetRequiredService<IConfiguration>().GetValue("Tv2:LessonMinStudySeconds", 120)
+        });
         // Phải NGẮN hơn timeout Web → Backend (20s, DONET_Academy.Web/Program.cs): Gemini chậm thì Backend tự trả lời
         // dự phòng (hoàn lượt, báo rõ ràng) thay vì để Web hết giờ trước và báo nhầm "không kết nối được Backend".
         services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(17));

@@ -26,6 +26,7 @@ jobs:
           DatabaseProvider__Mode: InMemoryDemo
           Tv1__AdminEmail: admin@donet.academy
           Tv2__Gemini__ApiKey: ''
+          Tv2__LessonMinStudySeconds: '0'
           Backend__BaseUrl: http://127.0.0.1:5129/
         run: |
           set -euo pipefail

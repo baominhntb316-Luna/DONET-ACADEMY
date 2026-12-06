@@ -37,9 +37,11 @@ public static class Tv2Rules
 
     /// <summary>
     /// Thời gian tối thiểu (giây) phải ở trong bài, tính từ lúc mở bài, mới được đánh dấu hoàn thành:
-    /// một nửa thời lượng bài, không dưới 20 giây và không quá 2 phút. Chặn bấm "hoàn thành" liền tay để lấy tiến độ/XP.
+    /// một nửa thời lượng bài, không dưới 20 giây và không quá <paramref name="toiDaGiay"/> (mặc định 2 phút).
+    /// Chặn bấm "hoàn thành" liền tay để lấy tiến độ/XP. toiDaGiay = 0 → tắt luật (dùng cho CI/kiểm thử tự động).
     /// </summary>
-    public static int ThoiGianHocToiThieuGiay(int thoiLuongPhut) => Math.Clamp(thoiLuongPhut * 30, 20, 120);
+    public static int ThoiGianHocToiThieuGiay(int thoiLuongPhut, int toiDaGiay = 120) =>
+        toiDaGiay <= 0 ? 0 : Math.Clamp(thoiLuongPhut * 30, Math.Min(20, toiDaGiay), toiDaGiay);
 
     /// <summary>Mở lại bài sau khoảng này (chưa hoàn thành) thì tính lại thời gian học từ đầu.</summary>
     public static readonly TimeSpan HieuLucLanMoBai = TimeSpan.FromHours(6);
