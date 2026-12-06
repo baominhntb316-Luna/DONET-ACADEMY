@@ -18,7 +18,7 @@
     <div class="row g-4">
         <div class="col-lg-9">
             <div class="card-donet p-0 overflow-hidden mb-3">
-                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/(videos/practice|uploads/videos)/[a-z0-9-]+\.(mp4|webm)$"))
+                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/uploads/videos/[a-z0-9-]+\.(mp4|webm)$"))
                 {
                     <video class="w-100" controls preload="metadata" playsinline aria-label="@Model.TieuDe" src="@video"></video>
                 }

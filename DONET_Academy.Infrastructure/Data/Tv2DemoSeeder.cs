@@ -16,7 +16,7 @@ namespace DONET_Academy.Infrastructure.Data
 
         /// <summary>
         /// Video bài giảng gắn sẵn cho các bài học demo (khóa Hình học 12, Nhập môn, Nghị luận 200 chữ).
-        /// YouTube dùng link /embed/ (trang học chỉ nhúng dạng này); MP4 lấy từ wwwroot/videos/practice.
+        /// YouTube dùng link /embed/ (trang học chỉ nhúng dạng này).
         /// </summary>
         private static readonly (string TieuDe, string VideoUrl)[] VideoDemo =
         {
@@ -27,7 +27,7 @@ namespace DONET_Academy.Infrastructure.Data
             ("Bài 2: Lộ trình ôn thi lớp 10 - 11 - 12", "https://www.youtube.com/embed/vPvIHgFYZYE"),
             ("Bài 1: Kỹ thuật ghi chép Cornell & Mindmap", "https://www.youtube.com/embed/uIy2aSfC0Ys"),
             ("Bài 1: Cấu trúc 3 phần của đoạn văn", "https://www.youtube.com/embed/tKW4Jb7hERg"),
-            ("Bài 2: Dẫn chứng đắt giá & cách đưa vào bài", "/videos/practice/lap-luan.mp4"),
+            ("Bài 2: Dẫn chứng đắt giá & cách đưa vào bài", "https://www.youtube.com/embed/RMvdt7eT5vg"),
         };
 
         public static void Seed(ApplicationDbContext context)

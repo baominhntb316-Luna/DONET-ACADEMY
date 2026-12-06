@@ -6,7 +6,7 @@
 
     const MAX_BYTES = 200 * 1024 * 1024;
     const ALLOWED = ['.mp4', '.webm'];
-    const uploadUrl = document.getElementById('practiceVideoList')?.dataset.uploadUrl || '/Admin/Courses/UploadVideo';
+    const uploadUrl = document.getElementById('videoUploadConfig')?.dataset.uploadUrl || '/Admin/Courses/UploadVideo';
 
     function setStatus(el, text, kind) {
         el.textContent = text;

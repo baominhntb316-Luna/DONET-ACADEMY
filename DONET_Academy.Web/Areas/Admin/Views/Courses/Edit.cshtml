@@ -10,12 +10,7 @@
     var form = new SaveCourseRequest(Model.TenKhoaHoc, Model.MoTa, Model.MaMonHoc, Model.MaKhoiLop, Model.GiaTien, Model.HinhAnh);
 }
 
-<datalist id="practiceVideoList" data-upload-url="@Url.Action("UploadVideo", "Courses", new { area = "Admin" })">
-    @foreach (var v in (ViewBag.PracticeVideos as List<string>) ?? new())
-    {
-        <option value="@v"></option>
-    }
-</datalist>
+<div id="videoUploadConfig" data-upload-url="@Url.Action("UploadVideo", "Courses", new { area = "Admin" })" hidden></div>
 
 <div class="container-donet-wide py-4">
     <a href="/Admin/Courses" class="text-muted small d-inline-block mb-2">&larr; Danh sách khóa học</a>

@@ -8,7 +8,8 @@ namespace DONET_Academy.Infrastructure.Data;
 internal static class PracticeLibrarySeeder
 {
     private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
-        string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task);
+        string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task,
+        string? Video = null);
 
     public static void Seed(ApplicationDbContext db)
     {
@@ -17,6 +18,15 @@ internal static class PracticeLibrarySeeder
         var student = db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
             .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault();
         var grades = db.KhoiLops.Where(g => g.ThuTu == 12).Select(g => (int?)g.MaKhoiLop).SingleOrDefault();
+
+        // Video bài giảng lấy từ YouTube (trường "video" trong PracticeUnits.json). DB cũ còn trỏ tới file MP4 mẫu
+        // /videos/practice/<slug>.mp4 (đã gỡ khỏi dự án) → đổi sang link YouTube tương ứng, kể cả bài khác dùng chung file.
+        var doiVideo = units.Where(u => !string.IsNullOrWhiteSpace(u.Video))
+            .ToDictionary(u => "/videos/practice/" + u.Slug + ".mp4", u => u.Video!);
+        var baiCu = db.BaiHocs.Where(b => b.VideoUrl != null && b.VideoUrl.StartsWith("/videos/practice/")).ToList();
+        foreach (var b in baiCu)
+            b.VideoUrl = doiVideo.TryGetValue(b.VideoUrl!, out var yt) ? yt : null;
+        if (baiCu.Count > 0) db.SaveChanges();
 
         foreach (var group in units.GroupBy(u => u.Subject))
         {
@@ -27,7 +37,7 @@ internal static class PracticeLibrarySeeder
                 var chapter = new ChuongHoc { TenChuong = "Kiến thức và bài tập vận dụng", ThuTu = 1 };
                 foreach (var u in group)
                     chapter.BaiHocs.Add(new BaiHoc { TieuDe = u.Title, ThuTu = chapter.BaiHocs.Count + 1,
-                        MienPhiXemTruoc = true, ThoiLuongPhut = 5, VideoUrl = "/videos/practice/" + u.Slug + ".mp4",
+                        MienPhiXemTruoc = true, ThoiLuongPhut = 5, VideoUrl = u.Video,
                         NoiDung = $"{u.Concept}\n\nVí dụ: {u.Example}\n\nTự luyện: {u.Task}" });
                 db.KhoaHocTriThucs.Add(new KhoaHocTriThuc { TenKhoaHoc = courseName, MaMonHoc = subject.MaMonHoc,
                     MaKhoiLop = grades, MoTa = string.Join(" · ", group.Select(u => u.Title)), ChuongHocs = [chapter] });

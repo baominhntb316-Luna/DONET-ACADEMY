@@ -2,6 +2,7 @@
   {
     "subject": "Toán học",
     "slug": "dao-ham",
+    "video": "https://www.youtube.com/embed/D14U_PwMROE",
     "title": "Hệ số góc tiếp tuyến",
     "concept": "Đạo hàm tại một điểm cho biết hệ số góc của tiếp tuyến tại điểm đó.",
     "example": "Với y = x² + 1, ta có y′ = 2x. Tại x = 2, tiếp tuyến đi qua (2, 5) và có hệ số góc 4, nên y = 4x − 3.",
@@ -22,6 +23,7 @@
   {
     "subject": "Toán học",
     "slug": "xac-suat",
+    "video": "https://www.youtube.com/embed/q-4Pm0QWQ_k",
     "title": "Xác suất có điều kiện",
     "concept": "Khi biết biến cố B xảy ra, chỉ đếm các kết quả thuộc B. Với kết quả đồng khả năng, lấy số trường hợp thuận lợi chia số trường hợp còn lại.",
     "example": "Tung xúc xắc đều, biết mặt xuất hiện là số chẵn. Không gian còn {2, 4, 6}; xác suất được số lớn hơn 3 bằng 2/3.",
@@ -42,6 +44,7 @@
   {
     "subject": "Vật lí",
     "slug": "dinh-luat-ohm",
+    "video": "https://www.youtube.com/embed/Iy221vcCqYE",
     "title": "Dòng điện qua điện trở",
     "concept": "Với điện trở thuần ở nhiệt độ không đổi, I = U/R. Dùng vôn, ôm và ampe trong công thức.",
     "example": "Đặt 6 V vào điện trở 300 Ω. Cường độ dòng điện là 6/300 = 0,02 A, tức 20 mA.",
@@ -62,6 +65,7 @@
   {
     "subject": "Vật lí",
     "slug": "song",
+    "video": "https://www.youtube.com/embed/9ijpSGsveDk",
     "title": "Bước sóng và tần số",
     "concept": "Trong môi trường truyền sóng xác định, v = λf. Bước sóng là quãng đường sóng truyền trong một chu kỳ.",
     "example": "Âm truyền với tốc độ 340 m/s và tần số 170 Hz. Bước sóng bằng 340/170 = 2 m.",
@@ -82,6 +86,7 @@
   {
     "subject": "Hóa học",
     "slug": "nong-do",
+    "video": "https://www.youtube.com/embed/-hl6c8Q4FhU",
     "title": "Nồng độ mol",
     "concept": "Nồng độ mol C bằng số mol chất tan chia cho thể tích dung dịch tính bằng lít.",
     "example": "Có 0,10 mol NaCl trong 250 mL dung dịch. Đổi 250 mL thành 0,25 L rồi tính C = 0,10/0,25 = 0,40 mol/L.",
@@ -102,6 +107,7 @@
   {
     "subject": "Hóa học",
     "slug": "bao-toan",
+    "video": "https://www.youtube.com/embed/y4AKHQR5gA4",
     "title": "Bảo toàn nguyên tử",
     "concept": "Cân bằng phương trình bằng cách thay hệ số trước công thức. Số nguyên tử mỗi nguyên tố phải bằng nhau ở hai vế.",
     "example": "Ở phương trình 4Al + 3O₂ → 2Al₂O₃, mỗi vế có bốn nguyên tử Al và sáu nguyên tử O.",
@@ -122,6 +128,7 @@
   {
     "subject": "Sinh học",
     "slug": "sinh-thai",
+    "video": "https://www.youtube.com/embed/_vXDgHtau6g",
     "title": "Dòng năng lượng",
     "concept": "Sinh vật sản xuất chuyển năng lượng ánh sáng thành năng lượng hóa học. Chỉ một phần năng lượng chuyển lên bậc dinh dưỡng kế tiếp.",
     "example": "Trong mô hình giả định hiệu suất 10%, nếu cỏ tích lũy 10 000 kJ thì động vật ăn cỏ nhận khoảng 1 000 kJ.",
@@ -142,6 +149,7 @@
   {
     "subject": "Sinh học",
     "slug": "quan-the",
+    "video": "https://www.youtube.com/embed/J2p7y3SSLuA",
     "title": "Mật độ quần thể",
     "concept": "Mật độ quần thể là số cá thể trên một đơn vị diện tích hoặc thể tích tại thời điểm khảo sát.",
     "example": "Đếm 48 cây trong ô mẫu 12 m². Mật độ trong ô là 48/12 = 4 cây/m².",
@@ -162,6 +170,7 @@
   {
     "subject": "Tiếng Anh",
     "slug": "past-simple",
+    "video": "https://www.youtube.com/embed/lmCBxXztfEY",
     "title": "Past simple",
     "concept": "Dùng quá khứ đơn cho hành động đã kết thúc tại thời điểm xác định trong quá khứ. Sau did hoặc did not, động từ chính ở dạng nguyên mẫu.",
     "example": "Yesterday, Mai went to school. Câu phủ định là Mai did not go to school yesterday.",
@@ -182,6 +191,7 @@
   {
     "subject": "Tiếng Anh",
     "slug": "conditionals",
+    "video": "https://www.youtube.com/embed/D7w-nAYXsaI",
     "title": "First conditional",
     "concept": "Dùng if + hiện tại đơn và will + động từ nguyên mẫu để nói về khả năng thực tế trong tương lai.",
     "example": "If it rains tomorrow, we will stay home. Mệnh đề if nêu điều kiện, mệnh đề còn lại nêu kết quả.",
@@ -202,6 +212,7 @@
   {
     "subject": "Ngữ văn",
     "slug": "an-du",
+    "video": "https://www.youtube.com/embed/O3MpBjaYhGE",
     "title": "Nhận diện ẩn dụ",
     "concept": "Ẩn dụ gọi sự vật bằng tên của sự vật khác dựa trên nét tương đồng. Khi phân tích, nêu hình ảnh, nét chung và tác dụng trong ngữ cảnh.",
     "example": "Trong câu tự soạn “Lời cô là ngọn đèn trong đêm”, ngọn đèn gợi sự soi đường, giúp người học vượt qua bối rối.",
@@ -222,6 +233,7 @@
   {
     "subject": "Ngữ văn",
     "slug": "lap-luan",
+    "video": "https://www.youtube.com/embed/RMvdt7eT5vg",
     "title": "Luận điểm và dẫn chứng",
     "concept": "Luận điểm là ý kiến cần chứng minh. Dẫn chứng cụ thể chỉ có sức thuyết phục khi người viết giải thích nó hỗ trợ ý kiến như thế nào.",
     "example": "Để bảo vệ ý kiến “ghi chép giúp tự học”, có thể mô tả việc dùng sơ đồ tóm tắt một bài rồi giải thích cách sơ đồ giúp nhận ra quan hệ giữa các ý.",
