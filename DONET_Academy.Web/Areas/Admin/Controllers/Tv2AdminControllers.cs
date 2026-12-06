@@ -293,6 +293,48 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
         return RedirectToAction(nameof(Edit), new { id });
     }
 
+    private const long VideoUploadMaxBytes = 200L * 1024 * 1024;
+
+    /// <summary>
+    /// Tải video bài giảng từ máy Admin (.mp4/.webm, ≤ 200 MB) vào wwwroot/uploads/videos.
+    /// Trả về đường dẫn /uploads/videos/&lt;guid&gt;.mp4 để form điền vào ô Link video; bấm Lưu bài học mới gắn vào bài.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    [RequestSizeLimit(VideoUploadMaxBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = VideoUploadMaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadVideo(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) return BadRequest(new { error = "Chưa chọn file video." });
+        if (file.Length > VideoUploadMaxBytes) return BadRequest(new { error = "Video vượt quá 200 MB." });
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (ext is not (".mp4" or ".webm")) return BadRequest(new { error = "Chỉ nhận video .mp4 hoặc .webm." });
+
+        // Kiểm tra chữ ký file thật (không tin đuôi file): MP4 có "ftyp" ở byte 4–7, WebM bắt đầu bằng 1A 45 DF A3.
+        var head = new byte[12];
+        int read;
+        await using (var s = file.OpenReadStream()) read = await s.ReadAtLeastAsync(head, head.Length, false, ct);
+        var hopLe = ext == ".mp4"
+            ? read >= 8 && head[4] == (byte)'f' && head[5] == (byte)'t' && head[6] == (byte)'y' && head[7] == (byte)'p'
+            : read >= 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3;
+        if (!hopLe) return BadRequest(new { error = "File không phải video MP4/WebM hợp lệ." });
+
+        var dir = Path.Combine(env.WebRootPath ?? "wwwroot", "uploads", "videos");
+        Directory.CreateDirectory(dir);
+        var name = Guid.NewGuid().ToString("N") + ext;
+        var path = Path.Combine(dir, name);
+        try
+        {
+            await using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            await file.CopyToAsync(fs, ct);
+        }
+        catch
+        {
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+            throw;
+        }
+        return Json(new { url = "/uploads/videos/" + name });
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateLesson(int id, int lessonId, SaveLessonRequest request)
     {

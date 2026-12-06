@@ -596,12 +596,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
 
     /// <summary>
     /// Chuẩn hóa link video: YouTube watch/youtu.be/shorts → dạng embed để trang học nhúng được.
-    /// Nhận https hoặc video MP4 nội bộ /videos/practice/&lt;tên&gt;.mp4. Trả null nếu link không hợp lệ.
+    /// Nhận https, video có sẵn /videos/practice/&lt;tên&gt;.mp4 hoặc video Admin tải lên /uploads/videos/&lt;tên&gt;.mp4|webm. Trả null nếu link không hợp lệ.
     /// </summary>
     internal static string? NormalizeVideoUrl(string url)
     {
-        // Video MP4 có sẵn trong web (wwwroot/videos/practice) — cùng quy tắc với trang học bài (Learn.cshtml).
-        if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^/videos/practice/[a-z0-9-]+\.mp4$")) return url;
+        // Video có sẵn (wwwroot/videos/practice) hoặc Admin tải lên (wwwroot/uploads/videos) — cùng quy tắc với Learn.cshtml.
+        if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^/(videos/practice|uploads/videos)/[a-z0-9-]+\.(mp4|webm)$")) return url;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return null;
         var host = u.Host.ToLowerInvariant();
         string? id = null;
@@ -642,7 +642,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             video = NormalizeVideoUrl(raw);
             if (video == null || video.Length > 500)
-                errors.Add("Link video phải là địa chỉ https:// hợp lệ (ví dụ link YouTube, tối đa 500 ký tự) hoặc video có sẵn dạng /videos/practice/<tên>.mp4.");
+                errors.Add("Link video phải là địa chỉ https:// hợp lệ (ví dụ link YouTube, tối đa 500 ký tự) hoặc video nội bộ dạng /videos/practice/<tên>.mp4, /uploads/videos/<tên>.mp4.");
         }
         return (errors, video);
     }

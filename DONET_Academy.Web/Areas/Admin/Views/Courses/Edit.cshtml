@@ -10,7 +10,7 @@
     var form = new SaveCourseRequest(Model.TenKhoaHoc, Model.MoTa, Model.MaMonHoc, Model.MaKhoiLop, Model.GiaTien, Model.HinhAnh);
 }
 
-<datalist id="practiceVideoList">
+<datalist id="practiceVideoList" data-upload-url="@Url.Action("UploadVideo", "Courses", new { area = "Admin" })">
     @foreach (var v in (ViewBag.PracticeVideos as List<string>) ?? new())
     {
         <option value="@v"></option>
@@ -144,3 +144,7 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/modules/tv2-admin-video-upload.js" asp-append-version="true"></script>
+}

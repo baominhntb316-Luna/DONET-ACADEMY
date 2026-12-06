@@ -20,9 +20,16 @@
             <label class="form-check-label small" for="@freeId">Học thử</label>
         </div>
     </div>
-    <div class="col-12">
-        <label class="form-label small fw-semibold mb-1">Link video: link YouTube (tự đổi sang dạng nhúng) hoặc chọn video có sẵn /videos/practice/....mp4</label>
-        <input name="VideoUrl" class="form-control form-control-sm" value="@Model.VideoUrl" maxlength="500" list="practiceVideoList" placeholder="https://www.youtube.com/watch?v=... hoặc /videos/practice/dao-ham.mp4" />
+    <div class="col-12" data-video-upload>
+        <label class="form-label small fw-semibold mb-1">Link video: link YouTube (tự đổi sang dạng nhúng), chọn video có sẵn /videos/practice/....mp4, hoặc tải video từ máy (.mp4/.webm, tối đa 200 MB)</label>
+        <div class="input-group input-group-sm">
+            <input name="VideoUrl" class="form-control form-control-sm" value="@Model.VideoUrl" maxlength="500" list="practiceVideoList" placeholder="https://www.youtube.com/watch?v=... hoặc /videos/practice/dao-ham.mp4" />
+            <label class="btn btn-outline-secondary mb-0" title="Tải video từ máy tính">
+                Tải video lên
+                <input type="file" class="d-none" accept=".mp4,.webm,video/mp4,video/webm" data-video-file />
+            </label>
+        </div>
+        <div class="small mt-1 d-none" data-video-status></div>
     </div>
     <div class="col-12">
         <label class="form-label small fw-semibold mb-1">Nội dung / tóm tắt bài</label>

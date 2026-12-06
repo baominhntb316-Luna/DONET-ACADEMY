@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Video bài giảng Admin tải lên khi chạy (TV2) — không đưa lên Git
+DONET_Academy.Web/wwwroot/uploads/
