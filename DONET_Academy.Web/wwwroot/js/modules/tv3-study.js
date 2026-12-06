@@ -349,11 +349,20 @@ async function bank() {
     const difficulty=select(qbox,'Mức độ',['Nhận biết','Thông hiểu','Vận dụng','Vận dụng cao'].map((name,i)=>({id:i+1,name})));
     difficulty.value=2;
     const image=field(qbox,'Đường dẫn ảnh HTTPS (tùy chọn)','url');
+    const kind=select(qbox,'Loại câu hỏi',[{id:'choice',name:'Trắc nghiệm bốn lựa chọn'},{id:'boolean',name:'Đúng / Sai'}]);
     const opts=['A','B','C','D'].map(c=>field(qbox,'Lựa chọn '+c));
     const correct=select(qbox,'Đáp án đúng',['A','B','C','D'].map((name,id)=>({id,name})));
     const explanation=field(qbox,'Giải thích','textarea');
+    function showKind(){
+        const binary=kind.value==='boolean';
+        opts.forEach(o=>o.parentElement.style.display=binary?'none':'');
+        [...correct.options].forEach((o,i)=>{o.hidden=binary && i>1;o.disabled=o.hidden;o.textContent=binary?(['Đúng','Sai'][i]??''):['A','B','C','D'][i];});
+        if(binary && +correct.value>1) correct.value=0;
+    }
+    kind.onchange=showKind;
     qsel.onchange=()=>{
         const q=questions.find(x=>x.id===+qsel.value);
+        kind.value=q?.kind??'choice'; showKind();
         text.value=q?.text??''; explanation.value=q?.explanation??'';
         difficulty.value=q?.difficulty??2; image.value=q?.image??''; archive.disabled=!q;
         if(q?.subjectId) subject.value=q.subjectId;
@@ -361,7 +370,7 @@ async function bank() {
         correct.value=q?Math.max(0,q.options.findIndex(o=>o.correct)):0;
     };
     button(qbox,'Lưu câu hỏi',()=>saved('questions'+(+qsel.value?'/'+qsel.value:''),{subjectId:+subject.value,text:text.value,
-        options:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value,
+        kind:kind.value,options:kind.value==='boolean'?['Đúng','Sai']:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value,
         revision:questions.find(q=>q.id===+qsel.value)?.revision},!!+qsel.value));
     const archive=button(qbox,'Lưu trữ câu hỏi',()=>{
         if(confirm('Ngừng dùng câu hỏi này trong đề mới? Các lượt thi cũ vẫn xem được.'))
@@ -402,10 +411,11 @@ async function settings() {
     const template=select(box,'Mẫu nhiệm vụ',[{id:0,name:'Tạo mẫu mới'},...data.templates]);
     const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',data.conditions);
     const reward=field(box,'XP thưởng','number',20);
-    template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
+    const defaultTarget=field(box,'Mục tiêu mặc định của mẫu','number',1); defaultTarget.min=1;
+    template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);defaultTarget.value=t?.target??1;target.value=defaultTarget.value;name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
     button(box,'Lưu mẫu',async()=>{
-        const result=await api('templates'+(+template.value?'/'+template.value:''),{name:name.value,condition:condition.value,reward:+reward.value},!!+template.value);
-        const item={id:result.id,name:name.value,condition:condition.value,reward:+reward.value};
+        const result=await api('templates'+(+template.value?'/'+template.value:''),{name:name.value,condition:condition.value,reward:+reward.value,target:+defaultTarget.value},!!+template.value);
+        const item={id:result.id,name:name.value,condition:condition.value,reward:+reward.value,target:+defaultTarget.value};
         const previous=data.templates.find(t=>t.id===item.id);
         if(previous) Object.assign(previous,item); else data.templates.push(item);
         let option=[...template.options].find(o=>+o.value===item.id);

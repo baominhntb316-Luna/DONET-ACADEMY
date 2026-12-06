@@ -2057,3 +2057,24 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206072121_MissionTemplateTarget'
+)
+BEGIN
+    ALTER TABLE [MauNhiemVu] ADD [Target] int NOT NULL DEFAULT 1;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206072121_MissionTemplateTarget'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261206072121_MissionTemplateTarget', N'10.0.14');
+END;
+
+COMMIT;
+GO
+

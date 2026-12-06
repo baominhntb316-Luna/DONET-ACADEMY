@@ -18,7 +18,11 @@
     <div class="row g-4">
         <div class="col-lg-9">
             <div class="card-donet p-0 overflow-hidden mb-3">
-                @if (embed)
+                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/videos/practice/[a-z0-9-]+\.mp4$"))
+                {
+                    <video class="w-100" controls preload="metadata" playsinline aria-label="@Model.TieuDe" src="@video"></video>
+                }
+                else if (embed)
                 {
                     <div class="ratio ratio-16x9 bg-dark">
                         <iframe src="@video" title="@Model.TieuDe" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>

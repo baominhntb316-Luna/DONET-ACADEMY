@@ -1,0 +1,83 @@
+using System.Text.Json;
+using DONET_Academy.Core.Contracts.Tv3;
+using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Enums;
+
+namespace DONET_Academy.Infrastructure.Data;
+
+internal static class PracticeLibrarySeeder
+{
+    private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
+        string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task);
+
+    public static void Seed(ApplicationDbContext db)
+    {
+        using var stream = typeof(PracticeLibrarySeeder).Assembly.GetManifestResourceStream("PracticeUnits.json")!;
+        var units = JsonSerializer.Deserialize<Unit[]>(stream, JsonSerializerOptions.Web)!;
+        var student = db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
+            .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault();
+        var grades = db.KhoiLops.Where(g => g.ThuTu == 12).Select(g => (int?)g.MaKhoiLop).SingleOrDefault();
+
+        foreach (var group in units.GroupBy(u => u.Subject))
+        {
+            var subject = db.MonHocs.Single(s => s.TenMonHoc == group.Key);
+            var courseName = "Ôn tập theo chuyên đề · " + group.Key;
+            if (!db.KhoaHocTriThucs.Any(c => c.TenKhoaHoc == courseName && c.MaMonHoc == subject.MaMonHoc))
+            {
+                var chapter = new ChuongHoc { TenChuong = "Kiến thức và bài tập vận dụng", ThuTu = 1 };
+                foreach (var u in group)
+                    chapter.BaiHocs.Add(new BaiHoc { TieuDe = u.Title, ThuTu = chapter.BaiHocs.Count + 1,
+                        MienPhiXemTruoc = true, ThoiLuongPhut = 5, VideoUrl = "/videos/practice/" + u.Slug + ".mp4",
+                        NoiDung = $"{u.Concept}\n\nVí dụ: {u.Example}\n\nTự luyện: {u.Task}" });
+                db.KhoaHocTriThucs.Add(new KhoaHocTriThuc { TenKhoaHoc = courseName, MaMonHoc = subject.MaMonHoc,
+                    MaKhoiLop = grades, MoTa = string.Join(" · ", group.Select(u => u.Title)), ChuongHocs = [chapter] });
+            }
+
+            var teacher = db.GiaoVien_MonHocs.Where(x => x.MaMonHoc == subject.MaMonHoc &&
+                x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+                x.HoSoGiaoVien!.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+                x.HoSoGiaoVien.NguoiDung!.TaiKhoan!.Email == "binh.teacher@donet.academy")
+                .Select(x => (int?)x.MaHoSoGiaoVien).SingleOrDefault();
+            foreach (var u in group)
+            {
+                var title = "Luyện nhanh · " + u.Title;
+                if (!db.BoDes.Any(e => e.MaMonHoc == subject.MaMonHoc && e.TieuDe == title))
+                    SeedExam(db, subject.MaMonHoc, teacher, title, u);
+                if (teacher.HasValue && student.HasValue &&
+                    !db.BaiTapGiaos.Any(a => a.MaHoSoGiaoVien == teacher && a.MaMonHoc == subject.MaMonHoc && a.TieuDe == u.Title))
+                {
+                    var task = new BaiTapGiao { TieuDe = u.Title, MaMonHoc = subject.MaMonHoc, GhiChu = u.Task,
+                        HanNop = DateTime.UtcNow.AddDays(30), MaHoSoGiaoVien = teacher.Value };
+                    db.BaiTapGiaos.Add(task);
+                    db.SaveChanges();
+                    db.Add(new AssignmentRecipient { AssignmentId = task.MaBaiTapGiao, StudentId = student.Value });
+                }
+                db.SaveChanges();
+            }
+        }
+    }
+
+    private static void SeedExam(ApplicationDbContext db, int subject, int? owner, string title, Unit u)
+    {
+        var exam = new BoDe { TieuDe = title, MaMonHoc = subject, OwnerTeacherId = owner,
+            ThoiGianLamBaiPhut = 5, SoCauHoi = 2, DiemToiDa = 10, DaXuatBan = true };
+        void AddQuestion(string text, string[] answers, int key, string explanation)
+        {
+            var q = new CauHoi { SubjectId = subject, OwnerTeacherId = owner, NoiDung = text, GiaiThichChiTiet = explanation };
+            for (var i = 0; i < answers.Length; i++)
+                q.DapAns.Add(new DapAn { NoiDung = answers[i], ThuTu = i + 1, LaDapAnDung = i == key });
+            exam.ChiTietDes.Add(new ChiTietDe { CauHoi = q, ThuTu = exam.ChiTietDes.Count + 1, DiemCau = 5 });
+        }
+        AddQuestion(u.Prompt, u.Options, u.Key, u.Why);
+        AddQuestion(u.Statement, ["Đúng", "Sai"], u.Truth ? 0 : 1, u.Reason);
+        db.BoDes.Add(exam);
+        db.SaveChanges();
+        var items = exam.ChiTietDes.OrderBy(i => i.ThuTu).Select(i => {
+            var q = i.CauHoi!;
+            return new PaperItem(q.MaCauHoi, q.NoiDung, q.DapAns.OrderBy(a => a.ThuTu)
+                .Select(a => new Choice(a.MaDapAn, a.NoiDung)).ToArray(), q.DapAns.Single(a => a.LaDapAnDung).MaDapAn,
+                q.GiaiThichChiTiet!, (decimal)i.DiemCau, null);
+        }).ToArray();
+        exam.PublishedPaper = JsonSerializer.Serialize(new Paper(title, exam.ThoiGianLamBaiPhut, 10m, items));
+    }
+}

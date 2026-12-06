@@ -34,16 +34,20 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
         var owner = Owner;
         return Ok(await db.CauHois.Where(x => !x.Archived && (Admin || x.OwnerTeacherId == owner))
             .Select(x => new { id=x.MaCauHoi, subjectId=x.SubjectId, text=x.NoiDung, x.Revision,
-                difficulty=(int)x.MucDo, image=x.HinhAnh, explanation=x.GiaiThichChiTiet, options=x.DapAns.OrderBy(a=>a.ThuTu).Select(a=>new {text=a.NoiDung,correct=a.LaDapAnDung}) }).ToListAsync());
+                kind=x.DapAns.Count==2?"boolean":"choice", difficulty=(int)x.MucDo, image=x.HinhAnh, explanation=x.GiaiThichChiTiet, options=x.DapAns.OrderBy(a=>a.ThuTu).Select(a=>new {text=a.NoiDung,correct=a.LaDapAnDung}) }).ToListAsync());
     }
 
     [HttpPost("questions"), HttpPut("questions/{id:int}"), Authorize(Roles=Staff)]
     public async Task<IActionResult> SaveQuestion(QuestionInput input, int? id=null)
     {
+        var size = input.Kind == "boolean" ? 2 : 4;
+        if (input.Kind is not ("boolean" or "choice") ||
+            (input.Kind == "boolean" && !input.Options.SequenceEqual(new[] { "Đúng", "Sai" })))
+            return BadRequest("Loại câu hỏi hoặc đáp án đúng/sai không hợp lệ.");
         if (string.IsNullOrWhiteSpace(input.Text) || string.IsNullOrWhiteSpace(input.Explanation) ||
-            input.Options.Length != 4 || input.Options.Any(string.IsNullOrWhiteSpace) ||
-            input.Options.Select(s=>s.Trim()).Distinct().Count()!=4 || input.Correct is <0 or >3)
-            return BadRequest("Cần bốn lựa chọn khác nhau và một đáp án đúng.");
+            input.Options.Length != size || input.Options.Any(string.IsNullOrWhiteSpace) ||
+            input.Options.Select(s=>s.Trim()).Distinct().Count()!=size || input.Correct < 0 || input.Correct >= size)
+            return BadRequest("Kiểm tra số lựa chọn và đáp án đúng.");
         if (!await db.MonHocs.AnyAsync(x=>x.MaMonHoc==input.SubjectId)) return BadRequest();
         var q = id.HasValue ? await db.CauHois.Include(x=>x.DapAns).FirstOrDefaultAsync(x=>x.MaCauHoi==id)
             : new CauHoi { OwnerTeacherId=Owner, SubjectId=input.SubjectId };
@@ -52,7 +56,8 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
         if (id.HasValue && input.Revision != q.Revision)
             return Conflict(new { message = "Câu hỏi đã thay đổi hoặc thiếu phiên bản. Hãy tải lại trước khi lưu." });
         if (q.SubjectId.HasValue && q.SubjectId!=input.SubjectId) return Conflict();
-        if (id.HasValue && q.DapAns.Count!=4) return Conflict("Câu cũ cần chuẩn hóa bốn lựa chọn.");
+        if (id.HasValue && q.DapAns.Count != size && await db.ChiTietDes.AnyAsync(x => x.MaCauHoi == q.MaCauHoi))
+            return Conflict("Câu đã dùng trong đề. Hãy tạo câu mới để đổi loại.");
         q.SubjectId=input.SubjectId; q.NoiDung=input.Text.Trim(); q.GiaiThichChiTiet=input.Explanation.Trim();
         if (input.Difficulty is { } difficulty)
         {
@@ -69,11 +74,12 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
         }
         if (!id.HasValue) db.CauHois.Add(q);
         var choices=q.DapAns.OrderBy(x=>x.ThuTu).ToArray();
-        for(int i=0;i<4;i++)
+        db.DapAns.RemoveRange(choices.Skip(size));
+        for(int i=0;i<size;i++)
         {
-            var option=id.HasValue ? choices[i] : new DapAn { ThuTu=i+1 };
+            var option=i < choices.Length ? choices[i] : new DapAn { ThuTu=i+1 };
             option.NoiDung=input.Options[i].Trim(); option.LaDapAnDung=i==input.Correct;
-            if(!id.HasValue) q.DapAns.Add(option);
+            if(i >= choices.Length) q.DapAns.Add(option);
         }
         if (id.HasValue) q.Revision++;
         await db.SaveChangesAsync(); return Ok(new { id=q.MaCauHoi, q.Revision });
@@ -138,7 +144,7 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
         if(exam==null) return NotFound();
         if(!await CanEdit(exam.OwnerTeacherId,exam.MaMonHoc)) return Forbid();
         if(exam.ChiTietDes.Any(x=>x.CauHoi?.Archived==true)) return Conflict("Hãy thay câu đã lưu trữ trước khi xuất bản.");
-        if(exam.ChiTietDes.Count==0 || exam.ChiTietDes.Any(x=>x.DiemCau<=0 || x.CauHoi?.DapAns.Count!=4 ||
+        if(exam.ChiTietDes.Count==0 || exam.ChiTietDes.Any(x=>x.DiemCau<=0 || x.CauHoi?.DapAns.Count is not (2 or 4) ||
             x.CauHoi.DapAns.Count(o=>o.LaDapAnDung)!=1)) return BadRequest();
         var items=exam.ChiTietDes.OrderBy(x=>x.ThuTu).Select(x=>{
             var q=x.CauHoi!;

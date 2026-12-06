@@ -1469,6 +1469,9 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Property<int>("PhanThuongXP")
                         .HasColumnType("int");
 
+                    b.Property<int>("Target")
+                        .HasColumnType("int");
+
                     b.Property<string>("TenNhiemVu")
                         .IsRequired()
                         .HasMaxLength(150)

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DONET_Academy.Core\DONET_Academy.Core.csproj" />
+    <EmbeddedResource Include="Data/PracticeUnits.json" LogicalName="PracticeUnits.json" />
   </ItemGroup>
 
   <ItemGroup>
