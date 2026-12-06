@@ -7,8 +7,9 @@
     var limit = Model?.SoLuotToiDaNgay ?? 0;
     var remaining = Model?.SoLuotConLai ?? 0;
     var hetLuot = Model != null && remaining <= 0;
-    // Lịch sử trò chuyện lưu trong trình duyệt, tách riêng theo tài khoản đang đăng nhập.
-    var storageOwner = User.Identity?.Name ?? "hocsinh";
+    // Lịch sử trò chuyện lưu trong trình duyệt, tách riêng theo MÃ người dùng (không theo họ tên — 2 học sinh trùng tên
+    // dùng chung máy sẽ không thấy lịch sử của nhau).
+    var storageOwner = "u" + (User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
 }
 
 <style>
