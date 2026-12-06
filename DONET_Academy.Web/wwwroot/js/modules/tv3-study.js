@@ -369,33 +369,68 @@ async function bank() {
     });
     archive.disabled=true;
     const box=panel('Ghép đề thi');
-    const pick=select(box,'Đề',[{id:0,name:'Tạo mới'},...exams.map(x=>({id:x.id,name:x.title}))]);
-    const title=field(box,'Tên đề'), course=select(box,'Môn',subjects), minutes=field(box,'Số phút','number',45), max=field(box,'Điểm tối đa','number',10);
+    const editor=el('fieldset',null,box);
+    const pick=select(editor,'Đề',[{id:0,name:'Tạo mới'},...exams.map(x=>({id:x.id,name:x.title}))]);
+    const title=field(editor,'Tên đề'), course=select(editor,'Môn',subjects), minutes=field(editor,'Số phút','number',45), max=field(editor,'Điểm tối đa','number',10);
     max.min='0.01'; max.max='1000'; max.step='0.01'; max.required=true;
-    el('p','Nhập thứ tự và trọng số cho các câu muốn đưa vào đề.',box);
-    const items=questions.map(q=>{
-        const line=el('div',q.text,box); line.className='border-top py-2';
-        return {q,order:field(line,'Thứ tự','number'),weight:field(line,'Trọng số','number',1)};
-    });
-    pick.onchange=()=>{
+    const questionList=el('div',null,editor);
+    let items=[];
+    function showQuestions(exam) {
+        questionList.replaceChildren();
+        const available=questions.filter(q=>q.subjectId===+course.value);
+        el('p',available.length
+            ? 'Điền thứ tự để chọn câu. Để trống nếu bỏ qua. Các câu có cùng trọng số được chia điểm bằng nhau.'
+            : 'Môn này chưa có câu hỏi. Bạn có thể thêm câu ở phần Biên soạn câu hỏi phía trên.',questionList);
+        items=available.map(q=>{
+            const line=el('div',q.text,questionList); line.className='border-top py-2';
+            const index=exam?.items.findIndex(item=>item.questionId===q.id)??-1;
+            return {q,order:field(line,'Thứ tự','number',index<0?'':index+1),
+                weight:field(line,'Trọng số','number',exam?.items[index]?.weight??1)};
+        });
+    }
+    function selectExam() {
         const exam=exams.find(e=>e.id===+pick.value);
         title.value=exam?.title??''; if(exam) course.value=exam.subjectId;
+        course.disabled=!!exam;
         minutes.value=exam?.minutes??45; max.value=exam?.maxScore??10;
-        items.forEach(item=>{
-            const index=exam?.items.findIndex(e=>e.questionId===item.q.id)??-1;
-            item.order.value=index<0?'':index+1; item.weight.value=exam?.items[index]?.weight??1;
-        });
-        if(exam?.items.some(i=>!questions.some(q=>q.id===i.questionId)))
-            status.textContent='Đề có câu đã lưu trữ. Khi lưu nháp lại, hãy chọn câu thay thế.';
-    };
-    button(box,'Lưu đề nháp',()=>{
+        showQuestions(exam);
+        const unavailable=exam?.items.some(i=>!items.some(item=>item.q.id===i.questionId));
+        publish.hidden=!exam || exam.published || !exam.items.length || unavailable;
+        publish.textContent=exam?'Xuất bản '+exam.title:'Xuất bản';
+        status.textContent=unavailable?'Đề có câu không còn khả dụng. Hãy chọn câu thay thế và lưu lại.':'';
+    }
+    button(editor,'Lưu đề nháp',async()=>{
         if(!max.reportValidity()) return;
         const picked=items.filter(i=>i.order.value).sort((a,b)=>a.order.value-b.order.value);
-        if(new Set(picked.map(i=>+i.order.value)).size!==picked.length || picked.some(i=>+i.order.value<=0)) throw Error('Thứ tự phải dương và khác nhau.');
-        return saved('exams'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+course.value,minutes:+minutes.value,
-            maxScore:+max.value,items:picked.map(i=>({questionId:i.q.id,weight:+i.weight.value}))},!!+pick.value);
+        if(new Set(picked.map(i=>+i.order.value)).size!==picked.length || picked.some(i=>!Number.isInteger(+i.order.value) || +i.order.value<=0)) throw Error('Thứ tự phải là số nguyên dương và khác nhau.');
+        const draft={title:title.value.trim(),subjectId:+course.value,minutes:+minutes.value,
+            maxScore:+max.value,items:picked.map(i=>({questionId:i.q.id,weight:+i.weight.value}))};
+        editor.disabled=true;
+        try {
+            const id=+pick.value;
+            const result=await api('exams'+(id?'/'+id:''),draft,!!id);
+            const updated={...draft,id:result.id,published:false};
+            if(id) Object.assign(exams.find(e=>e.id===id),updated);
+            else exams.push(updated);
+            const option=id?pick.selectedOptions[0]:el('option',updated.title,pick);
+            option.textContent=updated.title; option.value=updated.id; pick.value=updated.id;
+            selectExam();
+            status.textContent='Đã lưu đề nháp.';
+        } finally { editor.disabled=false; }
     });
-    exams.filter(e=>!e.published).forEach(e=>button(box,'Xuất bản '+e.title,()=>saved('exams/'+e.id+'/publish',{})));
+    const publish=button(editor,'Xuất bản',async()=>{
+        const exam=exams.find(e=>e.id===+pick.value);
+        editor.disabled=true;
+        try {
+            await api('exams/'+exam.id+'/publish',{});
+            exam.published=true; selectExam();
+            status.textContent='Đã xuất bản '+exam.title+'.';
+        } finally { editor.disabled=false; }
+    });
+    editor.addEventListener('input',event=>{if(event.target!==pick) publish.hidden=true;});
+    course.onchange=()=>showQuestions();
+    pick.onchange=selectExam;
+    selectExam();
 }
 async function settings() {
     const data=await api('settings'), box=panel('Nhiệm vụ ngày');
