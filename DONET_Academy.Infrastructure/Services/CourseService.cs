@@ -93,8 +93,26 @@ public sealed class CourseService(
                     .ToList()))
             .ToList();
 
-    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, CancellationToken ct = default)
+    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null, CancellationToken ct = default)
     {
+        // Tổ hợp học sinh đã chọn (tổ hợp chính lên đầu) → gợi ý & lọc khóa học theo môn trong tổ hợp.
+        var toHopRows = await db.HocSinh_ToHops.AsNoTracking()
+            .Where(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.ToHopMon!.TrangThai)
+            .OrderByDescending(x => x.LaToHopChinh).ThenBy(x => x.NgayChon)
+            .Select(x => new
+            {
+                x.MaToHopMon,
+                x.ToHopMon!.TenToHop,
+                x.LaToHopChinh,
+                Mons = x.ToHopMon.ToHop_MonHocs.OrderBy(m => m.ThuTu)
+                    .Select(m => new SubjectDto(m.MaMonHoc, m.MonHoc!.TenMonHoc, m.MonHoc.NhomMon, m.MonHoc.IconName)).ToList()
+            })
+            .ToListAsync(ct);
+        var toHopCuaToi = toHopRows.Select(t => new CatalogCombinationDto(t.MaToHopMon, t.TenToHop, t.LaToHopChinh, t.Mons)).ToList();
+        // Chỉ lọc theo tổ hợp học sinh đã chọn; mã lạ bị bỏ qua (không lộ tổ hợp tự tạo của người khác).
+        var toHopLoc = maToHop.HasValue ? toHopCuaToi.FirstOrDefault(t => t.MaToHopMon == maToHop.Value) : null;
+        var monTrongToHop = toHopLoc?.MonHocs.Select(m => m.MaMonHoc).ToList();
+
         var myCourseIds = await db.DangKyKhoaHocs.AsNoTracking()
             .Where(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.TrangThai)
             .Select(d => d.MaKhoaHoc)
@@ -112,6 +130,7 @@ public sealed class CourseService(
         if (maKhoiLop.HasValue) query = query.Where(k => k.MaKhoiLop == maKhoiLop.Value || k.MaKhoiLop == null);
         if (chiKhoaCuaToi) query = query.Where(k => myCourseIds.Contains(k.MaKhoaHoc));
         if (chiYeuThich) query = query.Where(k => favoriteCourseIds.Contains(k.MaKhoaHoc));
+        if (monTrongToHop != null) query = query.Where(k => monTrongToHop.Contains(k.MaMonHoc));
 
         var rows = await query
             .OrderByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc)
@@ -155,7 +174,8 @@ public sealed class CourseService(
             .Select(h => h.MaKhoiLop)
             .FirstOrDefaultAsync(ct);
 
-        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich);
+        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich,
+            toHopCuaToi, toHopLoc?.MaToHopMon);
     }
 
     public async Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)

@@ -13,13 +13,14 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 [Area("Student"), Authorize(Roles = Tv1Roles.Student)]
 public sealed class CoursesController(BackendApiClient api) : Controller
 {
-    public async Task<IActionResult> Index(int? monHocId, int? khoiLopId, bool mine = false, bool fav = false)
+    public async Task<IActionResult> Index(int? monHocId, int? khoiLopId, bool mine = false, bool fav = false, int? toHopId = null)
     {
         var qs = HttpUtility.ParseQueryString(string.Empty);
         if (monHocId.HasValue) qs["maMonHoc"] = monHocId.Value.ToString();
         if (khoiLopId.HasValue) qs["maKhoiLop"] = khoiLopId.Value.ToString();
         if (mine) qs["chiKhoaCuaToi"] = "true";
         if (fav) qs["chiYeuThich"] = "true";
+        if (toHopId.HasValue) qs["maToHop"] = toHopId.Value.ToString();
         var query = qs.Count > 0 ? "?" + qs : string.Empty;
 
         var res = await api.GetAsync<CourseCatalogDto>($"api/academic/courses{query}");

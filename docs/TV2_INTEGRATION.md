@@ -32,7 +32,7 @@ Gemini báo 429 (quá nhiều yêu cầu/phút) hoặc 503 (quá tải) ⇒ Back
 ## 3. API Backend — Học sinh (Bearer, Role = HocSinh)
 | Method | Route | Mô tả |
 |---|---|---|
-| GET | `api/academic/courses?maMonHoc=&maKhoiLop=&chiKhoaCuaToi=&chiYeuThich=` | Danh sách khóa đang bán (đã phát hành và có bài) + đã mua, % tiến độ, yêu thích |
+| GET | `api/academic/courses?maMonHoc=&maKhoiLop=&chiKhoaCuaToi=&chiYeuThich=&maToHop=` | Danh sách khóa đang bán (đã phát hành và có bài) + đã mua, % tiến độ, yêu thích. Trả kèm `toHopCuaToi` (tổ hợp đã chọn, tổ hợp chính lên đầu); `maToHop` lọc khóa thuộc các môn của tổ hợp đó (chỉ nhận tổ hợp học sinh đã chọn). Trang Kho khóa học dùng để hiện mục "Dành cho tổ hợp … của bạn" |
 | GET | `api/academic/courses/{id}` | Chi tiết khóa, cây Chương → Bài, bài nào được xem |
 | POST | `api/academic/courses/{id}/purchase` | Mua/ghi danh (chốt giá, trừ ví qua `IWalletService`; chống mua trùng khi bấm nhiều lần) |
 | POST | `api/academic/courses/{id}/favorite` | Bật/tắt yêu thích |

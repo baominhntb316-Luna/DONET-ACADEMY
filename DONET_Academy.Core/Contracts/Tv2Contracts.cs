@@ -104,7 +104,12 @@ public sealed record CourseCatalogDto(
     int? MaMonHocDangLoc,
     int? MaKhoiLopDangLoc,
     bool ChiKhoaCuaToi,
-    bool ChiYeuThich = false);
+    bool ChiYeuThich = false,
+    List<CatalogCombinationDto>? ToHopCuaToi = null,
+    int? MaToHopDangLoc = null);
+
+/// <summary>Tổ hợp học sinh đã chọn — dùng để gợi ý và lọc khóa học theo các môn trong tổ hợp.</summary>
+public sealed record CatalogCombinationDto(int MaToHopMon, string TenToHop, bool LaToHopChinh, List<SubjectDto> MonHocs);
 
 public sealed record LessonOutlineDto(
     int MaBaiHoc,

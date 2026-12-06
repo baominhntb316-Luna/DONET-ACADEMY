@@ -1,19 +1,31 @@
 @model DONET_Academy.Core.Contracts.CourseCatalogDto
 @{
     ViewData["Title"] = "Kho Khóa Học Tri Thức";
-    string Link(int? m, int? k, bool my, bool fv)
+    var toHop = Model.MaToHopDangLoc;
+    string Link(int? m, int? k, bool my, bool fv, int? th = -1)
     {
         var parts = new List<string>();
+        var t = th == -1 ? toHop : th; // mặc định giữ bộ lọc tổ hợp đang chọn
         if (m.HasValue) parts.Add($"monHocId={m.Value}");
         if (k.HasValue) parts.Add($"khoiLopId={k.Value}");
         if (my) parts.Add("mine=true");
         if (fv) parts.Add("fav=true");
+        if (t.HasValue) parts.Add($"toHopId={t.Value}");
         return "/Student/Courses" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
     }
     var mon = Model.MaMonHocDangLoc;
     var khoi = Model.MaKhoiLopDangLoc;
     var mine = Model.ChiKhoaCuaToi;
     var fav = Model.ChiYeuThich;
+    var toHops = Model.ToHopCuaToi ?? new List<DONET_Academy.Core.Contracts.CatalogCombinationDto>();
+    var toHopChinh = toHops.FirstOrDefault(t => t.LaToHopChinh) ?? toHops.FirstOrDefault();
+    // Gợi ý theo tổ hợp chính: chỉ hiện ở trang kho chưa lọc gì, lấy khóa chưa sở hữu thuộc các môn trong tổ hợp.
+    var khongLoc = !mon.HasValue && !khoi.HasValue && !mine && !fav && !toHop.HasValue;
+    var monToHopChinh = toHopChinh?.MonHocs.Select(m => m.MaMonHoc).ToHashSet() ?? new HashSet<int>();
+    var goiY = khongLoc && toHopChinh != null
+        ? Model.KhoaHocs.Where(c => monToHopChinh.Contains(c.MaMonHoc) && !c.DaDangKy).Take(3).ToList()
+        : new List<DONET_Academy.Core.Contracts.CourseListItemDto>();
+    string TenMon(DONET_Academy.Core.Contracts.CatalogCombinationDto t) => string.Join(" · ", t.MonHocs.Select(m => m.TenMonHoc));
 }
 
 <div class="container-donet-wide py-4">
@@ -31,7 +43,59 @@
 
     <partial name="_ErrorBanner" />
 
+    @if (khongLoc && toHopChinh == null)
+    {
+        <div class="card-donet mb-4 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="small">Chọn tổ hợp môn xét tuyển để nhận gợi ý khóa học đúng các môn bạn cần ôn.</span>
+            <a href="/Student/Combinations" class="btn-donet py-1 px-3 small text-decoration-none">Chọn tổ hợp</a>
+        </div>
+    }
+    else if (khongLoc && toHopChinh != null)
+    {
+        <div class="card-donet mb-4 p-3 border border-warning">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <h5 class="fw-bold mb-0">Dành cho tổ hợp @toHopChinh.TenToHop của bạn</h5>
+                    <span class="small text-muted">@TenMon(toHopChinh)</span>
+                </div>
+                <a href="@Link(null, null, false, false, toHopChinh.MaToHopMon)" class="btn-outline-donet py-1 px-3 small text-decoration-none">Xem tất cả khóa của tổ hợp</a>
+            </div>
+            @if (goiY.Count == 0)
+            {
+                <p class="small text-muted mb-0">Bạn đã sở hữu hết khóa học hiện có của các môn này, hoặc chưa có khóa mới. Khóa mới sẽ xuất hiện ở đây.</p>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var c in goiY)
+                    {
+                        <div class="col-md-4">
+                            <a href="/Student/Courses/Details/@c.MaKhoaHoc" class="d-block h-100 p-3 rounded-3 bg-light text-decoration-none text-dark">
+                                <span class="badge bg-warning text-dark mb-1">@c.TenMonHoc</span>
+                                <div class="fw-semibold">@c.TenKhoaHoc</div>
+                                <div class="small text-muted">@c.SoBaiHoc bài · @(c.GiaTien > 0 ? c.GiaTien.ToString("N0") + " đ" : "Miễn phí")</div>
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
     <div class="card-donet mb-4 p-3">
+        @if (toHops.Count > 0)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="small text-muted me-1">Tổ hợp:</span>
+                <a href="@Link(mon, khoi, mine, fav, null)" class="role-badge @(!toHop.HasValue ? "active" : "")">Tất cả</a>
+                @foreach (var t in toHops)
+                {
+                    <a href="@Link(mon, khoi, mine, fav, t.MaToHopMon)" class="role-badge @(toHop == t.MaToHopMon ? "active" : "")" title="@TenMon(t)">
+                        @t.TenToHop@(t.LaToHopChinh ? " (chính)" : "")
+                    </a>
+                }
+            </div>
+        }
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="small text-muted me-1">Môn:</span>
             <a href="@Link(null, khoi, mine, fav)" class="role-badge @(!mon.HasValue ? "active" : "")">Tất cả</a>
