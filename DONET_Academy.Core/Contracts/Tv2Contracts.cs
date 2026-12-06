@@ -26,6 +26,12 @@ public static class Tv2Rules
     /// <summary>Độ dài tối đa của mỗi tin nhắn cũ gửi lại cho AI (cắt bớt phần dư để tiết kiệm token).</summary>
     public const int DoDaiTinNhanNhoToiDa = 2000;
 
+    /// <summary>Số ảnh tối đa trong một tin nhắn gửi AI Tutor (vẫn tính 1 lượt).</summary>
+    public const int SoAnhAiToiDa = 3;
+
+    /// <summary>Dung lượng tối đa mỗi ảnh sau khi giải mã (trình duyệt đã thu nhỏ trước khi gửi).</summary>
+    public const int KichThuocAnhAiToiDaByte = 4 * 1024 * 1024;
+
     /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
     public const string NhiemVuHocBai = "lesson";
 
@@ -173,11 +179,18 @@ public sealed record AiQuotaDto(
     bool LaPremium,
     DateTime NgayApDung);
 
+/// <summary>
+/// Câu hỏi gửi AI Tutor. Có thể chỉ gửi ảnh (đề bài / bài làm) mà không gõ chữ; khi không có ảnh thì câu hỏi phải từ 2 ký tự.
+/// Mỗi tin nhắn (dù kèm 0–3 ảnh) tính 1 lượt trong QuotaAI.
+/// </summary>
 public sealed record AskAiTutorRequest(
-    [Required(ErrorMessage = "Vui lòng nhập câu hỏi."),
-     StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, MinimumLength = 2, ErrorMessage = "Câu hỏi phải dài từ 2 đến 1000 ký tự.")] string CauHoi,
+    [StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, ErrorMessage = "Câu hỏi tối đa 1000 ký tự.")] string? CauHoi,
     [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc,
-    List<AiChatTurnDto>? LichSu = null);
+    List<AiChatTurnDto>? LichSu = null,
+    [MaxLength(Tv2Rules.SoAnhAiToiDa, ErrorMessage = "Mỗi tin nhắn gửi tối đa 3 ảnh.")] List<AiImageDto>? HinhAnh = null);
+
+/// <summary>Ảnh đính kèm câu hỏi AI: MimeType (image/jpeg, image/png, image/webp) + dữ liệu base64 (không kèm tiền tố data:).</summary>
+public sealed record AiImageDto(string? MimeType, string? DuLieuBase64);
 
 /// <summary>
 /// Một tin nhắn trước đó trong cuộc trò chuyện AI (do trình duyệt gửi kèm để AI nhớ ngữ cảnh).

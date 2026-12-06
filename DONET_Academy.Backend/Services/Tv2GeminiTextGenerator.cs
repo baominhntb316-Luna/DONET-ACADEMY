@@ -21,40 +21,68 @@ public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration confi
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 
     public Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default)
-        => GenerateChatAsync(systemPrompt, [], userMessage, ct);
+        => GenerateChatAsync(systemPrompt, [], userMessage, [], ct);
 
-    /// <summary>Hội thoại nhiều lượt: lịch sử (đã làm sạch, xen kẽ học sinh/AI) + câu hỏi mới.</summary>
-    public async Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage, CancellationToken ct = default)
+    public Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage, CancellationToken ct = default)
+        => GenerateChatAsync(systemPrompt, history, userMessage, [], ct);
+
+    /// <summary>
+    /// Hội thoại nhiều lượt: lịch sử (đã làm sạch, xen kẽ học sinh/AI) + câu hỏi mới (kèm 0–3 ảnh dạng inlineData).
+    /// Gemini báo 429 (quá nhiều yêu cầu/phút) hoặc 503 (quá tải) → tự thử lại 1 lần sau ~1,2 giây nếu còn đủ thời gian.
+    /// </summary>
+    public async Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage,
+        IReadOnlyList<AiImageInput> images, CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
 
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(Model)}:generateContent";
-        var contents = history
-            .Select(m => new { role = m.LaHocSinh ? "user" : "model", parts = new[] { new { text = m.NoiDung } } })
-            .Append(new { role = "user", parts = new[] { new { text = userMessage } } })
+        var newParts = images
+            .Select(i => (object)new { inlineData = new { mimeType = i.MimeType, data = i.Base64 } })
+            .Append(new { text = userMessage })
             .ToArray();
-        var payload = new
+        var contents = history
+            .Select(m => new { role = m.LaHocSinh ? "user" : "model", parts = new object[] { new { text = m.NoiDung } } })
+            .Append(new { role = "user", parts = newParts })
+            .ToArray();
+        var json = JsonSerializer.Serialize(new
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
             contents,
             generationConfig = new { temperature = 0.4, maxOutputTokens = 2048 }
-        };
+        });
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-        };
-        request.Headers.Add("x-goog-api-key", ApiKey);
+        // Tổng thời gian (kể cả lần thử lại) phải dưới mức chờ của Web → Backend (20 giây).
+        var started = DateTime.UtcNow;
+        var budget = TimeSpan.FromSeconds(16);
 
         try
         {
-            using var response = await http.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
+            HttpResponseMessage response;
+            for (var attempt = 1; ; attempt++)
             {
-                logger.LogWarning("Gemini trả về HTTP {Status} (model {Model})", (int)response.StatusCode, Model);
-                return null;
+                using var request = new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+                request.Headers.Add("x-goog-api-key", ApiKey);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(budget - (DateTime.UtcNow - started));
+                response = await http.SendAsync(request, timeout.Token);
+                var status = (int)response.StatusCode;
+                if (response.IsSuccessStatusCode) break;
+
+                logger.LogWarning("Gemini trả về HTTP {Status} (model {Model}, lần {Attempt})", status, Model, attempt);
+                var conLai = budget - (DateTime.UtcNow - started);
+                if (attempt >= 2 || status is not (429 or 503) || conLai < TimeSpan.FromSeconds(6))
+                {
+                    response.Dispose();
+                    return null;
+                }
+                response.Dispose();
+                await Task.Delay(TimeSpan.FromMilliseconds(1200), ct);
             }
 
+            using var _ = response;
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
             if (!doc.RootElement.TryGetProperty("candidates", out var candidates) ||

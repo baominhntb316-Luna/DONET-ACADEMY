@@ -59,10 +59,18 @@ public interface IAiTextGenerator
             : GenerateAsync(systemPrompt,
                 "Các tin nhắn trước:\n" + string.Join("\n", history.Select(m => (m.LaHocSinh ? "Học sinh: " : "Gia sư: ") + m.NoiDung)) +
                 "\n\nCâu hỏi mới của học sinh:\n" + userMessage, ct);
+
+    /// <summary>Hỏi kèm ảnh. Nhà cung cấp không đọc được ảnh thì trả null → AiTutorService trả lời dự phòng và hoàn lượt.</summary>
+    Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage,
+        IReadOnlyList<AiImageInput> images, CancellationToken ct = default)
+        => images.Count == 0 ? GenerateChatAsync(systemPrompt, history, userMessage, ct) : Task.FromResult<string?>(null);
 }
 
 /// <summary>Một tin nhắn đã được làm sạch trong lịch sử trò chuyện AI.</summary>
 public sealed record AiChatMessage(bool LaHocSinh, string NoiDung);
+
+/// <summary>Ảnh đã kiểm tra (định dạng, dung lượng) gửi kèm câu hỏi mới.</summary>
+public sealed record AiImageInput(string MimeType, string Base64);
 
 /// <summary>Cấu hình hạn mức AI Tutor (đọc từ appsettings "Tv2:AiQuotaFree" / "Tv2:AiQuotaPremium").</summary>
 public sealed class Tv2AiTutorOptions

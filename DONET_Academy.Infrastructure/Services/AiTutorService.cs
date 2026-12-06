@@ -54,6 +54,50 @@ public sealed class AiTutorService(
                "và đề nghị học sinh đổi môn ở ô chọn môn bên dưới khung chat để được hướng dẫn kỹ, không giải chi tiết.";
     }
 
+    private const string CauHoiMacDinhKhiChiCoAnh = "Em gửi ảnh. Hãy đọc nội dung trong ảnh và hướng dẫn em.";
+
+    private const string HuongDanAnh =
+        " Học sinh có gửi kèm ảnh: đọc kỹ ảnh, chép lại ngắn gọn đề bài đọc được trước khi hướng dẫn. " +
+        "Nếu ảnh là bài làm của học sinh thì chỉ ra chính xác bước sai và cách sửa. " +
+        "Nếu ảnh mờ hoặc thiếu phần đề thì nói rõ phần không đọc được và đề nghị chụp lại. " +
+        "Nếu ảnh không liên quan đến học tập thì lịch sự từ chối.";
+
+    private static readonly HashSet<string> MimeAnhHopLe = ["image/jpeg", "image/png", "image/webp"];
+
+    /// <summary>
+    /// Kiểm tra ảnh trước khi giữ lượt: tối đa 3 ảnh, đúng JPG/PNG/WEBP (đối chiếu cả chữ ký đầu file, không tin MimeType),
+    /// base64 hợp lệ và không quá 4MB mỗi ảnh.
+    /// </summary>
+    internal static (List<AiImageInput> Images, string? Error) ValidateImages(IEnumerable<AiImageDto?>? hinhAnh)
+    {
+        var list = (hinhAnh ?? []).Where(x => x != null && !string.IsNullOrWhiteSpace(x.DuLieuBase64)).ToList();
+        if (list.Count > Tv2Rules.SoAnhAiToiDa) return ([], $"Mỗi tin nhắn gửi tối đa {Tv2Rules.SoAnhAiToiDa} ảnh.");
+        var result = new List<AiImageInput>();
+        foreach (var img in list)
+        {
+            var mime = img!.MimeType?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!MimeAnhHopLe.Contains(mime)) return ([], "Chỉ nhận ảnh JPG, PNG hoặc WEBP.");
+            var b64 = img.DuLieuBase64!.Trim();
+            var comma = b64.IndexOf(',');
+            if (b64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0) b64 = b64[(comma + 1)..];
+            if (b64.Length > (Tv2Rules.KichThuocAnhAiToiDaByte / 3 + 1) * 4) return ([], "Mỗi ảnh tối đa 4MB.");
+            var buffer = new byte[b64.Length * 3 / 4 + 3];
+            if (!Convert.TryFromBase64String(b64, buffer, out var len) || len == 0) return ([], "Dữ liệu ảnh không hợp lệ.");
+            if (len > Tv2Rules.KichThuocAnhAiToiDaByte) return ([], "Mỗi ảnh tối đa 4MB.");
+            var b = buffer.AsSpan(0, len);
+            var dungDinhDang = mime switch
+            {
+                "image/jpeg" => b.Length > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF,
+                "image/png" => b.Length > 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47,
+                "image/webp" => b.Length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P',
+                _ => false
+            };
+            if (!dungDinhDang) return ([], "Tệp gửi lên không phải ảnh hợp lệ.");
+            result.Add(new AiImageInput(mime, b64));
+        }
+        return (result, null);
+    }
+
     /// <summary>
     /// Làm sạch lịch sử do trình duyệt gửi: bỏ tin rỗng/vai trò lạ, cắt độ dài, giữ tối đa N lượt gần nhất,
     /// bắt đầu bằng tin của học sinh và gộp các tin liên tiếp cùng vai trò (Gemini yêu cầu xen kẽ).
@@ -210,8 +254,13 @@ public sealed class AiTutorService(
     public async Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
     {
         var cauHoi = request.CauHoi?.Trim() ?? string.Empty;
-        if (cauHoi.Length < 2 || cauHoi.Length > Tv2Rules.DoDaiCauHoiAiToiDa)
-            return Tv2ServiceResult<AiTutorAnswerDto>.Fail($"Câu hỏi phải từ 2 đến {Tv2Rules.DoDaiCauHoiAiToiDa} ký tự.");
+        var (anh, loiAnh) = ValidateImages(request.HinhAnh);
+        if (loiAnh != null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail(loiAnh);
+        if (cauHoi.Length > Tv2Rules.DoDaiCauHoiAiToiDa)
+            return Tv2ServiceResult<AiTutorAnswerDto>.Fail($"Câu hỏi tối đa {Tv2Rules.DoDaiCauHoiAiToiDa} ký tự.");
+        if (anh.Count == 0 && cauHoi.Length < 2)
+            return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Vui lòng nhập câu hỏi (ít nhất 2 ký tự) hoặc gửi kèm ảnh đề bài.");
+        if (cauHoi.Length == 0) cauHoi = CauHoiMacDinhKhiChiCoAnh;
 
         // Môn phải là môn đang hoạt động (đúng danh sách ô chọn môn) — kiểm tra TRƯỚC khi giữ lượt.
         string? monHoc = null;
@@ -240,7 +289,8 @@ public sealed class AiTutorService(
         try
         {
             if (aiTextGenerator.IsConfigured)
-                traLoi = await aiTextGenerator.GenerateChatAsync(SystemPrompt + SubjectInstruction(monHoc), lichSu, cauHoi, ct);
+                traLoi = await aiTextGenerator.GenerateChatAsync(
+                    SystemPrompt + SubjectInstruction(monHoc) + (anh.Count > 0 ? HuongDanAnh : string.Empty), lichSu, cauHoi, anh, ct);
         }
         catch (OperationCanceledException)
         {
