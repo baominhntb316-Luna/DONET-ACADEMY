@@ -6,6 +6,14 @@ IF COL_LENGTH('dbo.CauHoi', 'Archived') IS NULL OR COL_LENGTH('dbo.BaiLam', 'Dra
 
 IF COL_LENGTH('dbo.CauHoi', 'Revision') IS NULL
     ALTER TABLE dbo.CauHoi ADD Revision int NOT NULL CONSTRAINT DF_TV3_CauHoi_Revision DEFAULT 0;
+-- Databases managed by EF receive these columns from Tv3ExamAndAssignmentRevision.
+IF OBJECT_ID('dbo.__EFMigrationsHistory') IS NULL
+BEGIN
+    IF COL_LENGTH('dbo.BoDe', 'Revision') IS NULL
+        ALTER TABLE dbo.BoDe ADD Revision int NOT NULL CONSTRAINT DF_TV3_BoDe_Revision DEFAULT 0;
+    IF COL_LENGTH('dbo.BaiTapGiao', 'Revision') IS NULL
+        ALTER TABLE dbo.BaiTapGiao ADD Revision int NOT NULL CONSTRAINT DF_TV3_BaiTapGiao_Revision DEFAULT 0;
+END;
 IF COL_LENGTH('dbo.MauNhiemVu', 'Target') IS NULL
 BEGIN
     IF OBJECT_ID('dbo.__EFMigrationsHistory') IS NOT NULL

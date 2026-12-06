@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function checkLogic({api, teacher, student, admin, subjectId, me, today, warmup, warmDay, level, browserLogin}) {
+export async function checkLogic({api, teacher, student, other, otherId, admin, subjectId, me, today, warmup, warmDay, level, browserLogin}) {
     const missions=()=>api(student,'me/missions');
     const original=(await missions()).missions.find(m=>m.id===warmDay.id);
     await api(admin,'templates/'+warmup.id,{name:'Hỏi AI',condition:'ai',reward:5},'PUT');
@@ -50,7 +50,8 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     const paper={subjectId,title:'Bản A',minutes:10,maxScore:0.01,items:[{questionId:q.id,weight:1}]};
     await api(teacher,'exams',{...paper,maxScore:0.005},'POST',400);
     const exam=await api(teacher,'exams',paper);
-    const publish=()=>api(teacher,'exams/'+exam.id+'/publish',{});
+    const publish=async()=>Object.assign(exam,await api(teacher,'exams/'+exam.id+'/publish',{revision:exam.revision}));
+    const saveExam=async data=>Object.assign(exam,await api(teacher,'exams/'+exam.id,{...data,revision:exam.revision},'PUT'));
     await publish();
     const task={subjectId,students:[me.maHoSoHocSinh],title:'Kiểm thử đổi hạn',instructions:'Trắc nghiệm',
         examId:exam.id,due:new Date(Date.now()+86400000)};
@@ -58,13 +59,13 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     const hiddenTask=await api(teacher,'assignments',task);
     const convertTask=await api(teacher,'assignments',task);
     const updated={...paper,title:'Bản B',maxScore:100};
-    await api(teacher,'exams/'+exam.id,updated,'PUT');
+    await saveExam(updated);
     await publish();
-    const reschedule=id=>api(teacher,'assignments/'+id,{...task,due:new Date(Date.now()+172800000)},'PUT');
-    await reschedule(firstTask.id);
-    await api(teacher,'exams/'+exam.id,updated,'PUT');
+    const reschedule=row=>api(teacher,'assignments/'+row.id,{...task,revision:row.revision,due:new Date(Date.now()+172800000)},'PUT');
+    await reschedule(firstTask);
+    await saveExam(updated);
     if(browserLogin) await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
-    else await reschedule(hiddenTask.id);
+    else await reschedule(hiddenTask);
     for(const assignmentId of [firstTask.id,hiddenTask.id]) {
         const attempt=await api(student,'exams/'+exam.id+'/attempts',{assignmentId});
         const room=await api(student,'attempts/'+attempt.id);
@@ -77,23 +78,65 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     const path='assignments/'+convertTask.id;
     const essay={...task,examId:null};
     await api(teacher,path,essay,'PUT',409);
-    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
+    const convert=async data=>Object.assign(convertTask,await api(teacher,path,{...data,revision:convertTask.revision},'PUT'));
+    await convert({...essay,previousExamId:exam.id});
     const staleTitle='Thay đổi từ tab cũ';
-    await api(teacher,path,{...task,title:staleTitle,previousExamId:exam.id},'PUT',409);
-    await api(teacher,path,{...task,title:staleTitle},'PUT',409);
+    await api(teacher,path,{...task,title:staleTitle,revision:convertTask.revision,previousExamId:exam.id},'PUT',409);
+    await api(teacher,path,{...task,title:staleTitle,revision:convertTask.revision},'PUT',409);
     const visible=async()=>(await api(student,'assignments')).find(row=>row.id===convertTask.id);
     assert.equal((await visible()).examId,null);
     assert.equal((await visible()).title,task.title);
-    await api(teacher,path,{...task,previousExamId:null},'PUT');
-    await api(teacher,path,{...essay,title:staleTitle,previousExamId:null},'PUT',409);
+    await convert({...task,previousExamId:null});
+    await api(teacher,path,{...essay,title:staleTitle,revision:convertTask.revision,previousExamId:null},'PUT',409);
     // Even if both tabs now request the same type, the stale tab must not update other fields.
-    await api(teacher,path,{...task,title:staleTitle,previousExamId:null},'PUT',409);
+    await api(teacher,path,{...task,title:staleTitle,revision:convertTask.revision,previousExamId:null},'PUT',409);
     assert.equal((await visible()).examId,exam.id);
     assert.equal((await visible()).title,task.title);
-    await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
+    await convert({...essay,previousExamId:exam.id});
     await api(student,'assignments/'+convertTask.id+'/submissions',{essay:'Đã chuyển sang tự luận.'});
     await checkQuestionHistory({api,teacher,student,subjectId});
+    await checkStaleEditors({api,teacher,other,otherId,paper,task,question});
     console.log('PASS TV3 logic: assigned snapshots, explicit conversion, stale question edits, score precision, mission history, past dates and level changes');
+}
+
+async function checkStaleEditors({api,teacher,other,otherId,paper,task,question}) {
+    const exam=await api(teacher,'exams',paper);
+    const path='exams/'+exam.id;
+    const readExam=async()=>(await api(teacher,'exams')).find(x=>x.id===exam.id);
+    const original=await readExam();
+    const extra=await api(teacher,'questions',{...question,text:'Câu bổ sung cho đề nháp'});
+    const updated={...paper,title:'Đề đã bổ sung',items:[...paper.items,{questionId:extra.id,weight:2}]};
+    await api(teacher,path,{...updated,revision:original.revision},'PUT');
+    await api(teacher,path,{...paper,minutes:25,revision:original.revision},'PUT',409);
+    await api(teacher,path,{...paper,minutes:25},'PUT',409);
+    await api(teacher,path+'/publish',{revision:original.revision},'POST',409);
+    const latest=await readExam();
+    assert.equal(latest.published,false);
+    assert.equal(latest.title,updated.title);
+    assert.equal(latest.minutes,paper.minutes);
+    assert.deepEqual(latest.items,updated.items);
+    const results=await Promise.all([20,25].map(minutes=>api(teacher,path,
+        {...updated,minutes,revision:latest.revision},'PUT',[200,409])));
+    assert.deepEqual(results.sort(),[200,409]);
+
+    const essay={...task,examId:null};
+    const assignment=await api(teacher,'assignments',essay);
+    const taskPath='assignments/'+assignment.id;
+    const readTask=async user=>(await api(user,'assignments')).find(x=>x.id===assignment.id);
+    const before=await readTask(teacher);
+    const expanded={...essay,students:[...essay.students,otherId]};
+    await api(teacher,taskPath,{...expanded,revision:before.revision},'PUT');
+    assert(await readTask(other));
+    const later=new Date(Date.now()+3*86400000);
+    await api(teacher,taskPath,{...essay,due:later,revision:before.revision},'PUT',409);
+    await api(teacher,taskPath,{...essay,due:later},'PUT',409);
+    const current=await readTask(teacher);
+    assert.equal(current.due,before.due);
+    assert.deepEqual([...current.recipients].sort(),[...expanded.students].sort());
+    assert(await readTask(other));
+    await api(teacher,taskPath,{...expanded,due:later,revision:current.revision},'PUT');
+    assert(await readTask(other));
+    console.log('PASS stale exam edits and publish, concurrent saves, assignment visibility and rescheduling after reload');
 }
 
 async function checkQuestionHistory({api,teacher,student,subjectId}) {
@@ -105,10 +148,10 @@ async function checkQuestionHistory({api,teacher,student,subjectId}) {
     const restored=await edit(question,first.revision);
     const draft={subjectId,title:'Giữ đáp án của lượt cũ',minutes:10,maxScore:10,items:[{questionId:q.id,weight:1}]};
     const exam=await api(teacher,'exams',draft);
-    await api(teacher,'exams/'+exam.id+'/publish',{});
+    const published=await api(teacher,'exams/'+exam.id+'/publish',{revision:exam.revision});
     const attempt=await api(student,'exams/'+exam.id+'/attempts',{});
     const room=await api(student,'attempts/'+attempt.id);
-    await api(teacher,'exams/'+exam.id,{...draft,items:[]},'PUT');
+    await api(teacher,'exams/'+exam.id,{...draft,items:[],revision:published.revision},'PUT');
     await edit(binary,restored.revision,409);
     const answers=[{questionId:q.id,optionId:room.questions[0].options[3].id}];
     await api(student,'attempts/'+attempt.id+'/submit',{answers});
@@ -120,8 +163,9 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
     const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
     const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-proxy-server']});
     try {
-        const page=await browser.newPage();
-        await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+        const context=await browser.newContext();
+        await context.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+        const page=await context.newPage();
         const login=base+'/Account/Login';
         const csrf=(await (await page.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
         const response=await page.request.post(login,{form:{username:'binh.teacher@donet.academy',password,role:'GiaoVien',
@@ -138,11 +182,19 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
         assert.equal(await mathOption.count(),0);
         assert.equal(await examKind.inputValue(),'');
         await page.getByLabel('Bài giao',{exact:true}).selectOption(String(taskId));
+        const stale=await context.newPage();
+        await stale.goto(page.url());
+        await stale.getByLabel('Bài giao',{exact:true}).selectOption(String(taskId));
+        const note='Ghi chú đang nhập ở tab thứ hai';
+        await stale.getByLabel('Hướng dẫn',{exact:true}).fill(note);
         assert.equal(await page.getByLabel('Loại bài',{exact:true}).inputValue(),String(examId));
         await page.getByLabel('Hạn nộp theo giờ địa phương').fill(new Date(Date.now()+3*86400000).toISOString().slice(0,16));
         const saved=page.waitForResponse(r=>r.url().includes('/assignments/'+taskId+'?update=true'));
         await page.getByRole('button',{name:'Lưu bài giao'}).click();
         assert.equal((await saved).status(),200);
+        await stale.getByRole('button',{name:'Lưu bài giao'}).click();
+        await stale.locator('#tv3-status').filter({hasText:'Bài giao đã thay đổi'}).waitFor();
+        assert.equal(await stale.getByLabel('Hướng dẫn',{exact:true}).inputValue(),note);
         await page.goto(base+'/Teacher/ExamBank',{waitUntil:'domcontentloaded'});
         const kind=page.getByLabel('Loại câu hỏi');
         await kind.selectOption('boolean');
@@ -173,11 +225,18 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
         await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
         await publish.waitFor();
         assert.equal(await publish.textContent(),'Xuất bản '+title);
+        await stale.goto(page.url());
+        await stale.getByLabel('Môn',{exact:true}).selectOption({label:'Toán học'});
+        await stale.getByLabel('Đề',{exact:true}).selectOption({label:title});
+        await stale.getByLabel('Tên đề').fill('Tên đang nhập ở tab cũ');
         await editor.getByLabel('Số phút').fill('30');
         assert.equal(await publish.count(),0);
         await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
         await publish.click();
         await page.getByText('Đã xuất bản '+title+'.',{exact:true}).waitFor();
+        await stale.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await stale.locator('#tv3-status').filter({hasText:'Đề thi đã thay đổi'}).waitFor();
+        assert.equal(await stale.getByLabel('Tên đề').inputValue(),'Tên đang nhập ở tab cũ');
     } finally {await browser.close();}
 }
 

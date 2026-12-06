@@ -372,9 +372,10 @@ async function assignmentsStaff(view=viewVersion) {
         if(!title.value.trim()) {title.focus();throw Error('Nhập tiêu đề bài tập.');}
         if(!students.some(s=>s.checked)) {list.querySelector('input')?.focus();throw Error('Chọn ít nhất một người nhận bài.');}
         if(!due.value || new Date(due.value)<=new Date()) {due.focus();throw Error('Chọn hạn nộp trong tương lai.');}
+        const original=rows.find(r=>r.id===+pick.value);
         return saved('assignments'+(+pick.value?'/'+pick.value:''),{title:title.value,subjectId:+subject.value,teacherId:teacher?+teacher.value:null,
         students:students.filter(o=>o.checked).map(o=>+o.value),examId:exam.value?+exam.value:null,
-        previousExamId:rows.find(r=>r.id===+pick.value)?.examId??null,
+        previousExamId:original?.examId??null,revision:original?.revision,
         due:new Date(due.value).toISOString(),instructions:instructions.value},!!+pick.value);
     }).classList.add('primary');
     await assignmentList(true,view,rows);
@@ -521,8 +522,9 @@ async function bank(view=viewVersion) {
         subject.disabled=form.disabled=editor.disabled=true;
         try {
             const id=+pick.value;
-            const result=await api('exams'+(id?'/'+id:''),draft,!!id);
-            const updated={...draft,id:result.id,published:false};
+            const revision=exams.find(e=>e.id===id)?.revision;
+            const result=await api('exams'+(id?'/'+id:''),{...draft,revision},!!id);
+            const updated={...draft,...result,published:false};
             if(id) Object.assign(exams.find(e=>e.id===id),updated);
             else exams.push(updated);
             const option=id?pick.selectedOptions[0]:el('option',updated.title,pick);
@@ -535,7 +537,8 @@ async function bank(view=viewVersion) {
         const exam=exams.find(e=>e.id===+pick.value);
         subject.disabled=form.disabled=editor.disabled=true;
         try {
-            await api('exams/'+exam.id+'/publish',{});
+            const result=await api('exams/'+exam.id+'/publish',{revision:exam.revision});
+            exam.revision=result.revision;
             exam.published=true; selectExam();
             status.textContent='Đã xuất bản '+exam.title+'.';
         } finally { subject.disabled=form.disabled=editor.disabled=false; }

@@ -100,7 +100,7 @@ try {
         options:['Đúng','Sai'],correct:0,kind:'boolean'});
     const binaryExam=await api(teacher,'exams',{subjectId,title:'Đề đúng/sai',minutes:5,maxScore:10,
         items:[{questionId:binary.id,weight:10}]});
-    await api(teacher,'exams/'+binaryExam.id+'/publish',{});
+    await api(teacher,'exams/'+binaryExam.id+'/publish',{revision:binaryExam.revision});
     const binaryAttempt=await api(demoStudent,'exams/'+binaryExam.id+'/attempts',{});
     const binaryRoom=await api(demoStudent,'attempts/'+binaryAttempt.id);
     assert.equal(binaryRoom.questions[0].options.length,2);
@@ -134,10 +134,10 @@ try {
     const ids=[];
     for(let i=1;i<=3;i++) ids.push((await api(teacher,'questions',{subjectId,text:i+' + 2 = ?',explanation:'Cộng thêm hai đơn vị.',
         options:[String(i+2),'0','1','2'],correct:0})).id);
-    const {id:exam}=await api(teacher,'exams',{subjectId,title:'Đề kiểm thử',minutes:10,maxScore:10,
+    const {id:exam,revision}=await api(teacher,'exams',{subjectId,title:'Đề kiểm thử',minutes:10,maxScore:10,
         items:ids.map((questionId,i)=>({questionId,weight:[4,3,3][i]}))});
     assert(!(await api(student,'exams')).some(x=>x.id===exam));
-    await api(teacher,'exams/'+exam+'/publish',{});
+    await api(teacher,'exams/'+exam+'/publish',{revision});
     const start=async(body={})=>(await api(student,'exams/'+exam+'/attempts',body)).id;
     const [attempt,replay]=await Promise.all([start(),start()]);assert.equal(attempt,replay);
     const room=await api(student,'attempts/'+attempt);
@@ -202,9 +202,9 @@ try {
     const draftTask={subjectId,students:[me.maHoSoHocSinh],examId:exam,title:'Kiểm tra hạn nộp',instructions:'Làm bài đúng hạn',
         due:new Date(Date.now()+60000)};
     const timed=await api(teacher,'assignments',draftTask);
-    await api(teacher,'assignments/'+timed.id,{...draftTask,due:new Date(Date.now()+3000)},'PUT');
+    const shortened=await api(teacher,'assignments/'+timed.id,{...draftTask,revision:timed.revision,due:new Date(Date.now()+3000)},'PUT');
     const timedAttempt=await start({assignmentId:timed.id});
-    await api(teacher,'assignments/'+timed.id,draftTask,'PUT',409);
+    await api(teacher,'assignments/'+timed.id,{...draftTask,revision:shortened.revision},'PUT',409);
     await wait(3100);
     await api(student,'attempts/'+timedAttempt+'/submit',{answers},'POST',409);
     assert((await api(student,'attempts/'+timedAttempt)).expired);
@@ -327,7 +327,7 @@ try {
         if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
-    await checkLogic({api,teacher,student,admin,subjectId,me,today,warmup,warmDay,level,
+    await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
         browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
     if(sql) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
