@@ -89,7 +89,7 @@ namespace DONET_Academy.Infrastructure.Services
                 Nam = targetYear,
                 TongThuNhapThang = liveMonthIncome,
                 SoBuoiDayThang = liveMonthSessions,
-                SoDuCoTheRut = wallet?.SoDuKhaDung ?? 0,
+                SoDuCoTheRut = Math.Max(0, (wallet?.SoDuKhaDung ?? 0) - payouts.Where(p => p.TrangThai == TrangThaiLenhRut.ChoDuyet).Sum(p => p.SoTien)),
                 TongDaRutThanhCong = payouts.Where(p => p.TrangThai == TrangThaiLenhRut.DaChuyenTien).Sum(p => p.SoTien),
                 TongChoDuyetRut = payouts.Where(p => p.TrangThai == TrangThaiLenhRut.ChoDuyet).Sum(p => p.SoTien),
                 TiLeSanHienTai = activePolicy?.TiLeSanNhan ?? 0.20,

@@ -14,7 +14,7 @@ public sealed class WalletController(BackendApiClient api):Controller
         if(!ModelState.IsValid || thang is < 1 or > 12 || nam is < 1 or > 9998 || (status.HasValue && !Enum.IsDefined(status.Value))) return BadRequest();
         var r=await api.GetAsync<TeacherWalletDto>("api/tv5/teacher/wallet");
         if(!r.Success || r.Value==null) return StatusCode((int)r.Status,r.Error);
-        ViewBag.Teacher=r.Value.Teacher; ViewBag.BankAccounts=r.Value.BankAccounts; ViewBag.Payouts=status.HasValue ? r.Value.Payouts.Where(p=>p.TrangThai==status.Value).ToList() : r.Value.Payouts; ViewBag.Status=status; ViewBag.Escrow=r.Value.Escrow; ViewBag.Thang=thang; ViewBag.Nam=nam; ViewBag.Splits=r.Value.Splits; ViewBag.CommissionRate=r.Value.CommissionRate; ViewBag.DemoEnabled=r.Value.DemoEnabled;
+        ViewBag.Teacher=r.Value.Teacher; ViewBag.BankAccounts=r.Value.BankAccounts; ViewBag.PendingPayoutTotal=r.Value.Payouts.Where(p=>p.TrangThai==TrangThaiLenhRut.ChoDuyet).Sum(p=>p.SoTien); ViewBag.Payouts=status.HasValue ? r.Value.Payouts.Where(p=>p.TrangThai==status.Value).ToList() : r.Value.Payouts; ViewBag.Status=status; ViewBag.Escrow=r.Value.Escrow; ViewBag.Thang=thang; ViewBag.Nam=nam; ViewBag.Splits=r.Value.Splits; ViewBag.CommissionRate=r.Value.CommissionRate; ViewBag.DemoEnabled=r.Value.DemoEnabled;
         var query = new List<string>();
         if(thang.HasValue) query.Add($"thang={thang.Value}");
         if(nam.HasValue) query.Add($"nam={nam.Value}");
