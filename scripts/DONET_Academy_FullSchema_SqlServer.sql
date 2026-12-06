@@ -2060,6 +2060,35 @@ GO
 BEGIN TRANSACTION;
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206071734_QuotaAIDailyHistory'
+)
+BEGIN
+    DROP INDEX [IX_QuotaAI_MaHoSoHocSinh] ON [QuotaAI];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206071734_QuotaAIDailyHistory'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_QuotaAI_MaHoSoHocSinh_NgayReset] ON [QuotaAI] ([MaHoSoHocSinh], [NgayReset]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206071734_QuotaAIDailyHistory'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261206071734_QuotaAIDailyHistory', N'10.0.14');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
     WHERE [MigrationId] = N'20261206072121_MissionTemplateTarget'
 )
 BEGIN
