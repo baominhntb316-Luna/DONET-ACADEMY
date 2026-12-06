@@ -45,8 +45,11 @@ dotnet run --project DONET_Academy.Web --no-launch-profile --urls http://localho
 2. Nếu chạy lần đầu trên DB mới, mở **Properties $\to$ Debug $\to$ Launch Profiles (`Backend`)** của `DONET_Academy.Backend` và thêm 3 biến môi trường `Tv1__AdminEmail`, `Tv1__AdminPassword`, `Tv1__DemoPassword` (giống Cách 2), hoặc chạy `Run_Web_Demo.bat` trước một lần để seed tài khoản.
 3. Nhấn **F5** (Debug) hoặc **Ctrl + F5**.
 
----
+---Hoặc
 
+1. Mở `DONET_Academy.slnx`.
+2. Tại terminal của VS, đảm bảo đang nằm tại đường dẫn "D:\CODE programe\DOTNET Pj\DONET_Academy_Project" --> nhập .\Run_Web_Demo.bat để khởi chạy project.
+   
 ## 3. Địa chỉ kiểm thử chính
 
 > **Lưu ý khi test nhiều vai trò cùng lúc:** `DONET_Academy.Web` lưu phiên đăng nhập trong Cookie `Donet.Frontend.Auth`. Khi kiểm thử luồng Học sinh + Giáo viên + Admin song song (nhất là Phòng học Live 1-1), hãy mở **3 cửa sổ tách biệt** (Chrome thường / Chrome Ẩn danh / Edge).
