@@ -29,8 +29,61 @@ public sealed class AiTutorService(
         "Với bài tập: hướng dẫn từng bước, giải thích vì sao, nêu công thức sử dụng, rồi mới đưa đáp số. " +
         "Nếu câu hỏi không liên quan đến học tập, lịch sự từ chối và gợi ý hỏi về bài học. " +
         "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh. " +
-        "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, " +
+        "Có thể dựa vào các tin nhắn trước trong cuộc trò chuyện khi học sinh hỏi tiếp (ví dụ \"giải thích lại bước 2\"). " +
+        "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, không dùng tiêu đề #, " +
         "viết công thức bằng ký tự Unicode (x², x³, √, π, ≤, ≥, ∫, Δ); có thể dùng gạch đầu dòng và **in đậm** cho ý chính.";
+
+    /// <summary>Hướng dẫn riêng theo môn học sinh đã chọn — để môn được chọn thật sự định hướng cách trả lời.</summary>
+    internal static string SubjectInstruction(string? monHoc)
+    {
+        if (string.IsNullOrWhiteSpace(monHoc))
+            return " Học sinh chưa chọn môn: tự xác định môn của câu hỏi và nêu tên môn ở đầu câu trả lời.";
+
+        var ten = monHoc.Trim();
+        var key = ten.ToLowerInvariant();
+        var cachTraLoi =
+            key.Contains("toán") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
+            key.Contains("lí") || key.Contains("lý") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
+            key.Contains("hóa") || key.Contains("hoá") ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
+            key.Contains("sinh") ? "Giải thích cơ chế theo trình tự ngắn gọn; với bài di truyền thì viết sơ đồ lai, kiểu gen, kiểu hình và tỉ lệ." :
+            key.Contains("văn") ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
+            key.Contains("anh") ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
+            $"Trả lời bám sát kiến thức môn {ten} THPT.";
+        return $" Học sinh đang hỏi trong môn {ten}. {cachTraLoi} " +
+               $"Chỉ hướng dẫn trong phạm vi môn {ten}. Nếu câu hỏi rõ ràng thuộc môn khác, trả lời ngắn gọn rằng câu này thuộc môn đó " +
+               "và đề nghị học sinh đổi môn ở ô chọn môn bên dưới khung chat để được hướng dẫn kỹ, không giải chi tiết.";
+    }
+
+    /// <summary>
+    /// Làm sạch lịch sử do trình duyệt gửi: bỏ tin rỗng/vai trò lạ, cắt độ dài, giữ tối đa N lượt gần nhất,
+    /// bắt đầu bằng tin của học sinh và gộp các tin liên tiếp cùng vai trò (Gemini yêu cầu xen kẽ).
+    /// </summary>
+    internal static List<AiChatMessage> SanitizeHistory(IEnumerable<AiChatTurnDto>? lichSu)
+    {
+        var items = new List<AiChatMessage>();
+        foreach (var t in lichSu ?? [])
+        {
+            var noiDung = t?.NoiDung?.Trim();
+            if (string.IsNullOrEmpty(noiDung)) continue;
+            bool laHocSinh;
+            switch (t!.VaiTro?.Trim().ToLowerInvariant())
+            {
+                case "user": case "hocsinh": laHocSinh = true; break;
+                case "model": case "ai": laHocSinh = false; break;
+                default: continue;
+            }
+            if (noiDung.Length > Tv2Rules.DoDaiTinNhanNhoToiDa) noiDung = noiDung[..Tv2Rules.DoDaiTinNhanNhoToiDa] + "…";
+            if (items.Count > 0 && items[^1].LaHocSinh == laHocSinh)
+                items[^1] = items[^1] with { NoiDung = items[^1].NoiDung + "\n" + noiDung };
+            else
+                items.Add(new AiChatMessage(laHocSinh, noiDung));
+        }
+        var max = Tv2Rules.SoLuotNhoAiToiDa * 2;
+        if (items.Count > max) items = items[^max..];
+        while (items.Count > 0 && !items[0].LaHocSinh) items.RemoveAt(0);   // phải mở đầu bằng học sinh
+        if (items.Count > 0 && items[^1].LaHocSinh) items.RemoveAt(items.Count - 1); // câu hỏi mới sẽ là tin học sinh kế tiếp
+        return items;
+    }
 
     private static int _aiMissionSeq = (int)(DateTime.UtcNow.Ticks % 1_000_000);
 
@@ -148,11 +201,6 @@ public sealed class AiTutorService(
         }
     }
 
-    private static string BuildUserMessage(AskAiTutorRequest request) =>
-        string.IsNullOrWhiteSpace(request.MonHoc)
-            ? request.CauHoi.Trim()
-            : $"[Môn: {request.MonHoc.Trim()}]\n{request.CauHoi.Trim()}";
-
     private static string FallbackAnswer() =>
         "Trợ lý AI đang tạm thời bận nên chưa trả lời được câu này (bạn KHÔNG bị trừ lượt). " +
         "Trong lúc chờ, bạn có thể: (1) xem lại bài giảng liên quan trong mục Khóa học, " +
@@ -164,6 +212,19 @@ public sealed class AiTutorService(
         var cauHoi = request.CauHoi?.Trim() ?? string.Empty;
         if (cauHoi.Length < 2 || cauHoi.Length > Tv2Rules.DoDaiCauHoiAiToiDa)
             return Tv2ServiceResult<AiTutorAnswerDto>.Fail($"Câu hỏi phải từ 2 đến {Tv2Rules.DoDaiCauHoiAiToiDa} ký tự.");
+
+        // Môn phải là môn đang hoạt động (đúng danh sách ô chọn môn) — kiểm tra TRƯỚC khi giữ lượt.
+        string? monHoc = null;
+        if (!string.IsNullOrWhiteSpace(request.MonHoc))
+        {
+            var ten = request.MonHoc.Trim();
+            monHoc = await db.MonHocs.AsNoTracking()
+                .Where(m => m.TrangThai && m.TenMonHoc.ToLower() == ten.ToLower())
+                .Select(m => m.TenMonHoc)
+                .FirstOrDefaultAsync(ct);
+            if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
+        }
+        var lichSu = SanitizeHistory(request.LichSu);
 
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
         if (state == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
@@ -179,7 +240,7 @@ public sealed class AiTutorService(
         try
         {
             if (aiTextGenerator.IsConfigured)
-                traLoi = await aiTextGenerator.GenerateAsync(SystemPrompt, BuildUserMessage(request with { CauHoi = cauHoi }), ct);
+                traLoi = await aiTextGenerator.GenerateChatAsync(SystemPrompt + SubjectInstruction(monHoc), lichSu, cauHoi, ct);
         }
         catch (OperationCanceledException)
         {

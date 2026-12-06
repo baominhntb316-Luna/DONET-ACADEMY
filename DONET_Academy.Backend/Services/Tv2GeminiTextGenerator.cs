@@ -20,15 +20,23 @@ public sealed class Tv2GeminiTextGenerator(HttpClient http, IConfiguration confi
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 
-    public async Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default)
+    public Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default)
+        => GenerateChatAsync(systemPrompt, [], userMessage, ct);
+
+    /// <summary>Hội thoại nhiều lượt: lịch sử (đã làm sạch, xen kẽ học sinh/AI) + câu hỏi mới.</summary>
+    public async Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage, CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
 
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(Model)}:generateContent";
+        var contents = history
+            .Select(m => new { role = m.LaHocSinh ? "user" : "model", parts = new[] { new { text = m.NoiDung } } })
+            .Append(new { role = "user", parts = new[] { new { text = userMessage } } })
+            .ToArray();
         var payload = new
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
-            contents = new[] { new { role = "user", parts = new[] { new { text = userMessage } } } },
+            contents,
             generationConfig = new { temperature = 0.4, maxOutputTokens = 2048 }
         };
 

@@ -48,7 +48,21 @@ public interface IAiTextGenerator
 {
     bool IsConfigured { get; }
     Task<string?> GenerateAsync(string systemPrompt, string userMessage, CancellationToken ct = default);
+
+    /// <summary>
+    /// Hỏi kèm các tin nhắn trước của cuộc trò chuyện. Mặc định (nhà cung cấp chưa hỗ trợ nhiều lượt) gộp lịch sử
+    /// vào một tin nhắn; Gemini ghi đè để gửi đúng dạng hội thoại nhiều lượt.
+    /// </summary>
+    Task<string?> GenerateChatAsync(string systemPrompt, IReadOnlyList<AiChatMessage> history, string userMessage, CancellationToken ct = default)
+        => history.Count == 0
+            ? GenerateAsync(systemPrompt, userMessage, ct)
+            : GenerateAsync(systemPrompt,
+                "Các tin nhắn trước:\n" + string.Join("\n", history.Select(m => (m.LaHocSinh ? "Học sinh: " : "Gia sư: ") + m.NoiDung)) +
+                "\n\nCâu hỏi mới của học sinh:\n" + userMessage, ct);
 }
+
+/// <summary>Một tin nhắn đã được làm sạch trong lịch sử trò chuyện AI.</summary>
+public sealed record AiChatMessage(bool LaHocSinh, string NoiDung);
 
 /// <summary>Cấu hình hạn mức AI Tutor (đọc từ appsettings "Tv2:AiQuotaFree" / "Tv2:AiQuotaPremium").</summary>
 public sealed class Tv2AiTutorOptions

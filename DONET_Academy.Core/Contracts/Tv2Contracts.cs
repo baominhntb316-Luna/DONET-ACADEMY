@@ -20,6 +20,12 @@ public static class Tv2Rules
     public const int SoToHopTuTaoToiDa = 5;
     public const int DoDaiCauHoiAiToiDa = 1000;
 
+    /// <summary>AI Tutor nhớ tối đa bấy nhiêu lượt hỏi–đáp gần nhất trong cùng cuộc trò chuyện (mỗi lượt = 1 câu hỏi + 1 câu trả lời).</summary>
+    public const int SoLuotNhoAiToiDa = 6;
+
+    /// <summary>Độ dài tối đa của mỗi tin nhắn cũ gửi lại cho AI (cắt bớt phần dư để tiết kiệm token).</summary>
+    public const int DoDaiTinNhanNhoToiDa = 2000;
+
     /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
     public const string NhiemVuHocBai = "lesson";
 
@@ -170,7 +176,14 @@ public sealed record AiQuotaDto(
 public sealed record AskAiTutorRequest(
     [Required(ErrorMessage = "Vui lòng nhập câu hỏi."),
      StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, MinimumLength = 2, ErrorMessage = "Câu hỏi phải dài từ 2 đến 1000 ký tự.")] string CauHoi,
-    [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc);
+    [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc,
+    List<AiChatTurnDto>? LichSu = null);
+
+/// <summary>
+/// Một tin nhắn trước đó trong cuộc trò chuyện AI (do trình duyệt gửi kèm để AI nhớ ngữ cảnh).
+/// VaiTro: "user" (học sinh) hoặc "model" (AI). Server tự cắt bớt và lọc, không tin tuyệt đối dữ liệu này.
+/// </summary>
+public sealed record AiChatTurnDto(string? VaiTro, string? NoiDung);
 
 public sealed record AiTutorAnswerDto(
     string TraLoi,

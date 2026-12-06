@@ -73,11 +73,14 @@
         </div>
     </div>
 
-    <div class="d-flex gap-2 flex-wrap">
-        <span class="small text-muted align-self-center">Gợi ý nhanh:</span>
-        <button type="button" data-ai-suggest="Công thức tính nhanh bán kính mặt cầu ngoại tiếp lăng trụ đứng" class="btn-outline-donet py-1 px-3 small">Bán kính mặt cầu lăng trụ</button>
-        <button type="button" data-ai-suggest="Phương pháp quy đổi Este peptit điểm 9+" class="btn-outline-donet py-1 px-3 small">Quy đổi este peptit</button>
-        <button type="button" data-ai-suggest="Cách nhớ nhanh các công thức dao động điều hòa" class="btn-outline-donet py-1 px-3 small">Công thức dao động cơ</button>
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <span class="small text-muted">Gợi ý nhanh:</span>
+        <span id="aiSuggestList" class="d-flex gap-2 flex-wrap">
+            <button type="button" data-ai-suggest="Công thức tính nhanh bán kính mặt cầu ngoại tiếp lăng trụ đứng" class="btn-outline-donet py-1 px-3 small">Bán kính mặt cầu lăng trụ</button>
+            <button type="button" data-ai-suggest="Phương pháp quy đổi Este peptit điểm 9+" class="btn-outline-donet py-1 px-3 small">Quy đổi este peptit</button>
+            <button type="button" data-ai-suggest="Cách nhớ nhanh các công thức dao động điều hòa" class="btn-outline-donet py-1 px-3 small">Công thức dao động cơ</button>
+        </span>
+        <button type="button" id="aiNewChat" class="btn btn-sm btn-link text-muted ms-auto" title="Xóa khung chat, AI quên các câu trước">↺ Cuộc trò chuyện mới</button>
     </div>
     <p class="small text-muted mt-3 mb-0">Câu trả lời do AI tạo ra có thể chưa chính xác hoàn toàn — hãy đối chiếu với bài giảng hoặc hỏi thầy cô khi cần.</p>
 </div>

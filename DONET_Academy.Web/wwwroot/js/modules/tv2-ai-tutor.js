@@ -2,10 +2,53 @@
 // DONET ACADEMY — TV2 AI TUTOR MODULE (evolve_01)
 // Gửi câu hỏi qua Frontend BFF (/Student/AiTutor/Ask), hiển thị câu trả lời & cập nhật quota.
 // Câu trả lời được chèn bằng textContent (không dùng innerHTML) để tránh XSS từ nội dung AI.
+// Nhớ ngữ cảnh: gửi kèm tối đa 6 lượt hỏi–đáp gần nhất; đổi môn hoặc bấm "Cuộc trò chuyện mới" thì bắt đầu lại.
 // ========================================================
 (function () {
   const mascot = '/images/mascot_oriole.png';
+  const MAX_TURNS = 6;               // khớp Tv2Rules.SoLuotNhoAiToiDa
   let sending = false;
+  let history = [];                  // [{ vaiTro: 'user'|'model', noiDung }]
+  let conversationId = 0;            // đổi khi bắt đầu cuộc trò chuyện mới → bỏ qua câu trả lời đến muộn
+
+  // Gợi ý nhanh theo môn (khóa = tên môn trong danh sách chọn môn).
+  const SUGGESTIONS = {
+    '': [
+      ['Bán kính mặt cầu lăng trụ', 'Công thức tính nhanh bán kính mặt cầu ngoại tiếp lăng trụ đứng'],
+      ['Quy đổi este peptit', 'Phương pháp quy đổi Este peptit điểm 9+'],
+      ['Công thức dao động cơ', 'Cách nhớ nhanh các công thức dao động điều hòa']
+    ],
+    'Toán học': [
+      ['Đạo hàm hợp', 'Cách tính đạo hàm của hàm hợp, cho ví dụ có lời giải'],
+      ['Cực trị hàm số', 'Các bước tìm cực trị của hàm số bậc ba'],
+      ['Mặt cầu ngoại tiếp', 'Công thức tính nhanh bán kính mặt cầu ngoại tiếp lăng trụ đứng']
+    ],
+    'Vật lí': [
+      ['Dao động điều hòa', 'Cách nhớ nhanh các công thức dao động điều hòa'],
+      ['Định luật II Newton', 'Giải thích định luật II Newton kèm một bài tập ví dụ'],
+      ['Mạch RLC', 'Cách tính tổng trở và độ lệch pha trong mạch RLC nối tiếp']
+    ],
+    'Hóa học': [
+      ['Quy đổi este peptit', 'Phương pháp quy đổi Este peptit điểm 9+'],
+      ['Cân bằng phản ứng', 'Cách cân bằng phản ứng oxi hóa khử bằng phương pháp thăng bằng electron'],
+      ['Bảo toàn khối lượng', 'Khi nào dùng định luật bảo toàn khối lượng, cho ví dụ']
+    ],
+    'Sinh học': [
+      ['Lai một cặp tính trạng', 'Viết sơ đồ lai một cặp tính trạng trội hoàn toàn và tỉ lệ kiểu hình'],
+      ['Nhân đôi ADN', 'Trình bày cơ chế nhân đôi ADN ngắn gọn'],
+      ['Đột biến gen', 'Phân biệt các dạng đột biến điểm']
+    ],
+    'Ngữ văn': [
+      ['Nghị luận xã hội 200 chữ', 'Dàn ý đoạn văn nghị luận xã hội 200 chữ về tinh thần tự học'],
+      ['Phân tích thơ', 'Các bước phân tích một đoạn thơ trong đề thi THPT'],
+      ['Mở bài ấn tượng', 'Gợi ý 3 cách viết mở bài gián tiếp cho bài văn nghị luận văn học']
+    ],
+    'Tiếng Anh': [
+      ['Câu điều kiện', 'Phân biệt câu điều kiện loại 1, 2, 3 kèm ví dụ'],
+      ['Mệnh đề quan hệ', 'Khi nào dùng who, which, that, whose trong mệnh đề quan hệ'],
+      ['Thì hiện tại hoàn thành', 'Cách dùng thì hiện tại hoàn thành và dấu hiệu nhận biết']
+    ]
+  };
 
   function scrollToBottom(area) {
     area.scrollTop = area.scrollHeight;
@@ -31,15 +74,25 @@
       .filter(function (l) { return !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l); });
     lines.forEach(function (line, i) {
       if (i > 0) el.appendChild(document.createTextNode('\n'));
-      line = line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^(\s*)[*-]\s+/, '$1• ');
+      line = line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^(\s*)[*-]\s+/, '$1• ').replace(/`([^`]+)`/g, '$1');
+      // **đậm** → <strong>; *nghiêng* hoặc _nghiêng_ → <em>. Dấu * đứng cạnh khoảng trắng (phép nhân "a * b") giữ nguyên.
       line.split(/(\*\*[^*]+\*\*)/g).forEach(function (part) {
         if (/^\*\*[^*]+\*\*$/.test(part)) {
           const b = document.createElement('strong');
           b.textContent = part.slice(2, -2);
           el.appendChild(b);
-        } else if (part) {
-          el.appendChild(document.createTextNode(part));
+          return;
         }
+        part.split(/((?:^|(?<=[\s(“"'.,:;]))[*_](?=\S)[^*_\n]*?\S[*_](?=$|[\s).,:;!?”"']))/g).forEach(function (seg) {
+          if (!seg) return;
+          if (/^[*_]\S[\s\S]*\S[*_]$|^[*_]\S[*_]$/.test(seg) && seg[0] === seg[seg.length - 1]) {
+            const i = document.createElement('em');
+            i.textContent = seg.slice(1, -1);
+            el.appendChild(i);
+          } else {
+            el.appendChild(document.createTextNode(seg));
+          }
+        });
       });
     });
   }
@@ -111,12 +164,14 @@
     const typing = appendAi(area, 'Đang suy nghĩ...', true);
 
     const token = window.DonetApi.getAntiForgeryToken(document.getElementById('tv2AiAntiforgeryForm') || document);
+    const myConversation = conversationId;
     const res = await window.DonetApi.post('/Student/AiTutor/Ask',
-      { cauHoi: question, monHoc: subject && subject.value ? subject.value : null },
+      { cauHoi: question, monHoc: subject && subject.value ? subject.value : null, lichSu: history.slice(-MAX_TURNS * 2) },
       { token: token, toastOnError: false });
 
     typing.remove();
     sending = false;
+    if (myConversation !== conversationId) { btn.disabled = quotaExhausted; return; } // đã đổi môn/bắt đầu lại trong lúc chờ
 
     if (!res.ok || !res.data) {
       appendAi(area, res.error || 'Không thể gửi câu hỏi. Vui lòng thử lại.', true);
@@ -134,7 +189,50 @@
 
     btn.disabled = false;
     appendAi(area, res.data.traLoi, res.data.laTraLoiDuPhong);
+    if (!res.data.laTraLoiDuPhong) {
+      history.push({ vaiTro: 'user', noiDung: question }, { vaiTro: 'model', noiDung: res.data.traLoi });
+      if (history.length > MAX_TURNS * 2) history = history.slice(-MAX_TURNS * 2);
+    }
     updateQuota(res.data.quota);
+  }
+
+  function appendNotice(area, text) {
+    const row = document.createElement('div');
+    row.className = 'text-center small text-muted tv2-chat-notice';
+    const pill = document.createElement('span');
+    pill.className = 'badge rounded-pill bg-light text-secondary border px-3 py-2 fw-normal';
+    pill.textContent = text;
+    row.appendChild(pill);
+    area.appendChild(row);
+    scrollToBottom(area);
+  }
+
+  function renderSuggestions(subjectName) {
+    const box = document.getElementById('aiSuggestList');
+    const input = document.getElementById('aiInput');
+    if (!box) return;
+    box.replaceChildren();
+    (SUGGESTIONS[subjectName] || SUGGESTIONS['']).forEach(function (item) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-outline-donet py-1 px-3 small';
+      b.textContent = item[0];
+      b.addEventListener('click', function () {
+        if (input && !input.disabled) { input.value = item[1]; input.focus(); }
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function subjectLabel(subject) {
+    return subject && subject.value ? subject.value : 'Mọi môn';
+  }
+
+  function startNewConversation(message) {
+    conversationId++;
+    history = [];
+    const area = document.getElementById('chatArea');
+    if (area && message) appendNotice(area, message);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -152,13 +250,26 @@
         }
       });
     }
-    document.querySelectorAll('[data-ai-suggest]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (input) {
-          input.value = b.getAttribute('data-ai-suggest') || '';
-          input.focus();
-        }
+    const subject = document.getElementById('aiSubject');
+    if (subject) {
+      renderSuggestions(subject.value);
+      if (input) input.placeholder = subject.value ? 'Hỏi về môn ' + subject.value + '...' : 'Nhập câu hỏi bài tập của bạn...';
+      subject.addEventListener('change', function () {
+        renderSuggestions(subject.value);
+        if (input) input.placeholder = subject.value ? 'Hỏi về môn ' + subject.value + '...' : 'Nhập câu hỏi bài tập của bạn...';
+        startNewConversation('Đã chuyển sang ' + (subject.value ? 'môn ' + subject.value : 'Mọi môn') +
+          ' — bắt đầu cuộc trò chuyện mới, AI sẽ trả lời theo môn này.');
       });
-    });
+    } else {
+      renderSuggestions('');
+    }
+    const newChat = document.getElementById('aiNewChat');
+    if (newChat) {
+      newChat.addEventListener('click', function () {
+        const area = document.getElementById('chatArea');
+        if (area) area.querySelectorAll('.tv2-chat-row:not(:first-child), .tv2-chat-notice').forEach(function (n) { n.remove(); });
+        startNewConversation('Cuộc trò chuyện mới (' + subjectLabel(subject) + ') — AI không còn nhớ các câu trước.');
+      });
+    }
   });
 })();
