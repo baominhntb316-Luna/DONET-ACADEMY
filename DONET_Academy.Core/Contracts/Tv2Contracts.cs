@@ -51,6 +51,10 @@ public static class Tv2Rules
 
     public const int DoDaiTuKhoaTimKhoaHocToiDa = 100;
 
+    /// <summary>Thông báo khi học sinh hỏi AI Tutor lúc đang có lượt thi tính giờ chưa nộp (chống gian lận, phối hợp TV3).</summary>
+    public const string AiKhoaKhiDangThi =
+        "Bạn đang làm bài thi tính giờ. AI Tutor tạm khóa đến khi bạn nộp bài hoặc hết giờ làm bài.";
+
     public const int DoDaiTenToHopToiThieu = 2;
     public const int DoDaiTenToHopToiDa = 50;
     public const int DoDaiMoTaToHopToiDa = 250;
@@ -202,7 +206,8 @@ public sealed record AiQuotaDto(
     int SoLuotToiDaNgay,
     int SoLuotConLai,
     bool LaPremium,
-    DateTime NgayApDung);
+    DateTime NgayApDung,
+    bool DangLamBaiThi = false);
 
 /// <summary>
 /// Câu hỏi gửi AI Tutor. Có thể chỉ gửi ảnh (đề bài / bài làm) mà không gõ chữ; khi không có ảnh thì câu hỏi phải từ 2 ký tự.

@@ -322,6 +322,14 @@ try {
     for(const id of Object.values(learningMissions))
         assert.equal(currentMissions.missions.find(m=>m.id===id).count,0);
     if(testLearning) {
+        // TV2: lượt thi tính giờ mở từ trình duyệt (browserAttempt) chưa nộp → AI Tutor khóa, không trừ lượt; nộp xong hỏi lại được.
+        const quotaUsed=async()=>(await call(student,'academic/ai-tutor/quota')).soLuotDaDung;
+        const usedBefore=await quotaUsed();
+        assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,true);
+        await call(student,'academic/ai-tutor/ask',{cauHoi:'Đang thi'},'POST',403);
+        assert.equal(await quotaUsed(),usedBefore);
+        await api(student,'attempts/'+browserAttempt+'/submit',{answers:[]});
+        assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,false);
         const {checkLearningMissions,checkOverlappingAi}=await import('./Test-TV3-learning.mjs');
         await checkLearningMissions({call,student,other,missions:learningMissions});
         if(sql) await checkOverlappingAi(call,other,learningMissions.ai);

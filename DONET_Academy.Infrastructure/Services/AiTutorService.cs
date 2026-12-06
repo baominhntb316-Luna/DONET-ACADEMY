@@ -21,6 +21,7 @@ public sealed class AiTutorService(
     IAiTextGenerator aiTextGenerator,
     Tv2AiTutorOptions options,
     MissionProgressService missions,
+    IExamActivityService examActivity,
     ILogger<AiTutorService> logger) : IAiTutorService
 {
     private const string SystemPrompt =
@@ -230,9 +231,9 @@ public sealed class AiTutorService(
     public async Task<AiQuotaDto> GetQuotaAsync(int maHoSoHocSinh, CancellationToken ct = default)
     {
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
-        return state == null
-            ? new AiQuotaDto(0, 0, 0, false, Tv2Shared.TodayVn)
-            : Map(state);
+        if (state == null) return new AiQuotaDto(0, 0, 0, false, Tv2Shared.TodayVn);
+        // TV3 cung cấp trạng thái lượt thi: đang thi tính giờ thì trang AI Tutor khóa ô hỏi.
+        return Map(state) with { DangLamBaiThi = await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct) };
     }
 
     private async Task<bool> ReserveAsync(QuotaState s, CancellationToken ct)
@@ -368,6 +369,10 @@ public sealed class AiTutorService(
 
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
         if (state == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
+
+        // Chống gian lận (phối hợp TV3): đang có lượt thi tính giờ chưa nộp, còn hạn → không trả lời, không trừ lượt.
+        if (await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct))
+            return Tv2ServiceResult<AiTutorAnswerDto>.Fail(Tv2Rules.AiKhoaKhiDangThi, 403);
 
         string HetLuot() => state.LaPremium
             ? $"Bạn đã dùng hết {state.HanMuc} lượt hỏi AI hôm nay. Lượt hỏi sẽ được làm mới lúc 0h."

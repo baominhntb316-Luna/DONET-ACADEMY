@@ -6,7 +6,8 @@
     var used = Model?.SoLuotDaDung ?? 0;
     var limit = Model?.SoLuotToiDaNgay ?? 0;
     var remaining = Model?.SoLuotConLai ?? 0;
-    var hetLuot = Model != null && remaining <= 0;
+    var dangThi = Model?.DangLamBaiThi == true;
+    var hetLuot = Model != null && remaining <= 0 || dangThi; // khóa ô hỏi khi hết lượt hoặc đang làm bài thi
     // Lịch sử trò chuyện lưu trong trình duyệt, tách riêng theo MÃ người dùng (không theo họ tên — 2 học sinh trùng tên
     // dùng chung máy sẽ không thấy lịch sử của nhau).
     var storageOwner = "u" + (User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -69,7 +70,14 @@
     <partial name="_ErrorBanner" />
     <form class="d-none" id="tv2AiAntiforgeryForm">@Html.AntiForgeryToken()</form>
 
-    <div id="tv2QuotaOut" class="alert alert-warning rounded-4 @(hetLuot ? "" : "d-none")">
+    @if (dangThi)
+    {
+        <div class="alert alert-danger rounded-4">
+            @Tv2Rules.AiKhoaKhiDangThi <a href="/Student/Exams" class="fw-semibold">Quay lại phòng thi</a>
+        </div>
+    }
+
+    <div id="tv2QuotaOut" class="alert alert-warning rounded-4 @(hetLuot && !dangThi ? "" : "d-none")">
         Bạn đã dùng hết lượt hỏi AI hôm nay.
         @if (Model?.LaPremium != true)
         {

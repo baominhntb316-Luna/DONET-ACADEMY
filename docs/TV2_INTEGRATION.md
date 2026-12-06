@@ -62,6 +62,7 @@ Kết quả: `{ traLoi, laTraLoiDuPhong, quota, monHoc }` — `monHoc` là môn 
   Trang web tự thu nhỏ ảnh (≤ 1600px, JPEG) trước khi gửi; nhận ảnh bằng nút 📎, dán Ctrl+V hoặc kéo thả.
 - **Nhớ ngữ cảnh:** web gửi kèm tối đa 6 lượt hỏi–đáp gần nhất (`Tv2Rules.SoLuotNhoAiToiDa`); server làm sạch, cắt độ dài, xen kẽ vai trò rồi gửi Gemini dạng hội thoại nhiều lượt.
 - **Hỏi theo bài học:** có `maBaiHoc` (nút "Hỏi AI về bài này" ở trang học) → server kiểm tra quyền xem bài trước khi trừ lượt, gửi kèm tên bài, khóa, môn và tóm tắt nội dung bài (≤ 1500 ký tự) để AI trả lời bám sát bài; chưa chọn môn thì lấy môn của bài.
+- **Khóa khi đang thi (phối hợp TV3):** trước khi trừ lượt, gọi `IExamActivityService.DangLamBaiThiAsync` (TV3). Học sinh còn lượt thi tính giờ chưa nộp và còn hạn → trả 403 "Bạn đang làm bài thi tính giờ…", không trừ lượt. `GET ai-tutor/quota` trả thêm `dangLamBaiThi` để trang AI Tutor khóa ô hỏi.
 - **Tự nhận môn:** prompt bắt AI ghi thẻ `[MÔN: ...]` ở dòng đầu; server bóc thẻ (so khớp không dấu: "Vật lý" → Vật lí) và trả về `monHoc`.
   AI luôn trả lời theo cách trình bày của môn thật (Toán giải từng bước, Hóa viết phương trình cân bằng, Văn lập dàn ý...).
 - **Giao diện:** nhiều cuộc trò chuyện ở cột trái, lưu `localStorage` theo mã người dùng (`donet.aiTutor.v1:u<MaNguoiDung>`), tối đa 30 cuộc.
