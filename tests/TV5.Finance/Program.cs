@@ -63,6 +63,25 @@ Console.WriteLine("PASS Vietnam daily grouping, month boundaries and totals");
 var teacher = await service.GetTeacherRevenueSummaryAsync(1, 3, 2025);
 Check(teacher.TiLeSanHienTai == 0.15, "Future and expired commission policies ignored");
 Console.WriteLine("PASS current commission ignores future and expired policies");
+
+db.NguoiDungs.Add(new NguoiDung { MaNguoiDung = 42, HoTen = "Giáo viên kiểm thử" });
+db.HoSoGiaoViens.Add(new HoSoGiaoVien { MaHoSoGiaoVien = 42, MaNguoiDung = 42 });
+db.ViTiens.Add(new ViTien { MaViTien = 42, MaNguoiDung = 42, SoDuKhaDung = 500000 });
+db.TaiKhoanNhanTiens.Add(new TaiKhoanNhanTien { MaTaiKhoanNhanTien = 42, MaHoSoGiaoVien = 42, TenNganHang = "Test", SoTaiKhoan = "12345678", TenChuTaiKhoan = "TEST" });
+await db.SaveChangesAsync();
+var walletService = new WalletService(db);
+var request = await walletService.YeuCauRutTienAsync(42, 42, 200000);
+Check(request.Success, "Create pending payout");
+var pendingReport = await service.GetTeacherRevenueSummaryAsync(42, 3, 2025);
+Check(pendingReport.SoDuCoTheRut == 300000 && pendingReport.TongChoDuyetRut == 200000, "Pending payout reduces withdrawable balance");
+var tooMuch = await walletService.YeuCauRutTienAsync(42, 42, 350000);
+Check(!tooMuch.Success, "Pending payouts cannot exceed available funds");
+var reject = await walletService.DuyetLenhRutTienAsync(request.ReferenceId!.Value, false, "Từ chối kiểm thử");
+Check(reject.Success && (await service.GetTeacherRevenueSummaryAsync(42, 3, 2025)).SoDuCoTheRut == 500000, "Rejected payout releases available balance");
+var approvedRequest = await walletService.YeuCauRutTienAsync(42, 42, 200000);
+var approved = await walletService.DuyetLenhRutTienAsync(approvedRequest.ReferenceId!.Value, true);
+Check(approved.Success && (await service.GetTeacherRevenueSummaryAsync(42, 3, 2025)).SoDuCoTheRut == 300000, "Approved payout is deducted only once");
+Console.WriteLine("PASS pending, rejected and approved payout balances");
 foreach (var (account, expected) in new[] { ("", "****"), ("1234", "****"), ("12345", "****2345"), ("123456789", "****6789") })
     Check(new TaiKhoanNhanTien { SoTaiKhoan = account }.SoTaiKhoanAn == expected, $"Masking {account}");
 var bank = new TaiKhoanNhanTien { SoTaiKhoan = "123456789", ProviderToken = "secret-token" };
