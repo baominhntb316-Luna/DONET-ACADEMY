@@ -29,7 +29,7 @@ public sealed class ClassroomsController(BackendApiClient api) : Controller
     {
         var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/complete", new CompleteSessionRequest(ghiChuBuoiHoc));
         if (!res.Success) TempData["Error"] = res.Error;
-        else TempData["Success"] = "Đã xác nhận hoàn thành nghiệm thu buổi học và quyết toán thu nhập vào ví!";
+        else TempData["Success"] = "Đã xác nhận hoàn thành buổi dạy và nhận học phí vào ví!";
         return RedirectToAction(nameof(Index));
     }
 

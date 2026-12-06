@@ -1,0 +1,42 @@
+@using DONET_Academy.Core.Contracts
+@model List<AdminCombinationStudentDto>
+@{
+    var ten = ViewBag.TenToHop as string;
+    ViewData["Title"] = "Học sinh chọn tổ hợp";
+}
+
+<div class="container-donet-wide py-4">
+    <a href="javascript:history.back()" class="text-muted small d-inline-block mb-2">&larr; Quay lại danh sách tổ hợp</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <h2 class="fw-bold mb-0">Học sinh chọn tổ hợp @(string.IsNullOrWhiteSpace(ten) ? "" : ten)</h2>
+        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">@Model.Count học sinh · @Model.Count(x => x.LaToHopChinh) chọn làm chính</span>
+    </div>
+
+    <div class="card-donet">
+        @if (Model.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có học sinh nào chọn tổ hợp này.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small"><th>HỌC SINH</th><th>EMAIL</th><th>NGÀY CHỌN</th><th>TỔ HỢP CHÍNH</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@s.HoTen</td>
+                                <td class="small">@s.Email</td>
+                                <td class="small">@s.NgayChon.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@if (s.LaToHopChinh) { <span class="badge bg-warning text-dark">Chính</span> } else { <span class="text-muted small">—</span> }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

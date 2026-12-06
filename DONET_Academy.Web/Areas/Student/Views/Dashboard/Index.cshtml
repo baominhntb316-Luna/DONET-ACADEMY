@@ -52,7 +52,7 @@
                     <span class="text-dark small">đ</span>
                 </div>
                 <div class="small text-muted mt-1">
-                    Tạm giữ Escrow: <strong>@Model.SoDuDongBang.ToString("N0") đ</strong> ·
+                    Đang tạm giữ: <strong>@Model.SoDuDongBang.ToString("N0") đ</strong> ·
                     <a href="/Student/Wallet" class="text-warning fw-semibold text-decoration-none">Nạp ví</a>
                 </div>
             </div>
@@ -66,7 +66,7 @@
                 </div>
                 @if (nextSession != null)
                 {
-                    <div class="small text-primary mt-1">Gần nhất: @nextSession.ThoiGianBatDau.AddHours(7).ToString("dd/MM HH:mm") (giờ VN)</div>
+                    <div class="small text-primary mt-1">Gần nhất: @DisplayFormatHelper.FormatVnDateTime(nextSession.ThoiGianBatDau, includeYear: false)</div>
                 }
                 else
                 {
@@ -151,7 +151,7 @@
                             <div>
                                 <div class="fw-bold">@s.TenMonHoc — Gia sư @s.TenDoiTac</div>
                                 <div class="text-muted small">
-                                    Thời gian: @s.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") – @s.ThoiGianKetThuc.AddHours(7).ToString("HH:mm") (giờ VN) ·
+                                    Thời gian: @DisplayFormatHelper.FormatSessionRange(s.ThoiGianBatDau, s.ThoiGianKetThuc) ·
                                     Mã phòng: <code>@s.MaPhong</code>
                                 </div>
                             </div>

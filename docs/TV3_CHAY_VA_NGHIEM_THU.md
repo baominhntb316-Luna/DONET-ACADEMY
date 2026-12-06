@@ -4,6 +4,8 @@ Với SQL Server đã có dữ liệu TV3, chạy `scripts/TV3_Upgrade_Logic.sql
 
 ## Nhiệm vụ học bài và hỏi AI
 
+TV2 có thể inject `IExamActivityService` và gọi `await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct)` với mã hồ sơ của học sinh đang đăng nhập. Hàm chỉ đọc và trả về `true` nếu còn ít nhất một lượt thi tính giờ đang mở, gồm luyện đề và đề được giao. Khi tích hợp AI Tutor, kiểm tra trước khi giữ lượt hỏi hoặc gọi Gemini. Chạy `dotnet run --project tests/TV3.ExamActivity` để kiểm tra các trạng thái của lượt thi.
+
 Quản trị viên vào **Nhiệm vụ ngày**, chọn **Hoàn thành bài học** hoặc **Hỏi AI và nhận câu trả lời**, lưu mẫu rồi giao theo ngày Việt Nam. Màn hình lấy danh sách điều kiện từ API quản trị. TV2 gửi sự kiện `lesson` khi học sinh hoàn thành bài học lần đầu và `ai` sau khi AI trả lời thành công. Học sinh nhận XP sau khi đạt số lần yêu cầu và bấm **Nhận XP**.
 
 Để thử liên module, dùng bản ghép cục bộ chứa cả TV2 và TV3. Trong bản ghép thử, chép `scripts/fixtures/Tv3TestAiGenerator.cs` vào `DONET_Academy.Backend/Services` và thay dòng đăng ký HTTP client cho `IAiTextGenerator` bằng `services.AddSingleton<IAiTextGenerator, Tv3TestAiGenerator>();`. Sau khi build Release, chạy `node scripts/Test-TV3.mjs --release --sql --tv2-fixture`. Bộ giả lập điều khiển thời điểm thành công và hoàn lượt. Các API học tập, chấm tiến độ, nhận XP và SQL Server đều chạy thật. Bản triển khai dùng đăng ký dịch vụ AI của TV2.

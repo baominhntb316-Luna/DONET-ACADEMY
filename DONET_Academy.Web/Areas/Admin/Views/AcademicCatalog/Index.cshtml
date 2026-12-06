@@ -1,0 +1,133 @@
+@using DONET_Academy.Core.Contracts
+@model List<AdminSubjectDto>
+@{
+    ViewData["Title"] = "Khối lớp & Môn học";
+    var grades = (List<AdminGradeDto>)ViewBag.Grades;
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Khối lớp &amp; Môn học</h2>
+            <p class="text-muted mb-0 small">Môn/khối đã có dữ liệu sử dụng thì không xóa được — hãy dùng <b>Ẩn</b> (môn học) hoặc sửa tên.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/Admin/Combinations" class="btn btn-sm btn-outline-dark rounded-pill px-3">Tổ hợp môn</a>
+            <a href="/Admin/Courses" class="btn btn-sm btn-outline-dark rounded-pill px-3">Khóa học</a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- KHỐI LỚP -->
+        <div class="col-xl-4">
+            <div class="card-donet h-100">
+                <h5 class="fw-bold mb-3">Khối lớp <span class="badge bg-light text-dark border ms-1">@grades.Count</span></h5>
+                <form asp-action="CreateGrade" method="post" class="d-flex gap-2 mb-3">
+                    <input name="TenKhoi" class="form-control form-control-sm" placeholder="Tên khối (vd. Lớp 10)" required maxlength="50" />
+                    <input name="ThuTu" type="number" class="form-control form-control-sm" style="width:80px" placeholder="Thứ tự" value="@((grades.Count == 0 ? 0 : grades.Max(g => g.ThuTu)) + 1)" min="0" max="1000" title="Thứ tự hiển thị" />
+                    <button class="btn btn-sm btn-dark text-nowrap">Thêm</button>
+                </form>
+                @if (grades.Count == 0)
+                {
+                    <p class="text-muted small mb-0">Chưa có khối lớp.</p>
+                }
+                <div class="d-grid gap-2">
+                    @foreach (var g in grades)
+                    {
+                        var dangDung = g.SoMonHoc + g.SoHocSinh + g.SoKhoaHoc > 0;
+                        <div class="border rounded-3 p-2">
+                            <form asp-action="UpdateGrade" asp-route-id="@g.MaKhoiLop" method="post" class="d-flex gap-2 align-items-center">
+                                <input name="TenKhoi" class="form-control form-control-sm" value="@g.TenKhoi" required maxlength="50" aria-label="Tên khối" />
+                                <input name="ThuTu" type="number" class="form-control form-control-sm" style="width:72px" value="@g.ThuTu" min="0" max="1000" aria-label="Thứ tự" />
+                                <button class="btn btn-sm btn-outline-primary">Lưu</button>
+                            </form>
+                            <div class="d-flex justify-content-between align-items-center mt-1">
+                                <span class="small text-muted">@g.SoMonHoc môn · @g.SoHocSinh học sinh · @g.SoKhoaHoc khóa học</span>
+                                @if (!dangDung)
+                                {
+                                    <form asp-action="DeleteGrade" asp-route-id="@g.MaKhoiLop" method="post" onsubmit="return confirm('Xóa khối @g.TenKhoi?');">
+                                        <button class="btn btn-link btn-sm text-danger p-0">Xóa</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- MÔN HỌC -->
+        <div class="col-xl-8">
+            <div class="card-donet">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Môn học <span class="badge bg-light text-dark border ms-1">@Model.Count</span></h5>
+                    <button class="btn btn-sm btn-dark rounded-pill px-3" type="button" data-bs-toggle="collapse" data-bs-target="#newSubject">+ Thêm môn</button>
+                </div>
+
+                <div class="collapse mb-3" id="newSubject">
+                    <form asp-action="CreateSubject" method="post" class="border rounded-3 p-3 bg-light">
+                        <partial name="_SubjectFields" model="(new AdminSubjectDto(0, string.Empty, null, null, null, null, null, true, 0, 0, 0), grades)" />
+                        <button class="btn btn-sm btn-dark mt-2">Thêm môn học</button>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr class="text-muted small">
+                                <th>MÔN HỌC</th>
+                                <th>NHÓM</th>
+                                <th>KHỐI</th>
+                                <th class="text-center">ĐANG DÙNG</th>
+                                <th>TRẠNG THÁI</th>
+                                <th style="min-width:190px">THAO TÁC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var m in Model)
+                            {
+                                var dangDung = m.SoToHop + m.SoKhoaHoc + m.SoGiaoVien > 0;
+                                <tr class="@(m.TrangThai ? "" : "opacity-75")">
+                                    <td>
+                                        <div class="fw-semibold">@m.TenMonHoc</div>
+                                        @if (!string.IsNullOrWhiteSpace(m.MoTa)) { <div class="small text-muted text-truncate" style="max-width:260px">@m.MoTa</div> }
+                                    </td>
+                                    <td class="small">@(m.NhomMon ?? "—")</td>
+                                    <td class="small">@(m.TenKhoi ?? "Mọi khối")</td>
+                                    <td class="text-center small text-muted">@m.SoToHop tổ hợp · @m.SoKhoaHoc khóa · @m.SoGiaoVien GV</td>
+                                    <td>
+                                        @if (m.TrangThai) { <span class="badge bg-success-subtle text-success border border-success-subtle">Đang dùng</span> }
+                                        else { <span class="badge bg-secondary-subtle text-secondary border">Đã ẩn</span> }
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#editSubject@(m.MaMonHoc)">Sửa</button>
+                                            <form asp-action="SubjectStatus" asp-route-id="@m.MaMonHoc" method="post">
+                                                <input type="hidden" name="trangThai" value="@(m.TrangThai ? "false" : "true")" />
+                                                <button class="btn btn-sm @(m.TrangThai ? "btn-outline-secondary" : "btn-outline-success")">@(m.TrangThai ? "Ẩn" : "Hiện")</button>
+                                            </form>
+                                            @if (!dangDung)
+                                            {
+                                                <form asp-action="DeleteSubject" asp-route-id="@m.MaMonHoc" method="post" onsubmit="return confirm('Xóa hẳn môn @m.TenMonHoc?');">
+                                                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr class="collapse" id="editSubject@(m.MaMonHoc)">
+                                    <td colspan="6" class="bg-light">
+                                        <form asp-action="UpdateSubject" asp-route-id="@m.MaMonHoc" method="post" class="p-2">
+                                            <partial name="_SubjectFields" model="(m, grades)" />
+                                            <button class="btn btn-sm btn-primary mt-2">Lưu môn học</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

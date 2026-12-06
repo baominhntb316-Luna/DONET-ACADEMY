@@ -20,8 +20,34 @@ public static class Tv2Rules
     public const int SoToHopTuTaoToiDa = 5;
     public const int DoDaiCauHoiAiToiDa = 1000;
 
+    /// <summary>AI Tutor nhớ tối đa bấy nhiêu lượt hỏi–đáp gần nhất trong cùng cuộc trò chuyện (mỗi lượt = 1 câu hỏi + 1 câu trả lời).</summary>
+    public const int SoLuotNhoAiToiDa = 6;
+
+    /// <summary>Độ dài tối đa của mỗi tin nhắn cũ gửi lại cho AI (cắt bớt phần dư để tiết kiệm token).</summary>
+    public const int DoDaiTinNhanNhoToiDa = 2000;
+
+    /// <summary>Số ảnh tối đa trong một tin nhắn gửi AI Tutor (vẫn tính 1 lượt).</summary>
+    public const int SoAnhAiToiDa = 3;
+
+    /// <summary>Dung lượng tối đa mỗi ảnh sau khi giải mã (trình duyệt đã thu nhỏ trước khi gửi).</summary>
+    public const int KichThuocAnhAiToiDaByte = 4 * 1024 * 1024;
+
     /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
     public const string NhiemVuHocBai = "lesson";
+
+    /// <summary>
+    /// Thời gian tối thiểu (giây) phải ở trong bài, tính từ lúc mở bài, mới được đánh dấu hoàn thành:
+    /// một nửa thời lượng bài, không dưới 20 giây và không quá 2 phút. Chặn bấm "hoàn thành" liền tay để lấy tiến độ/XP.
+    /// </summary>
+    public static int ThoiGianHocToiThieuGiay(int thoiLuongPhut) => Math.Clamp(thoiLuongPhut * 30, 20, 120);
+
+    /// <summary>Mở lại bài sau khoảng này (chưa hoàn thành) thì tính lại thời gian học từ đầu.</summary>
+    public static readonly TimeSpan HieuLucLanMoBai = TimeSpan.FromHours(6);
+
+    /// <summary>Độ dài tối đa phần nội dung bài học gửi kèm cho AI Tutor khi hỏi về bài đó.</summary>
+    public const int DoDaiNoiDungBaiChoAiToiDa = 1500;
+
+    public const int DoDaiTuKhoaTimKhoaHocToiDa = 100;
 
     public const int DoDaiTenToHopToiThieu = 2;
     public const int DoDaiTenToHopToiDa = 50;
@@ -92,7 +118,14 @@ public sealed record CourseCatalogDto(
     int? MaMonHocDangLoc,
     int? MaKhoiLopDangLoc,
     bool ChiKhoaCuaToi,
-    bool ChiYeuThich = false);
+    bool ChiYeuThich = false,
+    List<CatalogCombinationDto>? ToHopCuaToi = null,
+    int? MaToHopDangLoc = null,
+    string? TuKhoa = null,
+    string? SapXep = null);
+
+/// <summary>Tổ hợp học sinh đã chọn — dùng để gợi ý và lọc khóa học theo các môn trong tổ hợp.</summary>
+public sealed record CatalogCombinationDto(int MaToHopMon, string TenToHop, bool LaToHopChinh, List<SubjectDto> MonHocs);
 
 public sealed record LessonOutlineDto(
     int MaBaiHoc,
@@ -140,7 +173,9 @@ public sealed record LessonDto(
     int? MaBaiTruoc,
     int? MaBaiSau,
     int PhanTramHoanThanh,
-    List<ChapterDto> Chuongs);
+    List<ChapterDto> Chuongs,
+    int GiayConLaiDeHoanThanh = 0,
+    string? TenMonHoc = null);
 
 public sealed record PurchaseCourseResultDto(
     int MaDangKy,
@@ -167,12 +202,33 @@ public sealed record AiQuotaDto(
     bool LaPremium,
     DateTime NgayApDung);
 
+/// <summary>
+/// Câu hỏi gửi AI Tutor. Có thể chỉ gửi ảnh (đề bài / bài làm) mà không gõ chữ; khi không có ảnh thì câu hỏi phải từ 2 ký tự.
+/// Mỗi tin nhắn (dù kèm 0–3 ảnh) tính 1 lượt trong QuotaAI.
+/// </summary>
 public sealed record AskAiTutorRequest(
-    [Required(ErrorMessage = "Vui lòng nhập câu hỏi."),
-     StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, MinimumLength = 2, ErrorMessage = "Câu hỏi phải dài từ 2 đến 1000 ký tự.")] string CauHoi,
-    [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc);
+    [StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, ErrorMessage = "Câu hỏi tối đa 1000 ký tự.")] string? CauHoi,
+    [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc,
+    List<AiChatTurnDto>? LichSu = null,
+    [MaxLength(Tv2Rules.SoAnhAiToiDa, ErrorMessage = "Mỗi tin nhắn gửi tối đa 3 ảnh.")] List<AiImageDto>? HinhAnh = null,
+    int? MaBaiHoc = null);
 
+/// <summary>Bài học đang được hỏi trong AI Tutor (nút "Hỏi AI về bài này" ở trang học).</summary>
+public sealed record AiLessonContextDto(int MaBaiHoc, string TieuDe, int MaKhoaHoc, string TenKhoaHoc, string MonHoc);
+
+/// <summary>Ảnh đính kèm câu hỏi AI: MimeType (image/jpeg, image/png, image/webp) + dữ liệu base64 (không kèm tiền tố data:).</summary>
+public sealed record AiImageDto(string? MimeType, string? DuLieuBase64);
+
+/// <summary>
+/// Một tin nhắn trước đó trong cuộc trò chuyện AI (do trình duyệt gửi kèm để AI nhớ ngữ cảnh).
+/// VaiTro: "user" (học sinh) hoặc "model" (AI). Server tự cắt bớt và lọc, không tin tuyệt đối dữ liệu này.
+/// </summary>
+public sealed record AiChatTurnDto(string? VaiTro, string? NoiDung);
+
+/// <param name="MonHoc">Môn AI xác định cho câu hỏi (khớp danh sách môn đang hoạt động); null nếu không xác định được.
+/// Web dùng để tự chuyển môn khi học sinh chọn nhầm.</param>
 public sealed record AiTutorAnswerDto(
     string TraLoi,
     bool LaTraLoiDuPhong,
-    AiQuotaDto Quota);
+    AiQuotaDto Quota,
+    string? MonHoc = null);

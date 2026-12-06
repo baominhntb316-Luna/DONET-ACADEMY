@@ -52,6 +52,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
                 else
                 {
                     ViewData["Error"] = joinRes.Error;
+                    ViewData["JoinFailed"] = true;
                     if (joinRes.Status == HttpStatusCode.Conflict)
                     {
                         var refreshRes = await api.GetAsync<SessionDto>($"api/tutoring/sessions/{id}");
@@ -82,6 +83,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
                 else
                 {
                     ViewData["Error"] = joinRes.Error;
+                    ViewData["JoinFailed"] = true;
                     if (joinRes.Status == HttpStatusCode.Conflict)
                     {
                         var refreshRes = await api.GetAsync<SessionDto>($"api/tutoring/sessions/{id}");
@@ -97,10 +99,59 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         return View("AdminRoom", session);
     }
 
+    [HttpGet("/Classroom/Status/{id:int}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Status(int id)
+    {
+        var getRes = await api.GetAsync<SessionDto>($"api/tutoring/sessions/{id}");
+        if (!getRes.Success || getRes.Value == null)
+            return StatusCode((int)getRes.Status, new { ok = false, error = getRes.Error });
+
+        var s = getRes.Value;
+        var trangThaiBadgeClass = s.DaHoanThanhNghiemThu
+            ? "bg-success-subtle text-success border border-success-subtle"
+            : (s.TrangThai == "VangMat" || s.TrangThaiDatLich == "DaHuy")
+                ? "bg-secondary-subtle text-secondary border"
+                : s.TrangThai == "DangDienRa"
+                    ? "bg-primary-subtle text-primary border border-primary-subtle"
+                    : "bg-warning-subtle text-dark border border-warning";
+        var trangThaiText = s.DaHoanThanhNghiemThu
+            ? DisplayFormatHelper.StatusText("DaHoanThanh")
+            : (s.TrangThaiDatLich == "DaHuy" && s.TrangThai != "VangMat")
+                ? DisplayFormatHelper.StatusText("DaHuy")
+                : DisplayFormatHelper.StatusText(s.TrangThai);
+
+        return Json(new
+        {
+            ok = true,
+            maPhienHoc = s.MaPhienHoc,
+            trangThai = s.TrangThai,
+            trangThaiText,
+            trangThaiBadgeClass,
+            daHoanThanhNghiemThu = s.DaHoanThanhNghiemThu,
+            daCoYeuCauHuy = s.DaCoYeuCauHuy,
+            trangThaiYeuCauHuy = s.TrangThaiYeuCauHuy,
+            trangThaiDatLich = s.TrangThaiDatLich,
+            trangThaiDatLichText = DisplayFormatHelper.StatusText(s.TrangThaiDatLich),
+            ghiChuBuoiHoc = s.GhiChuBuoiHoc,
+            gioVaoHocSinh = s.GioVaoHocSinh,
+            gioVaoGiaoVien = s.GioVaoGiaoVien,
+            gioVaoHocSinhText = s.GioVaoHocSinh.HasValue ? $"Đã vào {DisplayFormatHelper.FormatVnTimePeriodSeconds(s.GioVaoHocSinh.Value)}" : "Chưa điểm danh",
+            gioVaoGiaoVienText = s.GioVaoGiaoVien.HasValue ? $"Đã vào {DisplayFormatHelper.FormatVnTimePeriodSeconds(s.GioVaoGiaoVien.Value)}" : "Chưa điểm danh",
+            hocSinhDaRoiPhong = s.HocSinhDaRoiPhong,
+            thoiGianRoiPhongHocSinh = s.ThoiGianRoiPhongHocSinh,
+            giaoVienDaRoiPhong = s.GiaoVienDaRoiPhong,
+            thoiGianRoiPhongGiaoVien = s.ThoiGianRoiPhongGiaoVien,
+            hocSinhTamMatKetNoi = s.HocSinhTamMatKetNoi,
+            giaoVienTamMatKetNoi = s.GiaoVienTamMatKetNoi,
+            batDauThucTeText = s.BatDauThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(s.BatDauThucTe.Value) : "—",
+            ketThucThucTeText = s.KetThucThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(s.KetThucThucTe.Value) : "—"
+        });
+    }
+
     [HttpPost("/Classroom/Leave"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
     public async Task<IActionResult> Leave(int id)
     {
-        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave");
+        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave?mode=explicit");
         if (!res.Success)
         {
             TempData["Error"] = res.Error;
@@ -118,9 +169,19 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
     }
 
     [HttpPost("/Classroom/LeaveBeacon/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
-    public async Task<IActionResult> LeaveBeacon(int id)
+    public async Task<IActionResult> LeaveBeacon(int id, [FromQuery] string? mode)
     {
-        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave");
+        var normalizedMode = string.Equals(mode, "unload", StringComparison.OrdinalIgnoreCase) ? "unload" : "explicit";
+        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave?mode={normalizedMode}");
+        return res.Success
+            ? Ok(new { ok = true })
+            : StatusCode((int)res.Status, new { ok = false, error = res.Error });
+    }
+
+    [HttpPost("/Classroom/KeepAlive/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
+    public async Task<IActionResult> KeepAlive(int id)
+    {
+        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/keep-alive");
         return res.Success
             ? Ok(new { ok = true })
             : StatusCode((int)res.Status, new { ok = false, error = res.Error });
@@ -150,7 +211,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         if (!res.Success)
             TempData["Error"] = res.Error;
         else
-            TempData["Success"] = "Đã xác nhận hoàn thành nghiệm thu buổi học và quyết toán học phí an toàn!";
+            TempData["Success"] = "Đã xác nhận hoàn thành buổi học và cộng học phí vào ví thành công!";
 
         return RedirectToAction(nameof(Room), new { id });
     }
@@ -168,7 +229,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             return RedirectToAction(nameof(Room), new { id });
         }
 
-        TempData["Success"] = "Đã gửi yêu cầu hủy buổi học và hoàn 100% học phí cho học sinh.";
+        TempData["Success"] = "Đã gửi yêu cầu hủy buổi học (hoàn 100% học phí cho học sinh) chờ Quản trị viên duyệt.";
         return Redirect("/Teacher/Classrooms");
     }
 

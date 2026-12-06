@@ -18,7 +18,7 @@
     <div class="row g-4">
         <div class="col-lg-9">
             <div class="card-donet p-0 overflow-hidden mb-3">
-                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/videos/practice/[a-z0-9-]+\.mp4$"))
+                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/uploads/videos/[a-z0-9-]+\.(mp4|webm)$"))
                 {
                     <video class="w-100" controls preload="metadata" playsinline aria-label="@Model.TieuDe" src="@video"></video>
                 }
@@ -30,7 +30,7 @@
                 }
                 else
                 {
-                    <div class="d-flex align-items-center justify-content-center text-white" style="aspect-ratio: 16 / 9; min-height: 200px; max-height: 360px; background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
+                    <div class="d-flex align-items-center justify-content-center text-white w-100" style="height: clamp(220px, 32vw, 420px); background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
                         <div class="text-center px-3">
                             <h4 class="fw-bold mb-1 text-white">@Model.TieuDe</h4>
                             <p class="small mb-3" style="color:#D6D3D1;">Thời lượng: @Model.ThoiLuongPhut phút</p>
@@ -48,17 +48,24 @@
                 <div class="p-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <h3 class="fw-bold mb-0">@Model.TieuDe</h3>
-                        @if (Model.DaDangKy)
-                        {
-                            <button type="button" class="btn-donet py-1 px-3 small" id="tv2CompleteBtn"
-                                    data-lesson-id="@Model.MaBaiHoc" disabled="@(Model.DaHoanThanh ? "disabled" : null)">
-                                @(Model.DaHoanThanh ? "Đã hoàn thành ✓" : "Đánh dấu hoàn thành")
-                            </button>
-                        }
-                        else
-                        {
-                            <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Đăng ký để lưu tiến độ</a>
-                        }
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <a href="/Student/AiTutor?baiHoc=@Model.MaBaiHoc" class="btn-outline-donet py-1 px-3 small text-decoration-none"
+                               title="AI Tutor trả lời dựa trên nội dung bài này">Hỏi AI về bài này</a>
+                            @if (Model.DaDangKy)
+                            {
+                                var choHoc = !Model.DaHoanThanh && Model.GiayConLaiDeHoanThanh > 0;
+                                <button type="button" class="btn-donet py-1 px-3 small" id="tv2CompleteBtn"
+                                        data-lesson-id="@Model.MaBaiHoc" data-wait-seconds="@(Model.DaHoanThanh ? 0 : Model.GiayConLaiDeHoanThanh)"
+                                        disabled="@(Model.DaHoanThanh || choHoc ? "disabled" : null)"
+                                        title="@(choHoc ? "Học đủ thời gian tối thiểu rồi mới đánh dấu hoàn thành được" : null)">
+                                    @(Model.DaHoanThanh ? "Đã hoàn thành ✓" : choHoc ? $"Hoàn thành sau {Model.GiayConLaiDeHoanThanh / 60}:{Model.GiayConLaiDeHoanThanh % 60:00}" : "Đánh dấu hoàn thành")
+                                </button>
+                            }
+                            else
+                            {
+                                <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Đăng ký để lưu tiến độ</a>
+                            }
+                        </div>
                     </div>
                     <p class="text-muted">Chương: @Model.TenChuong | Khóa học: @Model.TenKhoaHoc</p>
                     @if (Model.DaDangKy)

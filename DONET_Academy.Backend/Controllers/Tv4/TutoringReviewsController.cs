@@ -20,4 +20,14 @@ public sealed class TutoringReviewsController(
     [HttpGet("teacher/{teacherId:int}"), AllowAnonymous]
     public async Task<IActionResult> GetTeacherReviews(int teacherId, CancellationToken ct) =>
         Ok(await tutoringService.GetTeacherReviewsAsync(teacherId, ct));
+
+    [HttpGet("admin"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> GetAdminReviews(
+        [FromQuery] int? maDatLich,
+        [FromQuery] int? teacherId,
+        [FromQuery] int? studentId,
+        [FromQuery] int? minStars,
+        [FromQuery] int? maxStars,
+        CancellationToken ct) =>
+        Ok(await tutoringService.GetAdminReviewsAsync(maDatLich, teacherId, studentId, minStars, maxStars, ct));
 }

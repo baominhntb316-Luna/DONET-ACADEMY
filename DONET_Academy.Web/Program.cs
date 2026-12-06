@@ -39,12 +39,46 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { ctx.RejectPrincipal(); }
     };
-    o.Events.OnRedirectToLogin = ctx =>
+    o.Events.OnRedirectToLogin = async ctx =>
     {
+        if (IsAjaxOrApiRequest(ctx.Request))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await ctx.Response.WriteAsJsonAsync(new { ok = false, error = "Phiên đăng nhập đã hết hạn." });
+            return;
+        }
         ctx.Response.Redirect(ctx.Request.Path.StartsWithSegments("/Admin") ? "/Admin/Account/Login" : "/Account/Login");
-        return Task.CompletedTask;
+    };
+    o.Events.OnRedirectToAccessDenied = async ctx =>
+    {
+        if (IsAjaxOrApiRequest(ctx.Request))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsJsonAsync(new { ok = false, error = "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền thực hiện thao tác này." });
+            return;
+        }
+        ctx.Response.Redirect(string.IsNullOrEmpty(ctx.RedirectUri) ? "/Account/Denied" : ctx.RedirectUri);
     };
 });
+
+static bool IsAjaxOrApiRequest(HttpRequest req)
+{
+    if (string.Equals(req.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+        return true;
+
+    var accept = req.Headers["Accept"].ToString();
+    if (accept.Contains("application/json", StringComparison.OrdinalIgnoreCase) ||
+        accept.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
+        return true;
+
+    return req.Path.StartsWithSegments("/Classroom/Status", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Classroom/KeepAlive", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Classroom/LeaveBeacon", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Account/NotificationStream", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Account/NotificationCount", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Account/WalletBalance", StringComparison.OrdinalIgnoreCase)
+        || req.Path.StartsWithSegments("/Student/Community/Vote", StringComparison.OrdinalIgnoreCase);
+}
 builder.Services.AddAuthorization();
 builder.Services.AddControllersWithViews();
 builder.Services.AddDistributedMemoryCache();

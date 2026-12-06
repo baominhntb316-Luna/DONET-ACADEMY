@@ -1,17 +1,59 @@
 @model DONET_Academy.Web.Areas.Admin.Controllers.AdminModerationVm
+@using System.Globalization
 @{
-    ViewData["Title"] = "Kiểm Duyệt Vi Phạm & Hủy Buổi 48h";
+    ViewData["Title"] = "Kiểm Duyệt & Chính Sách Hủy Buổi";
     var pendingCancels = Model.Cancellations.Count(x => x.TrangThai == "ChoDuyet");
     var pendingReports = Model.Reports.Count(x => x.TrangThai == "ChoXuLy");
+    var policyPctStr = Math.Round(Model.ActivePolicy.TiLeHoanTien * 100, 1).ToString("0.##", CultureInfo.InvariantCulture);
+
+    string CancelFilterHref(string? status)
+    {
+        var parts = new List<string> { "tab=cancellations" };
+        if (!string.IsNullOrEmpty(status)) parts.Add($"cancelStatus={Uri.EscapeDataString(status)}");
+        if (!string.IsNullOrEmpty(Model.ReportStatus)) parts.Add($"reportStatus={Uri.EscapeDataString(Model.ReportStatus)}");
+        return "/Admin/Moderation?" + string.Join("&", parts);
+    }
+
+    string ReportFilterHref(string? status)
+    {
+        var parts = new List<string> { "tab=reports" };
+        if (!string.IsNullOrEmpty(Model.CancelStatus)) parts.Add($"cancelStatus={Uri.EscapeDataString(Model.CancelStatus)}");
+        if (!string.IsNullOrEmpty(status)) parts.Add($"reportStatus={Uri.EscapeDataString(status)}");
+        return "/Admin/Moderation?" + string.Join("&", parts);
+    }
 }
+
+<style>
+    .moderation-tabs .nav-link {
+        background: #FFFFFF;
+        color: var(--text-main);
+        border: 1px solid var(--card-border);
+        border-radius: var(--radius-full);
+        padding: 9px 20px;
+        font-weight: 600;
+        transition: transform 0.18s var(--ease-apple), border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .moderation-tabs .nav-link:hover {
+        border-color: var(--primary-yellow);
+        background: #FFFBF0;
+        color: #B45309;
+    }
+    .moderation-tabs .nav-link.active {
+        background: var(--gradient-primary);
+        border-color: transparent;
+        color: #FFFFFF;
+        font-weight: 700;
+        box-shadow: 0 4px 14px rgba(250, 126, 10, 0.3);
+    }
+</style>
 
 <div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Kiểm Duyệt Cộng Đồng &amp; Xử Lý Hủy Lịch 48 Giờ</h2>
+            <h2 class="fw-bold mb-1">Kiểm Duyệt Cộng Đồng &amp; Chính Sách Hủy Buổi</h2>
             <p class="text-muted mb-0">Phê duyệt yêu cầu hủy buổi học 1-1, cấu hình chính sách hoàn tiền và xử lý báo cáo vi phạm</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">Chờ duyệt hủy: @pendingCancels</span>
             <span class="badge bg-danger text-white px-3 py-2 rounded-pill">Báo cáo chờ xử lý: @pendingReports</span>
         </div>
@@ -19,33 +61,42 @@
 
     <partial name="_ErrorBanner" />
 
-    <ul class="nav nav-pills gap-2 mb-4" role="tablist">
+    <ul class="nav nav-pills moderation-tabs gap-2 mb-4" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link rounded-pill px-4 fw-semibold @(Model.ActiveTab == "cancellations" ? "active bg-warning text-dark" : "bg-white text-dark border")"
-                    data-bs-toggle="pill" data-bs-target="#pane-cancellations" type="button" role="tab">
-                Yêu Cầu Hủy Buổi &amp; Chính Sách 48h (@Model.Cancellations.Count)
+            <button class="nav-link @(Model.ActiveTab == "cancellations" ? "active" : "")"
+                    data-bs-toggle="pill"
+                    data-bs-target="#pane-cancellations"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(Model.ActiveTab == "cancellations" ? "true" : "false")">
+                Yêu Cầu Hủy Buổi &amp; Chính Sách Hủy (@Model.Cancellations.Count)
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link rounded-pill px-4 fw-semibold @(Model.ActiveTab == "reports" ? "active bg-warning text-dark" : "bg-white text-dark border")"
-                    data-bs-toggle="pill" data-bs-target="#pane-reports" type="button" role="tab">
+            <button class="nav-link @(Model.ActiveTab == "reports" ? "active" : "")"
+                    data-bs-toggle="pill"
+                    data-bs-target="#pane-reports"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(Model.ActiveTab == "reports" ? "true" : "false")">
                 Báo Cáo Vi Phạm Cộng Đồng (@Model.Reports.Count)
             </button>
         </li>
     </ul>
 
     <div class="tab-content">
-        <!-- TAB 1: YÊU CẦU HỦY & CHÍNH SÁCH HỦY 48H -->
+        <!-- TAB 1: YÊU CẦU HỦY & CHÍNH SÁCH HỦY -->
         <div class="tab-pane fade @(Model.ActiveTab == "cancellations" ? "show active" : "")" id="pane-cancellations" role="tabpanel">
             <div class="row g-4">
                 <div class="col-lg-8">
                     <div class="card-donet">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <h5 class="fw-bold mb-0">Danh Sách Yêu Cầu Hủy Buổi Học</h5>
-                            <div class="d-flex gap-2 small">
-                                <a href="/Admin/Moderation?tab=cancellations" class="btn btn-sm @(string.IsNullOrEmpty(Model.CancelStatus) ? "btn-dark" : "btn-outline-secondary") rounded-pill">Tất cả</a>
-                                <a href="/Admin/Moderation?tab=cancellations&cancelStatus=ChoDuyet" class="btn btn-sm @(Model.CancelStatus == "ChoDuyet" ? "btn-dark" : "btn-outline-secondary") rounded-pill">Chờ duyệt</a>
-                                <a href="/Admin/Moderation?tab=cancellations&cancelStatus=DaDuyet" class="btn btn-sm @(Model.CancelStatus == "DaDuyet" ? "btn-dark" : "btn-outline-secondary") rounded-pill">Đã duyệt</a>
+                            <div class="d-flex flex-wrap gap-2 small">
+                                <a href="@CancelFilterHref(null)" class="btn btn-sm @(string.IsNullOrEmpty(Model.CancelStatus) ? "btn-dark" : "btn-outline-secondary") rounded-pill">Tất cả</a>
+                                <a href="@CancelFilterHref("ChoDuyet")" class="btn btn-sm @(Model.CancelStatus == "ChoDuyet" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("ChoDuyet")</a>
+                                <a href="@CancelFilterHref("DaDuyet")" class="btn btn-sm @(Model.CancelStatus == "DaDuyet" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("DaDuyet")</a>
+                                <a href="@CancelFilterHref("TuChoi")" class="btn btn-sm @(Model.CancelStatus == "TuChoi" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("TuChoi")</a>
                             </div>
                         </div>
 
@@ -66,23 +117,34 @@
                                         "DaDuyet" => "bg-success",
                                         _ => "bg-secondary"
                                     };
+                                    var policyName = string.IsNullOrWhiteSpace(c.TenChinhSachHuy) ? "Chính sách hủy" : c.TenChinhSachHuy;
+                                    var policyRateStr = Math.Round(c.TiLeHoanChinhSach * 100, 1).ToString("0.##", CultureInfo.InvariantCulture);
+                                    var approveButtonLabel = c.SoTienDuocHoan > 0
+                                        ? $"Duyệt & Hoàn {c.SoTienDuocHoan:N0}đ"
+                                        : (c.DungHan ? "Duyệt hủy (Hoàn 0đ theo chính sách)" : "Duyệt hủy muộn (Hoàn 0đ)");
                                     <div class="p-3 rounded-4 border bg-light">
                                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                             <div>
                                                 <strong>Yêu cầu #@c.MaYeuCauHuy — Lịch #@c.MaDatLich (@c.TenMonHoc)</strong>
-                                                <span class="badge @stBadge ms-2">@c.TrangThai</span>
+                                                <span class="badge @stBadge ms-2">@DisplayFormatHelper.StatusText(c.TrangThai)</span>
                                                 <span class="badge @(c.DungHan ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") ms-1">
                                                     @(c.DungHan ? "Đúng hạn hoàn tiền" : "Hủy sát giờ (quá hạn)")
                                                 </span>
                                             </div>
-                                            <span class="small text-muted">Gửi lúc @c.ThoiGianHuy.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</span>
+                                            <span class="small text-muted">Gửi lúc @DisplayFormatHelper.FormatVnDateTime(c.ThoiGianHuy)</span>
                                         </div>
 
                                         <div class="small text-muted mb-2">
                                             HS: <strong class="text-dark">@c.TenHocSinh</strong> ·
                                             GV: <strong class="text-dark">@c.TenGiaoVien</strong> ·
                                             Người gửi: <strong class="text-dark">@c.TenNguoiHuy</strong> ·
-                                            Bắt đầu buổi: <strong class="text-dark">@c.ThoiGianBatDauBuoiHoc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</strong>
+                                            Bắt đầu buổi: <strong class="text-dark">@DisplayFormatHelper.FormatVnDateTime(c.ThoiGianBatDauBuoiHoc)</strong>
+                                        </div>
+                                        <div class="small text-muted mb-2">
+                                            Chính sách áp dụng:
+                                            <strong class="text-dark">@policyName</strong> ·
+                                            báo trước <strong class="text-dark">@c.SoGioTruocBuoiHoc giờ</strong> ·
+                                            tỷ lệ <strong class="text-dark">@policyRateStr%</strong>
                                         </div>
                                         <div class="small mb-2">Lý do: <em>@c.LyDoHuy</em></div>
                                         <div class="small mb-3">
@@ -94,24 +156,37 @@
                                             }
                                         </div>
 
-                                        @if (c.TrangThai == "ChoDuyet")
+                                        @if (c.TrangThai == "ChoDuyet" || c.MaPhienHoc.HasValue)
                                         {
-                                            <div class="d-flex flex-wrap gap-2 pt-2 border-top">
-                                                <form method="post" action="/Admin/Moderation/ReviewCancellation" class="d-inline">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="id" value="@c.MaYeuCauHuy" />
-                                                    <input type="hidden" name="approve" value="true" />
-                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
-                                                        @(c.SoTienDuocHoan > 0 ? $"Duyệt & Hoàn {c.SoTienDuocHoan:N0}đ" : "Duyệt hủy muộn (Hoàn 0đ)")
-                                                    </button>
-                                                </form>
-                                                <form method="post" action="/Admin/Moderation/ReviewCancellation" class="d-inline">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="id" value="@c.MaYeuCauHuy" />
-                                                    <input type="hidden" name="approve" value="false" />
-                                                    <input type="hidden" name="ghiChu" value="Chưa đủ căn cứ chấp thuận hủy." />
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Từ chối</button>
-                                                </form>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
+                                                @if (c.TrangThai == "ChoDuyet")
+                                                {
+                                                    <form method="post" action="/Admin/Moderation/ReviewCancellation" class="d-inline" data-donet-submit-once="true">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="id" value="@c.MaYeuCauHuy" />
+                                                        <input type="hidden" name="approve" value="true" />
+                                                        <input type="hidden" name="cancelStatus" value="@Model.CancelStatus" />
+                                                        <input type="hidden" name="reportStatus" value="@Model.ReportStatus" />
+                                                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+                                                            @approveButtonLabel
+                                                        </button>
+                                                    </form>
+                                                    <form method="post" action="/Admin/Moderation/ReviewCancellation" class="d-inline" data-donet-submit-once="true">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="id" value="@c.MaYeuCauHuy" />
+                                                        <input type="hidden" name="approve" value="false" />
+                                                        <input type="hidden" name="ghiChu" value="Chưa đủ căn cứ chấp thuận hủy." />
+                                                        <input type="hidden" name="cancelStatus" value="@Model.CancelStatus" />
+                                                        <input type="hidden" name="reportStatus" value="@Model.ReportStatus" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Từ chối</button>
+                                                    </form>
+                                                }
+                                                @if (c.MaPhienHoc.HasValue)
+                                                {
+                                                    <a href="/Classroom/Room/@c.MaPhienHoc.Value" class="btn btn-sm btn-outline-donet py-1 px-3 text-decoration-none ms-auto">
+                                                        Xem phòng học
+                                                    </a>
+                                                }
                                             </div>
                                         }
                                     </div>
@@ -121,35 +196,111 @@
                     </div>
                 </div>
 
-                <!-- Form cấu hình ChinhSachHuy -->
-                <div class="col-lg-4">
+                <!-- Form cấu hình ChinhSachHuy + Lịch sử phiên bản -->
+                <div class="col-lg-4 d-flex flex-column gap-4">
                     <div class="card-donet">
                         <h5 class="fw-bold mb-1">Chính Sách Hủy Hiệu Lực</h5>
                         <p class="small text-muted mb-3">Ban hành phiên bản mới không làm ảnh hưởng các lịch học đã đặt trước đó.</p>
 
-                        <form method="post" action="/Admin/Moderation/UpdatePolicy">
+                        <form method="post" action="/Admin/Moderation/UpdatePolicy" data-donet-submit-once="true">
                             @Html.AntiForgeryToken()
+                            <input type="hidden" name="isPercent" value="true" />
+                            <input type="hidden" name="cancelStatus" value="@Model.CancelStatus" />
+                            <input type="hidden" name="reportStatus" value="@Model.ReportStatus" />
+
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Tên chính sách</label>
-                                <input type="text" name="tenChinhSach" value="@Model.ActivePolicy.TenChinhSach" class="form-control input-apple" maxlength="100" required />
+                                <label class="form-label small fw-bold" for="policyNameInput">Tên chính sách</label>
+                                <input type="text" id="policyNameInput" name="tenChinhSach" value="@Model.ActivePolicy.TenChinhSach" class="form-control input-apple" maxlength="100" required />
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Số giờ báo trước tối thiểu</label>
-                                <input type="number" name="soGioTruocBuoiHoc" value="@Model.ActivePolicy.SoGioTruocBuoiHoc" min="1" max="720" class="form-control input-apple" required />
+                                <label class="form-label small fw-bold" for="policyHoursInput">Số giờ báo trước tối thiểu</label>
+                                <input type="number" id="policyHoursInput" name="soGioTruocBuoiHoc" value="@Model.ActivePolicy.SoGioTruocBuoiHoc" min="1" max="720" class="form-control input-apple" required />
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Hoàn tiền khi hủy đúng hạn</label>
-                                <select name="tiLeHoanTien" class="form-select input-apple" required>
-                                    <option value="1" selected="@(Model.ActivePolicy.TiLeHoanTien >= 1.0)">Hoàn 100% học phí</option>
-                                    <option value="0" selected="@(Model.ActivePolicy.TiLeHoanTien <= 0.0)">Không hoàn (quyết toán cho giáo viên)</option>
-                                </select>
+                                <label class="form-label small fw-bold" for="tiLeHoanTienInput">Tỷ lệ hoàn tiền khi hủy đúng hạn (%)</label>
+                                <div class="input-group">
+                                    <input type="number"
+                                           id="tiLeHoanTienInput"
+                                           name="tiLeHoanTien"
+                                           min="0"
+                                           max="100"
+                                           step="any"
+                                           value="@policyPctStr"
+                                           class="form-control input-apple"
+                                           required />
+                                    <span class="input-group-text bg-light fw-bold border">%</span>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 mt-2">
+                                    <span class="small text-muted align-self-center me-1">Gợi ý nhanh:</span>
+                                    @foreach (var preset in new[] { 100, 70, 50, 0 })
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0" data-rate-preset="@preset">@preset%</button>
+                                    }
+                                </div>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Mô tả ngắn</label>
-                                <textarea name="moTa" class="form-control input-apple" rows="2" maxlength="250">@Model.ActivePolicy.MoTa</textarea>
+                                <label class="form-label small fw-bold" for="policyDescInput">Mô tả ngắn</label>
+                                <textarea id="policyDescInput" name="moTa" class="form-control input-apple" rows="2" maxlength="250">@Model.ActivePolicy.MoTa</textarea>
                             </div>
                             <button type="submit" class="btn-donet w-100 fw-bold">Lưu Phiên Bản Chính Sách Mới</button>
                         </form>
+                    </div>
+
+                    <div class="card-donet">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0">Lịch Sử Phiên Bản Chính Sách Hủy</h6>
+                            <span class="badge bg-light text-dark border">@Model.PolicyHistory.Count phiên bản</span>
+                        </div>
+
+                        @if (Model.PolicyHistory.Count == 0)
+                        {
+                            <p class="small text-muted mb-0">Chưa có dữ liệu lịch sử phiên bản chính sách hủy.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0 small">
+                                    <thead>
+                                        <tr class="text-muted">
+                                            <th>PHIÊN BẢN</th>
+                                            <th>BÁO TRƯỚC / HOÀN</th>
+                                            <th>HIỆU LỰC TỪ</th>
+                                            <th>TRẠNG THÁI</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var p in Model.PolicyHistory)
+                                        {
+                                            var ratePct = Math.Round(p.TiLeHoanTien * 100, 1).ToString("0.##", CultureInfo.InvariantCulture);
+                                            <tr>
+                                                <td>
+                                                    <div class="fw-semibold text-dark">#@p.MaChinhSachHuy · @p.TenChinhSach</div>
+                                                    @if (!string.IsNullOrWhiteSpace(p.MoTa))
+                                                    {
+                                                        <div class="text-muted" style="font-size: 0.76rem;">@p.MoTa</div>
+                                                    }
+                                                </td>
+                                                <td class="text-nowrap">
+                                                    <span class="fw-semibold">@p.SoGioTruocBuoiHoc giờ</span> ·
+                                                    <span class="text-success fw-semibold">@ratePct%</span>
+                                                </td>
+                                                <td class="text-muted text-nowrap">@DisplayFormatHelper.FormatVnDateTime(p.HieuLucTu)</td>
+                                                <td>
+                                                    @if (p.TrangThai)
+                                                    {
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đang áp dụng</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-light text-muted border">Đã thay thế</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
                     </div>
                 </div>
             </div>
@@ -160,17 +311,18 @@
             <div class="card-donet">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <h5 class="fw-bold mb-0">Danh Sách Báo Cáo Vi Phạm</h5>
-                    <div class="d-flex gap-2 small">
-                        <a href="/Admin/Moderation?tab=reports" class="btn btn-sm @(string.IsNullOrEmpty(Model.ReportStatus) ? "btn-dark" : "btn-outline-secondary") rounded-pill">Tất cả</a>
-                        <a href="/Admin/Moderation?tab=reports&reportStatus=ChoXuLy" class="btn btn-sm @(Model.ReportStatus == "ChoXuLy" ? "btn-dark" : "btn-outline-secondary") rounded-pill">Chờ xử lý</a>
-                        <a href="/Admin/Moderation?tab=reports&reportStatus=DaXuLy" class="btn btn-sm @(Model.ReportStatus == "DaXuLy" ? "btn-dark" : "btn-outline-secondary") rounded-pill">Đã ẩn nội dung</a>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <a href="@ReportFilterHref(null)" class="btn btn-sm @(string.IsNullOrEmpty(Model.ReportStatus) ? "btn-dark" : "btn-outline-secondary") rounded-pill">Tất cả</a>
+                        <a href="@ReportFilterHref("ChoXuLy")" class="btn btn-sm @(Model.ReportStatus == "ChoXuLy" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("ChoXuLy")</a>
+                        <a href="@ReportFilterHref("DaXuLy")" class="btn btn-sm @(Model.ReportStatus == "DaXuLy" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("DaXuLy")</a>
+                        <a href="@ReportFilterHref("TuChoi")" class="btn btn-sm @(Model.ReportStatus == "TuChoi" ? "btn-dark" : "btn-outline-secondary") rounded-pill">@DisplayFormatHelper.StatusText("TuChoi")</a>
                     </div>
                 </div>
 
                 @if (Model.Reports.Count == 0)
                 {
                     ViewData["EmptyTitle"] = "Không có báo cáo vi phạm nào";
-                    ViewData["EmptyDescription"] = "Cộng đồng hiện đang trong sạch, chưa phát sinh báo cáo cần kiểm duyệt.";
+                    ViewData["EmptyDescription"] = "Cộng đồng hiện đang ổn định, chưa phát sinh báo cáo cần kiểm duyệt.";
                     <partial name="_EmptyState" />
                 }
                 else
@@ -196,30 +348,48 @@
                                         "DaXuLy" => "bg-danger",
                                         _ => "bg-secondary"
                                     };
+                                    var isUserReport = string.Equals(r.LoaiDoiTuong, "NguoiDung", StringComparison.OrdinalIgnoreCase);
                                     <tr>
                                         <td class="small fw-semibold">#BC-@r.MaBaoCao</td>
-                                        <td><span class="badge bg-light text-dark border">@r.LoaiDoiTuong #@r.MaDoiTuong</span></td>
+                                        <td><span class="badge bg-light text-dark border">@DisplayFormatHelper.TargetTypeText(r.LoaiDoiTuong) #@r.MaDoiTuong</span></td>
                                         <td class="small" style="max-width: 260px;">@r.NoiDungTrichDan</td>
                                         <td class="small" style="max-width: 260px;">
                                             <div class="fw-semibold">@r.TenNguoiBaoCao</div>
                                             <div class="text-muted">@r.LyDo</div>
                                         </td>
-                                        <td><span class="badge @badge">@r.TrangThai</span></td>
+                                        <td><span class="badge @badge">@DisplayFormatHelper.StatusText(r.TrangThai)</span></td>
                                         <td class="text-end">
                                             @if (r.TrangThai == "ChoXuLy")
                                             {
                                                 <div class="d-inline-flex gap-2">
-                                                    <form method="post" action="/Admin/Moderation/ResolveReport" class="d-inline">
+                                                    <form method="post" action="/Admin/Moderation/ResolveReport" class="d-inline" data-donet-submit-once="true">
                                                         @Html.AntiForgeryToken()
                                                         <input type="hidden" name="id" value="@r.MaBaoCao" />
                                                         <input type="hidden" name="hideContent" value="true" />
-                                                        <input type="hidden" name="ghiChuXuLy" value="Vi phạm tiêu chuẩn cộng đồng DONET." />
-                                                        <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3">Ẩn nội dung</button>
+                                                        <input type="hidden" name="loaiDoiTuong" value="@r.LoaiDoiTuong" />
+                                                        <input type="hidden" name="cancelStatus" value="@Model.CancelStatus" />
+                                                        <input type="hidden" name="reportStatus" value="@Model.ReportStatus" />
+                                                        <input type="hidden" name="ghiChuXuLy" value="@(isUserReport ? "Đã khóa tài khoản vi phạm tiêu chuẩn cộng đồng DONET." : "Vi phạm tiêu chuẩn cộng đồng DONET.")" />
+                                                        @if (isUserReport)
+                                                        {
+                                                            <button type="submit"
+                                                                    class="btn btn-sm btn-danger rounded-pill px-3"
+                                                                    onclick="return confirm('Khóa tài khoản vi phạm này? Nếu là giáo viên, các lịch học sắp tới sẽ được hủy và hoàn 100% học phí cho học sinh.');">
+                                                                Khóa tài khoản
+                                                            </button>
+                                                        }
+                                                        else
+                                                        {
+                                                            <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3">Ẩn nội dung</button>
+                                                        }
                                                     </form>
-                                                    <form method="post" action="/Admin/Moderation/ResolveReport" class="d-inline">
+                                                    <form method="post" action="/Admin/Moderation/ResolveReport" class="d-inline" data-donet-submit-once="true">
                                                         @Html.AntiForgeryToken()
                                                         <input type="hidden" name="id" value="@r.MaBaoCao" />
                                                         <input type="hidden" name="hideContent" value="false" />
+                                                        <input type="hidden" name="loaiDoiTuong" value="@r.LoaiDoiTuong" />
+                                                        <input type="hidden" name="cancelStatus" value="@Model.CancelStatus" />
+                                                        <input type="hidden" name="reportStatus" value="@Model.ReportStatus" />
                                                         <input type="hidden" name="ghiChuXuLy" value="Không phát hiện vi phạm." />
                                                         <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Bỏ qua</button>
                                                     </form>
@@ -240,3 +410,19 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var rateInput = document.getElementById('tiLeHoanTienInput');
+            if (!rateInput) return;
+            document.querySelectorAll('[data-rate-preset]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    rateInput.value = btn.getAttribute('data-rate-preset') || '100';
+                    rateInput.focus();
+                });
+            });
+        })();
+    </script>
+}

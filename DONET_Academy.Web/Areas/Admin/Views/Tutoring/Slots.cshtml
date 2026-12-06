@@ -1,0 +1,304 @@
+@model DONET_Academy.Web.Areas.Admin.Controllers.AdminTutoringSlotsVm
+@{
+    ViewData["Title"] = "Lịch Rảnh & Đặt Lịch 1-1";
+    var resetHref = $"/Admin/Tutoring/Slots?tab={Model.ActiveTab}";
+}
+
+<style>
+    .donet-nav-pills .nav-link {
+        background: #FFFFFF;
+        color: var(--text-main);
+        border: 1px solid var(--card-border);
+        border-radius: var(--radius-full);
+        padding: 9px 20px;
+        font-weight: 600;
+        transition: transform 0.18s var(--ease-apple), border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .donet-nav-pills .nav-link:hover {
+        border-color: var(--primary-yellow);
+        background: #FFFBF0;
+        color: #B45309;
+    }
+    .donet-nav-pills .nav-link.active {
+        background: var(--gradient-primary);
+        border-color: transparent;
+        color: #FFFFFF;
+        font-weight: 700;
+        box-shadow: 0 4px 14px rgba(250, 126, 10, 0.3);
+    }
+</style>
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Quản Lý Lịch Rảnh &amp; Đặt Lịch 1-1</h2>
+            <p class="text-muted mb-0">Theo dõi toàn bộ khung giờ mở dạy của giáo viên và các lịch học 1-1 đã đặt</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Admin/Tutoring/Sessions" class="btn-outline-donet py-2 px-3 small text-decoration-none">Phiên học 1-1</a>
+            <a href="/Admin/Tutoring/Reviews" class="btn-outline-donet py-2 px-3 small text-decoration-none">Đánh giá buổi học</a>
+            <a href="/Admin/Moderation" class="btn-outline-donet py-2 px-3 small text-decoration-none">Kiểm duyệt &amp; Hủy buổi</a>
+        </div>
+    </div>
+
+    <partial name="_ErrorBanner" />
+
+    <!-- Bộ lọc chung -->
+    <div class="card-donet mb-4">
+        <form method="get" action="/Admin/Tutoring/Slots" class="row g-3 align-items-end">
+            <input type="hidden" name="tab" id="tutoringSlotsTabInput" value="@Model.ActiveTab" />
+            <div class="col-md-3">
+                <label class="form-label small fw-bold" for="filterTeacher">Giáo viên</label>
+                <select id="filterTeacher" name="teacherId" class="form-select input-apple">
+                    <option value="">Tất cả giáo viên</option>
+                    @foreach (var t in Model.Teachers)
+                    {
+                        <option value="@t.Id" selected="@(Model.TeacherId == t.Id)">@t.Name (#@t.Id)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold" for="filterSubject">Môn học</label>
+                <select id="filterSubject" name="subjectId" class="form-select input-apple">
+                    <option value="">Tất cả môn học</option>
+                    @foreach (var sub in Model.Subjects)
+                    {
+                        <option value="@sub.Id" selected="@(Model.SubjectId == sub.Id)">@sub.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold" for="filterStatus">Trạng thái</label>
+                <select id="filterStatus" name="status" class="form-select input-apple">
+                    <option value="">Tất cả trạng thái</option>
+                    <optgroup label="Chung">
+                        <option value="DaDat" selected="@(Model.Status == "DaDat")">@DisplayFormatHelper.StatusText("DaDat")</option>
+                        <option value="HoanThanh" selected="@(Model.Status == "HoanThanh")">@DisplayFormatHelper.StatusText("HoanThanh")</option>
+                        <option value="DaHuy" selected="@(Model.Status == "DaHuy")">@DisplayFormatHelper.StatusText("DaHuy")</option>
+                    </optgroup>
+                    <optgroup label="Lịch rảnh giáo viên">
+                        <option value="Trong" selected="@(Model.Status == "Trong")">@DisplayFormatHelper.StatusText("Trong")</option>
+                        <option value="DangHoc" selected="@(Model.Status == "DangHoc")">@DisplayFormatHelper.StatusText("DangHoc")</option>
+                    </optgroup>
+                    <optgroup label="Lịch đã đặt">
+                        <option value="ChoXacNhan" selected="@(Model.Status == "ChoXacNhan")">@DisplayFormatHelper.StatusText("ChoXacNhan")</option>
+                        <option value="DangDienRa" selected="@(Model.Status == "DangDienRa")">@DisplayFormatHelper.StatusText("DangDienRa")</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold" for="filterFromDate">Từ ngày</label>
+                <input type="date" id="filterFromDate" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold" for="filterToDate">Đến ngày</label>
+                <input type="date" id="filterToDate" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
+            </div>
+            <div class="col-md-1 d-flex flex-column gap-2">
+                <button type="submit" class="btn-donet py-2 px-3 w-100">Lọc</button>
+                <a href="@resetHref" id="tutoringSlotsResetLink" class="btn-outline-donet py-1 px-2 small text-center text-decoration-none">Đặt lại</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <ul class="nav nav-pills donet-nav-pills gap-2 mb-4" id="tutoringSlotsTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(Model.ActiveTab == "slots" ? "active" : "")"
+                    id="tab-slots-btn"
+                    data-bs-toggle="pill"
+                    data-bs-target="#pane-slots"
+                    data-tab-value="slots"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(Model.ActiveTab == "slots" ? "true" : "false")">
+                Lịch rảnh giáo viên (@Model.Slots.Count)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(Model.ActiveTab == "bookings" ? "active" : "")"
+                    id="tab-bookings-btn"
+                    data-bs-toggle="pill"
+                    data-bs-target="#pane-bookings"
+                    data-tab-value="bookings"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(Model.ActiveTab == "bookings" ? "true" : "false")">
+                Lịch đã đặt 1-1 (@Model.Bookings.Count)
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TAB 1: LỊCH RẢNH GIÁO VIÊN -->
+        <div class="tab-pane fade @(Model.ActiveTab == "slots" ? "show active" : "")" id="pane-slots" role="tabpanel">
+            @if (Model.Slots.Count == 0)
+            {
+                ViewData["EmptyTitle"] = "Không có lịch rảnh giáo viên nào";
+                ViewData["EmptyDescription"] = "Chưa có khung giờ mở dạy nào khớp với điều kiện lọc hiện tại.";
+                ViewData["EmptyActionText"] = "Xem tất cả lịch rảnh";
+                ViewData["EmptyActionUrl"] = "/Admin/Tutoring/Slots?tab=slots";
+                <partial name="_EmptyState" />
+            }
+            else
+            {
+                <div class="card-donet">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>MÃ LỊCH</th>
+                                    <th>MÔN HỌC</th>
+                                    <th>GIÁO VIÊN</th>
+                                    <th>KHUNG GIỜ</th>
+                                    <th>HỌC PHÍ</th>
+                                    <th>HỌC SINH ĐẶT</th>
+                                    <th>TRẠNG THÁI</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in Model.Slots)
+                                {
+                                    var slotBadge = s.TrangThai switch
+                                    {
+                                        "Trong" => "bg-success-subtle text-success border border-success-subtle",
+                                        "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                        "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                        "HoanThanh" => "bg-success text-white",
+                                        "DaHuy" => "bg-secondary-subtle text-secondary border",
+                                        _ => "bg-light text-dark border"
+                                    };
+                                    <tr>
+                                        <td class="small fw-semibold">#@s.MaLichRanh</td>
+                                        <td class="fw-semibold">@s.TenMonHoc</td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@s.TenGiaoVien</div>
+                                            <div class="small text-muted">Mã hồ sơ: #@s.MaHoSoGiaoVien</div>
+                                        </td>
+                                        <td class="small text-nowrap">@DisplayFormatHelper.FormatSessionRange(s.ThoiGianBatDau, s.ThoiGianKetThuc)</td>
+                                        <td class="fw-semibold text-nowrap">@s.GiaTien.ToString("N0") đ</td>
+                                        <td class="small">@(string.IsNullOrWhiteSpace(s.TenHocSinhDat) ? "—" : s.TenHocSinhDat)</td>
+                                        <td><span class="badge @slotBadge">@DisplayFormatHelper.StatusText(s.TrangThai)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- TAB 2: LỊCH ĐÃ ĐẶT 1-1 -->
+        <div class="tab-pane fade @(Model.ActiveTab == "bookings" ? "show active" : "")" id="pane-bookings" role="tabpanel">
+            @if (Model.Bookings.Count == 0)
+            {
+                ViewData["EmptyTitle"] = "Không có lịch đã đặt 1-1 nào";
+                ViewData["EmptyDescription"] = "Chưa có lượt đặt lịch học 1-1 nào phù hợp với bộ lọc hiện tại.";
+                ViewData["EmptyActionText"] = "Xem tất cả lịch đã đặt";
+                ViewData["EmptyActionUrl"] = "/Admin/Tutoring/Slots?tab=bookings";
+                <partial name="_EmptyState" />
+            }
+            else
+            {
+                <div class="card-donet">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>MÃ ĐẶT</th>
+                                    <th>MÔN HỌC</th>
+                                    <th>GIÁO VIÊN</th>
+                                    <th>HỌC SINH</th>
+                                    <th>KHUNG GIỜ</th>
+                                    <th>HỌC PHÍ</th>
+                                    <th>THỜI GIAN ĐẶT</th>
+                                    <th>TRẠNG THÁI</th>
+                                    <th class="text-end">PHÒNG HỌC 1-1</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var b in Model.Bookings)
+                                {
+                                    var bookingBadge = b.TrangThai switch
+                                    {
+                                        "ChoXacNhan" => "bg-light text-dark border",
+                                        "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                        "DangDienRa" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                        "HoanThanh" => "bg-success text-white",
+                                        "DaHuy" => "bg-danger-subtle text-danger border border-danger-subtle",
+                                        _ => "bg-light text-dark border"
+                                    };
+                                    <tr>
+                                        <td class="small fw-semibold">#@b.MaDatLich</td>
+                                        <td class="fw-semibold">@b.TenMonHoc</td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@b.TenGiaoVien</div>
+                                            <div class="small text-muted">Mã GV: #@b.MaHoSoGiaoVien</div>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@b.TenHocSinh</div>
+                                            <div class="small text-muted">Mã HS: #@b.MaHoSoHocSinh</div>
+                                        </td>
+                                        <td class="small text-nowrap">@DisplayFormatHelper.FormatSessionRange(b.ThoiGianBatDau, b.ThoiGianKetThuc)</td>
+                                        <td class="fw-semibold text-nowrap">@b.GiaTien.ToString("N0") đ</td>
+                                        <td class="small text-muted text-nowrap">@DisplayFormatHelper.FormatVnDateTime(b.ThoiGianDat)</td>
+                                        <td>
+                                            <span class="badge @bookingBadge">@DisplayFormatHelper.StatusText(b.TrangThai)</span>
+                                            @if (b.DaCoYeuCauHuy && !string.IsNullOrWhiteSpace(b.TrangThaiYeuCauHuy))
+                                            {
+                                                <div class="mt-1">
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning">
+                                                        Yêu cầu hủy: @DisplayFormatHelper.StatusText(b.TrangThaiYeuCauHuy)
+                                                    </span>
+                                                </div>
+                                            }
+                                            @if (b.DaHoanThanhNghiemThu)
+                                            {
+                                                <div class="mt-1">
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Đã hoàn tất buổi học</span>
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            @if (b.MaPhienHoc.HasValue)
+                                            {
+                                                <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                                    <a href="/Classroom/Room/@b.MaPhienHoc.Value" class="btn btn-sm btn-outline-donet py-1 px-3 text-nowrap text-decoration-none">
+                                                        Mở phòng học
+                                                    </a>
+                                                    <a href="/Admin/Tutoring/Sessions?maDatLich=@b.MaDatLich" class="btn btn-sm btn-outline-secondary rounded-pill px-3 text-nowrap text-decoration-none">
+                                                        Xem phiên #@b.MaPhienHoc.Value
+                                                    </a>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">Chưa tạo phòng</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var tabInput = document.getElementById('tutoringSlotsTabInput');
+            var resetLink = document.getElementById('tutoringSlotsResetLink');
+            document.querySelectorAll('#tutoringSlotsTabs button[data-bs-toggle="pill"]').forEach(function (btn) {
+                btn.addEventListener('shown.bs.tab', function () {
+                    var val = btn.getAttribute('data-tab-value') || 'slots';
+                    if (tabInput) tabInput.value = val;
+                    if (resetLink) resetLink.href = '/Admin/Tutoring/Slots?tab=' + encodeURIComponent(val);
+                });
+            });
+        })();
+    </script>
+}

@@ -49,9 +49,14 @@ public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService
         var wallet=await wallets.GetOrCreateWalletByUserIdAsync(user,ct);
         var banks=await db.TaiKhoanNhanTiens.AsNoTracking().Where(x=>x.MaHoSoGiaoVien==teacherId).OrderByDescending(x=>x.MacDinh).ToListAsync(ct);
         var payouts=await db.LenhRutTiens.AsNoTracking().Where(x=>x.MaHoSoGiaoVien==teacherId).Include(x=>x.TaiKhoanNhanTien).OrderByDescending(x=>x.NgayYeuCau).ToListAsync(ct);
-        var splits=await db.PhanChiaDoanhThus.AsNoTracking().Where(x=>x.KhoanTamGiu!.DatLich!.LichRanhGiaoVien!.MaHoSoGiaoVien==teacherId).OrderByDescending(x=>x.NgayQuyetToan).ToListAsync(ct);
+        var splits=await db.PhanChiaDoanhThus.AsNoTracking().Include(x=>x.KhoanTamGiu).Where(x=>x.KhoanTamGiu!.DatLich!.LichRanhGiaoVien!.MaHoSoGiaoVien==teacherId).OrderByDescending(x=>x.NgayQuyetToan).ToListAsync(ct);
         var now = DateTime.UtcNow;
-        var rate=await db.ChinhSachHoaHongs.Where(x=>x.HieuLuc && x.NgayApDung <= now && (x.HieuLucDen == null || x.HieuLucDen > now)).OrderByDescending(x=>x.NgayApDung).Select(x=>(double?)x.TiLeSanNhan).FirstOrDefaultAsync(ct)??0.20;
+        var rate = await db.ChinhSachHoaHongs
+            .Where(x => x.HieuLuc && x.NgayApDung <= now && (x.HieuLucDen == null || x.HieuLucDen > now))
+            .OrderByDescending(x => x.NgayApDung)
+            .ThenByDescending(x => x.MaChinhSachHoaHong)
+            .Select(x => (double?)x.TiLeSanNhan)
+            .FirstOrDefaultAsync(ct) ?? 0.20;
         var escrow = await db.KhoanTamGius.AsNoTracking()
             .Where(x => !x.DaGiaiPhong && x.DatLich!.LichRanhGiaoVien!.MaHoSoGiaoVien == teacherId)
             .Include(x => x.DatLich).ThenInclude(x => x!.LichRanhGiaoVien).ThenInclude(x => x!.MonHoc)
@@ -99,20 +104,68 @@ public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService
     public async Task<IActionResult> TeacherRevenue([FromQuery, Range(1,12)] int? thang, [FromQuery, Range(1,9998)] int? nam, CancellationToken ct = default) => Ok(await reports.GetTeacherRevenueSummaryAsync(current.GetCurrentTeacherId(), thang, nam, ct));
 
     [HttpGet("admin/commission"), Authorize(Roles=Tv1Roles.Admin)]
-    public async Task<IActionResult> Commission(CancellationToken ct) => Ok(await db.ChinhSachHoaHongs.AsNoTracking().OrderByDescending(x => x.NgayApDung).ToListAsync(ct));
+    public async Task<IActionResult> Commission(CancellationToken ct) =>
+        Ok(await db.ChinhSachHoaHongs.AsNoTracking()
+            .OrderByDescending(x => x.NgayApDung)
+            .ThenByDescending(x => x.MaChinhSachHoaHong)
+            .ToListAsync(ct));
 
     [HttpPost("admin/commission"), Authorize(Roles=Tv1Roles.Admin)]
     public async Task<IActionResult> AddCommission(CommissionPolicyRequest r, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(r.Name) || r.TeacherPercent + r.PlatformPercent != 100 || r.Start.Year < 2 || (r.End.HasValue && (r.End.Value.Year < 2 || r.End <= r.Start)))
-            return BadRequest(new { message = "Tổng tỷ lệ phải bằng 100%; ngày kết thúc phải sau ngày bắt đầu." });
+        if (string.IsNullOrWhiteSpace(r.Name) || r.TeacherPercent < 0 || r.PlatformPercent < 0 || r.TeacherPercent + r.PlatformPercent != 100 || r.Start.Year < 2 || (r.End.HasValue && r.End.Value.Year < 2))
+            return BadRequest(new { message = "Tổng tỷ lệ phải bằng 100% và thời gian áp dụng phải hợp lệ." });
+
+        var now = DateTime.UtcNow;
+        var todayVn = now.AddHours(7).Date;
+        var ngayApDung = r.Start.Date == todayVn
+            ? now
+            : DateTime.SpecifyKind(r.Start.Date.AddHours(-7), DateTimeKind.Utc);
+        DateTime? hieuLucDen = r.End.HasValue
+            ? DateTime.SpecifyKind(r.End.Value.Date.AddDays(1).AddHours(-7).AddSeconds(-1), DateTimeKind.Utc)
+            : null;
+
+        if (hieuLucDen.HasValue && hieuLucDen.Value <= ngayApDung)
+            return BadRequest(new { message = "Ngày kết thúc phải sau thời điểm bắt đầu áp dụng." });
+
         var policy = new ChinhSachHoaHong
         {
-            TenChinhSach = r.Name.Trim(), TiLeSanNhan = (double)(r.PlatformPercent / 100),
-            NgayApDung = DateTime.SpecifyKind(r.Start, DateTimeKind.Unspecified).AddHours(-7),
-            HieuLucDen = r.End.HasValue ? DateTime.SpecifyKind(r.End.Value, DateTimeKind.Unspecified).AddHours(-7) : null, HieuLuc = r.Enabled
+            TenChinhSach = r.Name.Trim(),
+            TiLeSanNhan = (double)(r.PlatformPercent / 100m),
+            NgayApDung = ngayApDung,
+            HieuLucDen = hieuLucDen,
+            HieuLuc = r.Enabled
         };
+
+        // Nếu chính sách mới có hiệu lực tại thời điểm hiện tại, tự động đóng các chính sách cũ đang mở để không chồng chéo
+        if (policy.HieuLuc && policy.NgayApDung <= now && (policy.HieuLucDen == null || policy.HieuLucDen > now))
+        {
+            var activeOldPolicies = await db.ChinhSachHoaHongs
+                .Where(c => c.HieuLuc && c.NgayApDung <= now && (c.HieuLucDen == null || c.HieuLucDen > now))
+                .ToListAsync(ct);
+
+            foreach (var old in activeOldPolicies)
+            {
+                if (old.NgayApDung >= policy.NgayApDung)
+                    old.HieuLuc = false;
+                else if (old.HieuLucDen == null || old.HieuLucDen > policy.NgayApDung)
+                    old.HieuLucDen = policy.NgayApDung;
+            }
+        }
+
         db.ChinhSachHoaHongs.Add(policy);
+        await db.SaveChangesAsync(ct);
+        return Ok(policy);
+    }
+
+    [HttpPost("admin/commission/{id:int}/toggle"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> ToggleCommission(int id, CancellationToken ct)
+    {
+        var policy = await db.ChinhSachHoaHongs.FirstOrDefaultAsync(x => x.MaChinhSachHoaHong == id, ct);
+        if (policy == null)
+            return NotFound(new { success = false, message = "Không tìm thấy chính sách hoa hồng." });
+
+        policy.HieuLuc = !policy.HieuLuc;
         await db.SaveChangesAsync(ct);
         return Ok(policy);
     }

@@ -6,6 +6,7 @@
 }
 
 <div class="container-donet-wide py-4">
+    <partial name="_ErrorBanner" />
     <div class="mb-3">
         <a href="/Student/Community" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quay lại Diễn đàn</a>
     </div>
@@ -34,7 +35,7 @@
             <div class="flex-grow-1">
                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                     <h3 class="fw-bold mb-0">@Model.TieuDe</h3>
-                    <span class="small text-muted">@Model.NgayDang.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN) · @Model.LuotXem lượt xem</span>
+                    <span class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(Model.NgayDang) · @Model.LuotXem lượt xem</span>
                 </div>
                 <div class="small text-muted mb-3">
                     Tác giả: <strong class="text-dark">@Model.TenTacGia</strong>
@@ -46,10 +47,10 @@
                     @if (Model.LaCuaToi || isAdmin)
                     {
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editPostModal">Chỉnh sửa</button>
-                        <form method="post" action="/Student/Community/Delete" class="d-inline" onsubmit="return confirm('Xác nhận xóa ẩn bài viết này?');">
+                        <form method="post" action="/Student/Community/Delete" class="d-inline" data-donet-submit-once="true" onsubmit="return confirm('Xác nhận xóa ẩn bài viết này?');">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@Model.MaBaiDang" />
-                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Xóa bài</button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-loading-text="Đang xóa...">Xóa bài</button>
                         </form>
                     }
                     @if (!Model.LaCuaToi)
@@ -73,14 +74,14 @@
     <section class="card-donet">
         <h5 class="fw-bold mb-3">Bình Luận (@Model.BinhLuans.Count)</h5>
 
-        <form method="post" action="/Student/Community/AddComment" class="mb-4">
+        <form method="post" action="/Student/Community/AddComment" class="mb-4" data-donet-submit-once="true">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@Model.MaBaiDang" />
             <div class="mb-2">
                 <textarea name="noiDung" class="form-control input-apple" rows="3" minlength="2" maxlength="2000" required placeholder="Viết bình luận, hướng dẫn giải hoặc góp ý của bạn..."></textarea>
             </div>
             <div class="text-end">
-                <button type="submit" class="btn-donet py-2 px-4 small">Gửi bình luận</button>
+                <button type="submit" class="btn-donet py-2 px-4 small" data-loading-text="Đang gửi...">Gửi bình luận</button>
             </div>
         </form>
 
@@ -96,17 +97,17 @@
                     <div class="p-3 rounded-4 border" style="background: #FFFFFF;">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                             <strong class="small text-dark">@c.TenNguoiDung</strong>
-                            <span class="small text-muted">@c.NgayBinhLuan.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</span>
+                            <span class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(c.NgayBinhLuan)</span>
                         </div>
                         <p class="small mb-2" style="white-space: pre-wrap;">@c.NoiDung</p>
                         <div class="d-flex justify-content-end gap-2">
                             @if (c.LaCuaToi || isAdmin)
                             {
-                                <form method="post" action="/Student/Community/DeleteComment" class="d-inline" onsubmit="return confirm('Xóa bình luận này?');">
+                                <form method="post" action="/Student/Community/DeleteComment" class="d-inline" data-donet-submit-once="true" onsubmit="return confirm('Xóa bình luận này?');">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="commentId" value="@c.MaBinhLuan" />
                                     <input type="hidden" name="postId" value="@Model.MaBaiDang" />
-                                    <button type="submit" class="btn btn-sm btn-link text-danger text-decoration-none p-0 small">Xóa</button>
+                                    <button type="submit" class="btn btn-sm btn-link text-danger text-decoration-none p-0 small" data-loading-text="Đang xóa...">Xóa</button>
                                 </form>
                             }
                             @if (!c.LaCuaToi)
@@ -139,7 +140,7 @@
                     <h4 class="fw-bold mb-0">Chỉnh Sửa Bài Viết</h4>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <form method="post" action="/Student/Community/Edit">
+                <form method="post" action="/Student/Community/Edit" data-donet-submit-once="true">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.MaBaiDang" />
                     <div class="mb-3">
@@ -152,7 +153,7 @@
                     </div>
                     <div class="d-flex gap-2 justify-content-end pt-2 border-top">
                         <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
-                        <button type="submit" class="btn-donet px-4 fw-bold">Lưu cập nhật</button>
+                        <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang lưu...">Lưu cập nhật</button>
                     </div>
                 </form>
             </div>
@@ -169,7 +170,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <p class="small text-muted mb-3" data-report-target-label></p>
-            <form method="post" action="/Student/Community/Report">
+            <form method="post" action="/Student/Community/Report" data-donet-submit-once="true">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
                 <input type="hidden" name="maDoiTuong" value="" />
@@ -180,7 +181,7 @@
                 </div>
                 <div class="d-flex gap-2 justify-content-end">
                     <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold">Gửi báo cáo</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi báo cáo</button>
                 </div>
             </form>
         </div>

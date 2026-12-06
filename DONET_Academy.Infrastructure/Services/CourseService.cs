@@ -93,8 +93,27 @@ public sealed class CourseService(
                     .ToList()))
             .ToList();
 
-    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, CancellationToken ct = default)
+    public async Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null, string? tuKhoa = null, string? sapXep = null, CancellationToken ct = default)
     {
+        // Tổ hợp học sinh đã chọn (tổ hợp chính lên đầu) → gợi ý & lọc khóa học theo môn trong tổ hợp.
+        var toHopRows = await db.HocSinh_ToHops.AsNoTracking()
+            // Không lọc TrangThai: tổ hợp mặc định Admin đã ẩn vẫn thuộc về học sinh đã chọn (giống trang Tổ hợp môn).
+            .Where(x => x.MaHoSoHocSinh == maHoSoHocSinh)
+            .OrderByDescending(x => x.LaToHopChinh).ThenBy(x => x.NgayChon)
+            .Select(x => new
+            {
+                x.MaToHopMon,
+                x.ToHopMon!.TenToHop,
+                x.LaToHopChinh,
+                Mons = x.ToHopMon.ToHop_MonHocs.OrderBy(m => m.ThuTu)
+                    .Select(m => new SubjectDto(m.MaMonHoc, m.MonHoc!.TenMonHoc, m.MonHoc.NhomMon, m.MonHoc.IconName)).ToList()
+            })
+            .ToListAsync(ct);
+        var toHopCuaToi = toHopRows.Select(t => new CatalogCombinationDto(t.MaToHopMon, t.TenToHop, t.LaToHopChinh, t.Mons)).ToList();
+        // Chỉ lọc theo tổ hợp học sinh đã chọn; mã lạ bị bỏ qua (không lộ tổ hợp tự tạo của người khác).
+        var toHopLoc = maToHop.HasValue ? toHopCuaToi.FirstOrDefault(t => t.MaToHopMon == maToHop.Value) : null;
+        var monTrongToHop = toHopLoc?.MonHocs.Select(m => m.MaMonHoc).ToList();
+
         var myCourseIds = await db.DangKyKhoaHocs.AsNoTracking()
             .Where(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.TrangThai)
             .Select(d => d.MaKhoaHoc)
@@ -112,9 +131,25 @@ public sealed class CourseService(
         if (maKhoiLop.HasValue) query = query.Where(k => k.MaKhoiLop == maKhoiLop.Value || k.MaKhoiLop == null);
         if (chiKhoaCuaToi) query = query.Where(k => myCourseIds.Contains(k.MaKhoaHoc));
         if (chiYeuThich) query = query.Where(k => favoriteCourseIds.Contains(k.MaKhoaHoc));
+        if (monTrongToHop != null) query = query.Where(k => monTrongToHop.Contains(k.MaMonHoc));
+
+        // Tìm theo tên khóa học hoặc tên môn. Không tìm trong mô tả: "Hóa" sẽ khớp nhầm chữ "Khóa" có ở hầu hết mô tả.
+        var tu = tuKhoa?.Trim();
+        if (tu is { Length: > Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa];
+        if (!string.IsNullOrEmpty(tu))
+            query = query.Where(k => k.TenKhoaHoc.Contains(tu) || (k.MonHoc != null && k.MonHoc.TenMonHoc.Contains(tu)));
+
+        // Sắp xếp: mặc định mới nhất; giá tăng/giảm; tên A–Z. Giá trị lạ → mới nhất.
+        var sx = sapXep is "gia-tang" or "gia-giam" or "ten" ? sapXep : null;
+        query = sx switch
+        {
+            "gia-tang" => query.OrderBy(k => k.GiaTien).ThenByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc),
+            "gia-giam" => query.OrderByDescending(k => k.GiaTien).ThenByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc),
+            "ten" => query.OrderBy(k => k.TenKhoaHoc).ThenBy(k => k.MaKhoaHoc),
+            _ => query.OrderByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc)
+        };
 
         var rows = await query
-            .OrderByDescending(k => k.NgayTao).ThenBy(k => k.MaKhoaHoc)
             .Select(k => new
             {
                 k.MaKhoaHoc, k.TenKhoaHoc, k.MoTa, k.MaMonHoc,
@@ -155,7 +190,8 @@ public sealed class CourseService(
             .Select(h => h.MaKhoiLop)
             .FirstOrDefaultAsync(ct);
 
-        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich);
+        return new CourseCatalogDto(items, subjects, grades, myGrade, maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich,
+            toHopCuaToi, toHopLoc?.MaToHopMon, string.IsNullOrEmpty(tu) ? null : tu, sx);
     }
 
     public async Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
@@ -349,6 +385,9 @@ public sealed class CourseService(
             return Tv2ServiceResult<LessonDto>.Fail("Bạn cần đăng ký khóa học để xem bài này.", 403);
 
         var completed = enrolled ? await CompletedLessonIdsAsync(maHoSoHocSinh, course.MaKhoaHoc, ct) : new HashSet<int>();
+        var conLai = enrolled && !completed.Contains(maBaiHoc)
+            ? await GhiNhanMoBaiAsync(maHoSoHocSinh, lesson, ct)
+            : 0;
         var outline = BuildOutline(course, enrolled, completed);
         var ordered = outline.SelectMany(c => c.BaiHocs).ToList();
         var idx = ordered.FindIndex(b => b.MaBaiHoc == maBaiHoc);
@@ -370,16 +409,55 @@ public sealed class CourseService(
             ordered.Take(Math.Max(idx, 0)).LastOrDefault(b => b.CoTheXem)?.MaBaiHoc,
             ordered.Skip(idx + 1).FirstOrDefault(b => b.CoTheXem)?.MaBaiHoc,
             enrolled ? Tv2Shared.Percent(completed.Count, ordered.Count) : 0,
-            outline));
+            outline,
+            conLai,
+            course.MonHoc?.TenMonHoc));
+    }
+
+    /// <summary>
+    /// Ghi thời điểm học sinh mở bài (dòng TienDoBaiHoc chưa hoàn thành, NgayCapNhat = lúc mở) — mốc để kiểm tra
+    /// thời gian học tối thiểu khi bấm "hoàn thành". Mở lại trong 6 giờ thì giữ mốc cũ (tải lại trang không phải chờ lại).
+    /// Trả số giây còn phải học.
+    /// </summary>
+    private async Task<int> GhiNhanMoBaiAsync(int maHoSoHocSinh, BaiHoc lesson, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var toiThieu = Tv2Rules.ThoiGianHocToiThieuGiay(lesson.ThoiLuongPhut);
+        var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == lesson.MaBaiHoc, ct);
+        if (tienDo == null)
+        {
+            db.TienDoBaiHocs.Add(new TienDoBaiHoc { MaHoSoHocSinh = maHoSoHocSinh, MaBaiHoc = lesson.MaBaiHoc, DaHoanThanh = false, NgayCapNhat = now });
+        }
+        else if (now - tienDo.NgayCapNhat > Tv2Rules.HieuLucLanMoBai)
+        {
+            tienDo.NgayCapNhat = now;
+        }
+        else
+        {
+            return Math.Max(0, toiThieu - (int)(now - tienDo.NgayCapNhat).TotalSeconds);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // Hai tab mở cùng lúc: tab kia đã tạo dòng tiến độ → dùng mốc của tab kia.
+            logger.LogInformation(ex, "Mốc mở bài #{Bai} của HS #{HocSinh} đã được ghi đồng thời", lesson.MaBaiHoc, maHoSoHocSinh);
+            db.ChangeTracker.Clear();
+        }
+        return toiThieu;
     }
 
     public async Task<Tv2ServiceResult<LessonProgressDto>> CompleteLessonAsync(int maHoSoHocSinh, int maBaiHoc, int? thoiGianHocGiay, CancellationToken ct = default)
     {
-        var maKhoaHoc = await (from b in db.BaiHocs.AsNoTracking()
-                               join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
-                               where b.MaBaiHoc == maBaiHoc
-                               select (int?)c.MaKhoaHoc).FirstOrDefaultAsync(ct);
-        if (maKhoaHoc == null) return Tv2ServiceResult<LessonProgressDto>.Fail("Không tìm thấy bài học.", 404);
+        var bai = await (from b in db.BaiHocs.AsNoTracking()
+                         join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
+                         where b.MaBaiHoc == maBaiHoc
+                         select new { c.MaKhoaHoc, b.ThoiLuongPhut }).FirstOrDefaultAsync(ct);
+        if (bai == null) return Tv2ServiceResult<LessonProgressDto>.Fail("Không tìm thấy bài học.", 404);
+        int? maKhoaHoc = bai.MaKhoaHoc;
 
         // Bài "Học thử" vẫn xem được, nhưng chỉ ghi tiến độ cho học sinh đã đăng ký khóa học.
         if (!await IsEnrolledAsync(maHoSoHocSinh, maKhoaHoc.Value, ct))
@@ -389,6 +467,16 @@ public sealed class CourseService(
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == maBaiHoc, ct);
         var lanDauHoanThanh = tienDo?.DaHoanThanh != true;
         var now = DateTime.UtcNow;
+
+        // Phải mở bài và học đủ thời gian tối thiểu (tính từ lúc mở bài, theo giờ máy chủ — không tin số giây trình duyệt gửi).
+        if (lanDauHoanThanh)
+        {
+            if (tienDo == null)
+                return Tv2ServiceResult<LessonProgressDto>.Fail("Hãy mở bài học và xem video trước khi đánh dấu hoàn thành.", 400);
+            var conLai = Tv2Rules.ThoiGianHocToiThieuGiay(bai.ThoiLuongPhut) - (int)(now - tienDo.NgayCapNhat).TotalSeconds;
+            if (conLai > 0)
+                return Tv2ServiceResult<LessonProgressDto>.Fail($"Bạn cần học thêm khoảng {conLai} giây nữa mới đánh dấu hoàn thành được.", 400);
+        }
         if (tienDo == null)
         {
             db.TienDoBaiHocs.Add(new TienDoBaiHoc

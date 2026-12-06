@@ -31,6 +31,7 @@ public static class TeamModuleExtensions
         services.AddScoped<ICombinationService, CombinationService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IAiTutorService, AiTutorService>();
+        services.AddScoped<IAdminAcademicService, AdminAcademicService>(); // Admin: khối, môn, tổ hợp, khóa học, lượt AI
         services.AddSingleton(sp =>
         {
             var config = sp.GetRequiredService<IConfiguration>();
@@ -49,6 +50,7 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv3Module(this IServiceCollection services)
     {
+        services.AddScoped<IExamActivityService, ExamActivityService>();
         services.AddScoped<MissionProgressService>();
         services.AddScoped<AttemptCompletion>();
         services.AddScoped<Tv3Transaction>();

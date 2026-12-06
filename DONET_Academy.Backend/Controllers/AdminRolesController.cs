@@ -101,7 +101,7 @@ public sealed class AdminRolesController(ApplicationDbContext db, ICurrentUserSe
             .SingleOrDefaultAsync(x => x.MaTaiKhoan == accountId, ct);
         if (person == null) return NotFound();
         var user = await db.Users.SingleOrDefaultAsync(x => x.MaNguoiDung == person.MaNguoiDung, ct);
-        if (user == null) return Conflict("Tài khoản chưa liên kết với Identity.");
+        if (user == null) return Conflict("Tài khoản chưa liên kết hệ thống xác thực.");
         if (Version(user) != change.Version) return Conflict("Quyền hoặc phiên đã thay đổi. Tải lại tài khoản.");
         var domainRole = await db.VaiTros.SingleOrDefaultAsync(x => x.TenVaiTro == change.Role, ct);
         var role = await db.Roles.SingleOrDefaultAsync(x => x.Name == change.Role, ct);

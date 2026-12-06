@@ -1,0 +1,50 @@
+@using DONET_Academy.Core.Contracts
+@model (SaveCourseRequest Course, List<AdminSubjectDto> Subjects, List<AdminGradeDto> Grades)
+@{
+    var c = Model.Course;
+    // Trang Sửa đặt form trong cột hẹp → xếp mỗi ô một hàng.
+    var compact = ViewData["CompactCourseForm"] is true;
+    string Col(string wide) => compact ? "col-12" : wide;
+    var subjects = Model.Subjects.Where(s => s.TrangThai || s.MaMonHoc == c.MaMonHoc)
+        .OrderBy(s => s.TenMonHoc).ThenBy(s => s.TenKhoi).ToList();
+}
+<div class="row g-3">
+    <div class="@Col("col-md-8")">
+        <label class="form-label small fw-semibold mb-1">Tên khóa học *</label>
+        <input name="TenKhoaHoc" class="form-control" value="@c.TenKhoaHoc" required minlength="3" maxlength="200" />
+    </div>
+    <div class="@Col("col-md-4")">
+        <label class="form-label small fw-semibold mb-1">Giá (VND, số nguyên) *</label>
+        <input name="GiaTien" type="number" class="form-control" value="@c.GiaTien.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" min="0" max="100000000" step="1000" required />
+        <div class="form-text">0 = miễn phí. Đổi giá không ảnh hưởng học sinh đã mua.</div>
+    </div>
+    <div class="@Col("col-md-6")">
+        <label class="form-label small fw-semibold mb-1">Môn học *</label>
+        <select name="MaMonHoc" class="form-select" required>
+            <option value="">— Chọn môn —</option>
+            @foreach (var s in subjects)
+            {
+                <option value="@s.MaMonHoc" selected="@(s.MaMonHoc == c.MaMonHoc)">@s.TenMonHoc@(s.TenKhoi != null ? $" ({s.TenKhoi})" : "")@(s.TrangThai ? "" : " — đã ẩn")</option>
+            }
+        </select>
+    </div>
+    <div class="@Col("col-md-6")">
+        <label class="form-label small fw-semibold mb-1">Khối lớp</label>
+        <select name="MaKhoiLop" class="form-select">
+            <option value="">Không giới hạn khối</option>
+            @foreach (var g in Model.Grades)
+            {
+                <option value="@g.MaKhoiLop" selected="@(g.MaKhoiLop == c.MaKhoiLop)">@g.TenKhoi</option>
+            }
+        </select>
+        <div class="form-text">Nếu môn đã gắn khối thì khối của khóa phải trùng khối của môn.</div>
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Ảnh bìa (URL https:// hoặc đường dẫn /images/...)</label>
+        <input name="HinhAnh" class="form-control" value="@c.HinhAnh" maxlength="500" />
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Mô tả</label>
+        <textarea name="MoTa" class="form-control" rows="4" maxlength="4000">@c.MoTa</textarea>
+    </div>
+</div>

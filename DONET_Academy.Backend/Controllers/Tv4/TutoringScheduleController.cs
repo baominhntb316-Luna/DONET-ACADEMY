@@ -22,6 +22,16 @@ public sealed class TutoringScheduleController(
     public async Task<IActionResult> GetMySchedule(CancellationToken ct) =>
         Ok(await tutoringService.GetTeacherScheduleAsync(currentUser.GetCurrentTeacherId(), ct));
 
+    [HttpGet("schedule/admin"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> GetAdminSchedule(
+        [FromQuery] int? teacherId,
+        [FromQuery] int? subjectId,
+        [FromQuery] string? status,
+        [FromQuery] DateTime? fromUtc,
+        [FromQuery] DateTime? toUtc,
+        CancellationToken ct) =>
+        Ok(await tutoringService.GetAdminSlotsAsync(teacherId, subjectId, status, fromUtc, toUtc, ct));
+
     [HttpPost("schedule"), Authorize(Roles = Tv1Roles.Teacher)]
     public async Task<IActionResult> CreateSlot([FromBody] CreateSlotRequest request, CancellationToken ct)
     {

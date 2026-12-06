@@ -115,10 +115,14 @@ namespace DONET_Academy.Infrastructure.Data
                 .WithOne(v => v.NguoiDung)
                 .HasForeignKey<ViTien>(v => v.MaNguoiDung).OnDelete(DeleteBehavior.Restrict);
 
+            // TV2: QuotaAI lưu mỗi học sinh mỗi ngày (giờ VN) một dòng; NgayReset = ngày sử dụng.
             builder.Entity<HoSoHocSinh>()
-                .HasOne(h => h.QuotaAI)
+                .HasMany(h => h.QuotaAIs)
                 .WithOne(q => q.HoSoHocSinh)
-                .HasForeignKey<QuotaAI>(q => q.MaHoSoHocSinh);
+                .HasForeignKey(q => q.MaHoSoHocSinh);
+            builder.Entity<QuotaAI>()
+                .HasIndex(q => new { q.MaHoSoHocSinh, q.NgayReset })
+                .IsUnique();
 
             builder.Entity<DatLich>()
                 .HasOne(d => d.PhienHoc1V1)

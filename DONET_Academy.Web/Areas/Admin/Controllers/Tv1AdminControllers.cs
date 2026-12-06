@@ -1,4 +1,5 @@
 using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -105,9 +106,24 @@ public sealed class SettingsController(Tv1ApiClient api) : Controller
 {
     public async Task<IActionResult> Index()
     {
-        var result = await api.SendAsync<List<SettingDto>>(HttpMethod.Get,"api/admin/settings");
+        var settingsTask = api.SendAsync<List<SettingDto>>(HttpMethod.Get, "api/admin/settings");
+        var premiumTask = api.GetAsync<List<PremiumDto>>("api/premium");
+        var cancelPolicyTask = api.GetAsync<CancelPolicyDto>("api/tutoring/cancellations/policy");
+        var revenueTask = api.GetAsync<AdminRevenueSummaryDto>("api/tv5/admin/revenue");
+        await Task.WhenAll(settingsTask, premiumTask, cancelPolicyTask, revenueTask);
+
+        var result = settingsTask.Result;
+        var premiumRes = premiumTask.Result;
+        var cancelPolicyRes = cancelPolicyTask.Result;
+        var revenueRes = revenueTask.Result;
+
         if (!result.Success) ViewData["Error"] = result.Error;
-        ViewBag.PremiumPackages = (await api.GetAsync<List<PremiumDto>>("api/premium")).Value ?? new List<PremiumDto>();
+        else if (!cancelPolicyRes.Success) ViewData["Error"] = cancelPolicyRes.Error;
+        else if (!revenueRes.Success) ViewData["Error"] = revenueRes.Error;
+
+        ViewBag.PremiumPackages = premiumRes.Value ?? new List<PremiumDto>();
+        ViewBag.CancelPolicy = cancelPolicyRes.Success ? cancelPolicyRes.Value : null;
+        ViewBag.CommissionRate = revenueRes.Success && revenueRes.Value != null ? revenueRes.Value.TiLeSanHienTai : 0.20;
         return View(result.Value ?? new List<SettingDto>());
     }
     [HttpPost, ValidateAntiForgeryToken]
@@ -134,7 +150,9 @@ public sealed class DashboardController(Tv1ApiClient api) : Controller
     {
         var result = await api.SendAsync<Overview>(HttpMethod.Get,"api/admin/overview");
         if (!result.Success) ViewData["Error"] = result.Error;
-        ViewBag.Revenue=(await api.GetAsync<DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto>("api/tv5/admin/revenue")).Value;
+        var revenueRes = await api.GetAsync<AdminRevenueSummaryDto>("api/tv5/admin/revenue");
+        if (!revenueRes.Success && ViewData["Error"] == null) ViewData["Error"] = revenueRes.Error;
+        ViewBag.Revenue = revenueRes.Success ? revenueRes.Value : null;
         return View(result.Value ?? new Overview(0,0,0));
     }
 }

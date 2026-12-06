@@ -33,6 +33,14 @@ window.DonetApi = (function () {
 
     try {
       const response = await fetch(url, fetchOpts);
+      if (response.status === 401 || (response.redirected && (response.url || '').includes('/Account/Login'))) {
+        const expiredMsg = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+        if (options.toastOnError !== false && typeof window.showToast === 'function') {
+          window.showToast(expiredMsg, 'error');
+        }
+        return { ok: false, status: 401, data: null, message: expiredMsg, error: expiredMsg };
+      }
+
       let data = null;
       const contentType = response.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
@@ -44,7 +52,7 @@ window.DonetApi = (function () {
         if (options.toastOnError !== false && typeof window.showToast === 'function') {
           window.showToast(msg, 'error');
         }
-        return { ok: false, status: response.status, data, error: msg };
+        return { ok: false, status: response.status, data, error: msg, message: msg };
       }
 
       return { ok: true, status: response.status, data, error: '' };

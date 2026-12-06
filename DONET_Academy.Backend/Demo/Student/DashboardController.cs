@@ -21,7 +21,7 @@ namespace DONET_Academy.Backend.Demo.Student
                 .Include(h => h.NguoiDung)
                 .Include(h => h.KhoiLop)
                 .Include(h => h.CapDo)
-                .Include(h => h.QuotaAI)
+                .Include(h => h.QuotaAIs)
                 .FirstOrDefaultAsync();
 
             var courses = await _db.KhoaHocTriThucs

@@ -91,9 +91,17 @@ try {
         for(const entry of lessons) {
             const lesson=await call(student,'academic/lessons/'+entry.maBaiHoc);
             assert(lesson.noiDung.includes('Tự luyện:'));
-            const video=await fetch('http://127.0.0.1:5148'+lesson.videoUrl,{method:'HEAD'});
-            assert.equal(video.status,200);
-            assert.equal(video.headers.get('content-type'),'video/mp4');
+            assert.ok(lesson.videoUrl,'Bài ôn tập thiếu video: '+entry.maBaiHoc);
+            const webOrigin='http://127.0.0.1:5148';
+            const url=new URL(lesson.videoUrl,webOrigin);
+            if(url.origin===webOrigin) {
+                const video=await fetch(url,{method:'HEAD'});
+                assert.equal(video.status,200);
+                assert.match(video.headers.get('content-type')??'',/^video\/mp4\b/i);
+            } else {
+                assert.equal(url.origin,'https://www.youtube.com');
+                assert.match(url.pathname,/^\/embed\/[\w-]{11}$/);
+            }
         }
     }
     const binary=await api(teacher,'questions',{subjectId,text:'2 là số chẵn.',explanation:'2 chia hết cho 2.',

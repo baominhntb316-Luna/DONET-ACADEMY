@@ -1,43 +1,88 @@
 @using DONET_Academy.Core.Contracts
 @model AdminAccountDetails
 @{ ViewData["Title"] = "Chi tiết tài khoản"; }
-<div class="container py-4">
-    <a href="/Admin/Users">Danh sách tài khoản</a>
-    <h2 class="mt-3">@Model.Name</h2>
-    <dl>
-        <dt>Email</dt><dd>@Model.Email · @(Model.EmailConfirmed == true ? "Đã xác minh" : Model.EmailConfirmed == false ? "Chưa xác minh" : "Chưa có Identity")</dd>
-        <dt>Mã tài khoản / múi giờ</dt><dd>@Model.AccountId · @Model.Timezone</dd>
-        <dt>Hồ sơ giáo viên</dt><dd>@(Model.TeacherId?.ToString() ?? "Chưa có")</dd>
-        <dt>Ví liên kết</dt><dd>@(Model.WalletId == null ? "Chưa có" : $"#{Model.WalletId} · {Model.Balance:N0} đ khả dụng")</dd>
-        <dt>Phiên bản xác thực</dt><dd class="text-break"><code>@(Model.SessionVersion ?? "Chưa có Identity")</code></dd>
-    </dl>
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">@Model.Name</h2>
+            <p class="text-muted mb-0">Thông tin tài khoản, hồ sơ liên kết và quản lý phân quyền</p>
+        </div>
+        <a href="/Admin/Users" class="btn-outline-donet py-1 px-3 small text-decoration-none">Danh sách tài khoản</a>
+    </div>
+
+    <div class="card-donet mb-4">
+        <dl class="row mb-0">
+            <dt class="col-sm-3 text-muted small">Email</dt>
+            <dd class="col-sm-9">@Model.Email · @(Model.EmailConfirmed == true ? "Đã xác minh" : Model.EmailConfirmed == false ? "Chưa xác minh" : "Chưa liên kết xác thực")</dd>
+
+            <dt class="col-sm-3 text-muted small">Mã tài khoản / múi giờ</dt>
+            <dd class="col-sm-9">#@Model.AccountId · @Model.Timezone</dd>
+
+            <dt class="col-sm-3 text-muted small">Hồ sơ giáo viên</dt>
+            <dd class="col-sm-9">@(Model.TeacherId?.ToString() ?? "Chưa có")</dd>
+
+            <dt class="col-sm-3 text-muted small">Ví liên kết</dt>
+            <dd class="col-sm-9">@(Model.WalletId == null ? "Chưa có" : $"#{Model.WalletId} · {Model.Balance:N0} đ khả dụng")</dd>
+
+            <dt class="col-sm-3 text-muted small mb-0">Phiên bản xác thực</dt>
+            <dd class="col-sm-9 text-break mb-0"><code>@(Model.SessionVersion ?? "Chưa liên kết xác thực")</code></dd>
+        </dl>
+    </div>
+
     @if (Model.Study != null)
     {
-        <h3>Hồ sơ học sinh #@Model.StudentId</h3>
-        <p>@Model.Study.Grade · @Model.Level · @Model.Xp XP · Chuỗi học hiện tại: @Model.Study.Streak ngày</p>
-        <details><summary>Ngày đã học (@Model.Study.Days.Length)</summary>@string.Join(", ", Model.Study.Days.Select(day => day.ToString("dd/MM/yyyy")))</details>
-        <p>Premium: @(Model.Premium ?? "Chưa đăng ký") @Model.PremiumUntil?.AddHours(7).ToString("dd/MM/yyyy")</p>
+        <div class="card-donet mb-4">
+            <h5 class="fw-bold mb-2">Hồ sơ học sinh #@Model.StudentId</h5>
+            <p class="mb-2">@Model.Study.Grade · @Model.Level · @Model.Xp XP · Chuỗi học hiện tại: <strong>@Model.Study.Streak ngày</strong></p>
+            <details class="mb-2">
+                <summary class="small fw-semibold">Ngày đã học (@Model.Study.Days.Length)</summary>
+                <p class="small text-muted mt-1 mb-0">@string.Join(", ", Model.Study.Days.Select(day => day.ToString("dd/MM/yyyy")))</p>
+            </details>
+            <p class="mb-0">Premium: <strong>@(Model.Premium ?? "Chưa đăng ký")</strong>@(Model.PremiumUntil.HasValue ? $" · Hết hạn: {DisplayFormatHelper.FormatVnDate(Model.PremiumUntil.Value)}" : "")</p>
+        </div>
     }
-    <h3>Vai trò</h3>
-    @foreach (var role in ViewBag.Roles as List<AdminRoleDto> ?? [])
-    {
-        var assigned = Model.Roles.Contains(role.Name);
-        <form asp-action="Role" method="post" class="border-top py-2">
-            <input type="hidden" name="id" value="@Model.AccountId" />
-            <input type="hidden" name="Role" value="@role.Name" />
-            <input type="hidden" name="Grant" value="@(!assigned ? "true" : "false")" />
-            <input type="hidden" name="Version" value="@Model.SessionVersion" />
-            <strong>@role.Name</strong> · @(assigned ? "Đã gán" : "Chưa gán")
-            @if (!assigned && role.Name == Tv1Roles.Student && Model.StudentId == null)
-            {
-                <label>Khối lớp <select name="GradeId" required>
-                    <option value="">Chọn khối</option>
-                    @foreach (var grade in ViewBag.Grades as List<LookupDto> ?? [])
-                    { <option value="@grade.Id">@grade.Name</option> }
-                </select></label>
-            }
-            @if (Model.SessionVersion != null)
-            { <button class="btn btn-sm btn-outline-primary">@(assigned ? "Gỡ vai trò" : "Gán vai trò")</button> }
-        </form>
-    }
+
+    <div class="card-donet">
+        <h5 class="fw-bold mb-3">Vai trò tài khoản</h5>
+        @foreach (var role in ViewBag.Roles as List<AdminRoleDto> ?? [])
+        {
+            var assigned = Model.Roles.Contains(role.Name);
+            var roleDisplay = DisplayFormatHelper.RoleText(role.Name);
+            <form asp-action="Role" method="post" class="border-top py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <input type="hidden" name="id" value="@Model.AccountId" />
+                <input type="hidden" name="Role" value="@role.Name" />
+                <input type="hidden" name="Grant" value="@(!assigned ? "true" : "false")" />
+                <input type="hidden" name="Version" value="@Model.SessionVersion" />
+                <div>
+                    <strong>@roleDisplay</strong>
+                    @if (role.Name is not (Tv1Roles.Admin or Tv1Roles.Teacher or Tv1Roles.Student))
+                    {
+                        <span class="text-muted small">(@role.Name)</span>
+                    }
+                    <span class="ms-2 badge @(assigned ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border")">
+                        @(assigned ? "Đã gán" : "Chưa gán")
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if (!assigned && role.Name == Tv1Roles.Student && Model.StudentId == null)
+                    {
+                        <label class="small d-flex align-items-center gap-2 mb-0">
+                            Khối lớp
+                            <select name="GradeId" class="form-select form-select-sm input-apple" required>
+                                <option value="">Chọn khối</option>
+                                @foreach (var grade in ViewBag.Grades as List<LookupDto> ?? [])
+                                {
+                                    <option value="@grade.Id">@grade.Name</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    @if (Model.SessionVersion != null)
+                    {
+                        <button class="btn-outline-donet py-1 px-3 small">@(assigned ? "Gỡ vai trò" : "Gán vai trò")</button>
+                    }
+                </div>
+            </form>
+        }
+    </div>
 </div>

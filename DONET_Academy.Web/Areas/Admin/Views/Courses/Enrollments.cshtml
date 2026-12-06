@@ -1,0 +1,85 @@
+@using DONET_Academy.Core.Contracts
+@model AdminCourseEnrollmentsDto
+@{
+    ViewData["Title"] = "Học viên khóa học";
+    var active = Model.HocViens.Where(h => h.TrangThai).ToList();
+}
+
+<div class="container-donet-wide py-4">
+    <a href="/Admin/Courses" class="text-muted small d-inline-block mb-2">&larr; Danh sách khóa học</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">Học viên: @Model.TenKhoaHoc</h2>
+            <div class="small text-muted">Giá hiện tại: @(Model.GiaHienTai == 0 ? "Miễn phí" : Model.GiaHienTai.ToString("#,##0") + " đ") · @Model.TongSoBai bài học</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">@active.Count học viên</span>
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">Doanh thu: @Model.TongDoanhThu.ToString("#,##0") đ</span>
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">Hoàn thành: @active.Count(h => h.TongSoBai > 0 && h.SoBaiDaHoanThanh >= h.TongSoBai)</span>
+            <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="/Admin/Courses/Edit/@Model.MaKhoaHoc">Nội dung khóa</a>
+        </div>
+    </div>
+
+    <div class="card-donet">
+        @if (Model.HocViens.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có học sinh mua khóa học này.</p>
+        }
+        else
+        {
+            <input id="enrollSearch" class="form-control form-control-sm mb-3" style="max-width:280px" placeholder="Tìm theo họ tên hoặc email..." oninput="filterEnrollments()" />
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="enrollTable">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>HỌC SINH</th>
+                            <th class="text-end">GIÁ ĐÃ CHỐT</th>
+                            <th>NGÀY MUA</th>
+                            <th style="min-width:200px">TIẾN ĐỘ</th>
+                            <th>HỌC GẦN NHẤT</th>
+                            <th>TRẠNG THÁI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var h in Model.HocViens)
+                        {
+                            <tr data-search="@($"{h.HoTen} {h.Email}".ToLowerInvariant())" class="@(h.TrangThai ? "" : "opacity-75")">
+                                <td><div class="fw-semibold">@h.HoTen</div><div class="small text-muted">@h.Email</div></td>
+                                <td class="text-end text-nowrap">
+                                    @(h.GiaChot == 0 ? "0 đ" : h.GiaChot.ToString("#,##0") + " đ")
+                                    @if (h.GiaChot != Model.GiaHienTai) { <div class="small text-muted">(giá nay @Model.GiaHienTai.ToString("#,##0"))</div> }
+                                </td>
+                                <td class="small text-nowrap">@h.NgayMua.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:8px" role="progressbar" aria-valuenow="@h.PhanTram" aria-valuemin="0" aria-valuemax="100">
+                                            <div class="progress-bar bg-warning" style="width:@(h.PhanTram)%"></div>
+                                        </div>
+                                        <span class="small text-nowrap">@h.SoBaiDaHoanThanh/@h.TongSoBai (@h.PhanTram%)</span>
+                                    </div>
+                                </td>
+                                <td class="small text-nowrap">@(h.LanHocCuoi.HasValue ? h.LanHocCuoi.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm") : "Chưa học")</td>
+                                <td>
+                                    @if (h.TrangThai) { <span class="badge bg-success-subtle text-success border border-success-subtle">Hiệu lực</span> }
+                                    else { <span class="badge bg-secondary-subtle text-secondary border">Đã hủy</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Thời gian theo giờ Việt Nam. Giá đã chốt là số tiền học sinh thực trả lúc mua, không đổi khi Admin sửa giá.</p>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function filterEnrollments() {
+        const q = (document.getElementById('enrollSearch').value || '').trim().toLowerCase();
+        document.querySelectorAll('#enrollTable tbody tr').forEach(tr => {
+            tr.style.display = !q || tr.dataset.search.includes(q) ? '' : 'none';
+        });
+    }
+</script>
+}

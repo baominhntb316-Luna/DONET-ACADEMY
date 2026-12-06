@@ -70,6 +70,16 @@ public sealed class FinanceController(BackendApiClient api) : Controller
         return View("Commission", policies.Value ?? new());
     }
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleCommission(int id)
+    {
+        var result = await api.PostAsync<object>($"api/tv5/admin/commission/{id}/toggle");
+        TempData[result.Success ? "Success" : "Error"] = result.Success
+            ? "Đã cập nhật trạng thái chính sách hoa hồng."
+            : result.Error;
+        return RedirectToAction(nameof(Commission));
+    }
+
     public async Task<IActionResult> Revenue(int? thang, int? nam)
     {
         if (thang.HasValue && (thang < 1 || thang > 12)) ModelState.AddModelError(nameof(thang), "Tháng phải từ 1 đến 12.");

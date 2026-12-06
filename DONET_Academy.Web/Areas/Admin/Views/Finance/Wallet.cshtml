@@ -1,6 +1,54 @@
 @model DONET_Academy.Core.Contracts.WalletLedgerDto
 @{ ViewData["Title"] = "Chi tiết ví"; }
-<div class="container-fluid px-4"><h1>Ví #@Model.Wallet.MaViTien — @Model.Wallet.HoTen</h1><p>Khả dụng: @Model.Wallet.SoDuKhaDung.ToString("N0") · Đóng băng: @Model.Wallet.SoDuDongBang.ToString("N0")</p>
-<a asp-action="Index">Danh sách ví</a><h2>Giao dịch ví</h2><div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã</th><th>Thời gian</th><th>Loại</th><th>Số tiền</th><th>Trước</th><th>Sau</th><th>Trạng thái</th><th>Mô tả</th></tr></thead><tbody>
-@foreach (var x in Model.Ledger) { <tr><td><a asp-action="Transaction" asp-route-id="@x.MaGiaoDichVi">@x.MaGiaoDichVi</a></td><td>@x.NgayTao</td><td>@x.LoaiGiaoDich</td><td>@x.SoTien.ToString("N0")</td><td>@x.SoDuTruoc.ToString("N0")</td><td>@x.SoDuSau.ToString("N0")</td><td>@x.TrangThai</td><td>@x.MoTa</td></tr> }
-</tbody></table></div></div>
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Ví #@Model.Wallet.MaViTien — @Model.Wallet.HoTen</h2>
+            <p class="text-muted mb-0">Khả dụng: <strong>@Model.Wallet.SoDuKhaDung.ToString("N0") đ</strong> · Tạm giữ: <strong>@Model.Wallet.SoDuDongBang.ToString("N0") đ</strong></p>
+        </div>
+        <a asp-action="Index" class="btn-outline-donet py-1 px-3 small text-decoration-none">Danh sách ví</a>
+    </div>
+    <div class="card-donet">
+        <h5 class="fw-bold mb-3">Lịch sử giao dịch ví</h5>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="text-muted small">
+                        <th>MÃ</th>
+                        <th>THỜI GIAN</th>
+                        <th>LOẠI GIAO DỊCH</th>
+                        <th>SỐ TIỀN</th>
+                        <th>TRƯỚC GD</th>
+                        <th>SAU GD</th>
+                        <th>TRẠNG THÁI</th>
+                        <th>MÔ TẢ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in Model.Ledger)
+                    {
+                        var badgeClass = x.TrangThai == TrangThaiGiaoDich.ThanhCong
+                            ? "bg-success"
+                            : x.TrangThai == TrangThaiGiaoDich.DangXuLy
+                                ? "bg-warning text-dark"
+                                : "bg-danger";
+                        <tr>
+                            <td><a asp-action="Transaction" asp-route-id="@x.MaGiaoDichVi" class="fw-semibold text-decoration-none">#@x.MaGiaoDichVi</a></td>
+                            <td class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(x.NgayTao)</td>
+                            <td>@DisplayFormatHelper.TransactionTypeText(x.LoaiGiaoDich)</td>
+                            <td class="fw-semibold">@x.SoTien.ToString("N0") đ</td>
+                            <td>@x.SoDuTruoc.ToString("N0") đ</td>
+                            <td>@x.SoDuSau.ToString("N0") đ</td>
+                            <td><span class="badge @badgeClass">@DisplayFormatHelper.StatusText(x.TrangThai.ToString())</span></td>
+                            <td class="small text-muted">@x.MoTa</td>
+                        </tr>
+                    }
+                    @if (!Model.Ledger.Any())
+                    {
+                        <tr><td colspan="8" class="text-center text-muted py-4">Chưa có giao dịch nào.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

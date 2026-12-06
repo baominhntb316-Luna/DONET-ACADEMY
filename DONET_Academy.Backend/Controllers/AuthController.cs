@@ -1,6 +1,7 @@
 using DONET_Academy.Backend.Services;
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -10,7 +11,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace DONET_Academy.Backend.Controllers;
 
 [ApiController, Route("api/auth")]
-public sealed class AuthController(AccountService accounts, UserManager<ApplicationUser> users, AccountEmailService email) : ControllerBase
+public sealed class AuthController(AccountService accounts, UserManager<ApplicationUser> users, AccountEmailService email, ITutoringService tutoring) : ControllerBase
 {
     [HttpPost("register"), AllowAnonymous, EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(RegisterRequest request)
@@ -81,10 +82,22 @@ public sealed class AuthController(AccountService accounts, UserManager<Applicat
         return result.Succeeded ? NoContent() : BadRequest("Liên kết hoặc mật khẩu không hợp lệ.");
     }
     [HttpPost("logout"), Authorize]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
         var user = await users.GetUserAsync(User);
         if (user == null) return Unauthorized();
+        var person = await accounts.LoadPersonAsync(user);
+        if (person != null)
+        {
+            try
+            {
+                await tutoring.HandleUserLoggedOutAsync(person.MaNguoiDung, ct);
+            }
+            catch
+            {
+                // Đảm bảo lỗi xử lý phiên học không chặn việc đăng xuất và thu hồi token
+            }
+        }
         var result = await users.UpdateSecurityStampAsync(user);
         return result.Succeeded ? NoContent() : StatusCode(500);
     }

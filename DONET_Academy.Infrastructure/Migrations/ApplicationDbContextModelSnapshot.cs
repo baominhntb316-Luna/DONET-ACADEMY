@@ -1789,7 +1789,7 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     b.HasKey("MaQuotaAI");
 
-                    b.HasIndex("MaHoSoHocSinh")
+                    b.HasIndex("MaHoSoHocSinh", "NgayReset")
                         .IsUnique();
 
                     b.ToTable("QuotaAI");
@@ -2905,8 +2905,8 @@ namespace DONET_Academy.Infrastructure.Migrations
             modelBuilder.Entity("DONET_Academy.Core.Entities.QuotaAI", b =>
                 {
                     b.HasOne("DONET_Academy.Core.Entities.HoSoHocSinh", "HoSoHocSinh")
-                        .WithOne("QuotaAI")
-                        .HasForeignKey("DONET_Academy.Core.Entities.QuotaAI", "MaHoSoHocSinh")
+                        .WithMany("QuotaAIs")
+                        .HasForeignKey("MaHoSoHocSinh")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -3251,7 +3251,7 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     b.Navigation("NopBaiTaps");
 
-                    b.Navigation("QuotaAI");
+                    b.Navigation("QuotaAIs");
 
                     b.Navigation("TheoDois");
 

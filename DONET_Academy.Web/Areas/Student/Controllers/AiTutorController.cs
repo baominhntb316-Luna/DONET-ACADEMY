@@ -9,13 +9,22 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 [Area("Student"), Authorize(Roles = Tv1Roles.Student)]
 public sealed class AiTutorController(BackendApiClient api) : Controller
 {
-    public async Task<IActionResult> Index()
+    /// <param name="baiHoc">Mở từ nút "Hỏi AI về bài này" ở trang học: AI trả lời theo ngữ cảnh bài.</param>
+    public async Task<IActionResult> Index(int? baiHoc)
     {
         var quotaTask = api.GetAsync<AiQuotaDto>("api/academic/ai-tutor/quota");
         var optionsTask = api.GetAsync<RegistrationOptionsDto>("api/profiles/options", anonymous: true);
-        await Task.WhenAll(quotaTask, optionsTask);
+        var lessonTask = baiHoc is > 0
+            ? api.GetAsync<AiLessonContextDto>($"api/academic/ai-tutor/lesson/{baiHoc.Value}")
+            : Task.FromResult<ApiResult<AiLessonContextDto>>(null!);
+        await Task.WhenAll(quotaTask, optionsTask, lessonTask);
 
         if (!quotaTask.Result.Success) ViewData["Error"] = quotaTask.Result.Error;
+        if (lessonTask.Result is { } lr)
+        {
+            if (lr.Success) ViewBag.Lesson = lr.Value;
+            else ViewData["Error"] ??= lr.Error;
+        }
         ViewBag.Subjects = optionsTask.Result.Success ? (optionsTask.Result.Value?.Subjects ?? []) : new List<LookupDto>();
         return View(quotaTask.Result.Value);
     }

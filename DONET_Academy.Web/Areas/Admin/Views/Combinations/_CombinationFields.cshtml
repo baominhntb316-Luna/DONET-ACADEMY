@@ -1,0 +1,33 @@
+@using DONET_Academy.Core.Contracts
+@model (AdminCombinationDto Combo, List<AdminSubjectDto> Active, List<AdminSubjectDto> All)
+@{
+    var t = Model.Combo;
+    // Môn đang ẩn vẫn hiện trong danh sách nếu tổ hợp này đang dùng (để không bị mất khi lưu).
+    var currentIds = t.MonHocs.Select(m => m.MaMonHoc).ToHashSet();
+    var options = Model.All.Where(s => s.TrangThai || currentIds.Contains(s.MaMonHoc))
+        .OrderBy(s => s.NhomMon).ThenBy(s => s.TenMonHoc).ToList();
+}
+<div class="row g-2">
+    <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Tên tổ hợp *</label>
+        <input name="TenToHop" class="form-control form-control-sm" value="@t.TenToHop" required minlength="2" maxlength="50" placeholder="vd. A00" />
+    </div>
+    @for (var i = 0; i < 3; i++)
+    {
+        var selected = i < t.MonHocs.Count ? t.MonHocs[i].MaMonHoc : 0;
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Môn @(i + 1) *</label>
+            <select name="MaMonHocs" class="form-select form-select-sm" required>
+                <option value="">— Chọn môn —</option>
+                @foreach (var s in options)
+                {
+                    <option value="@s.MaMonHoc" selected="@(s.MaMonHoc == selected)">@s.TenMonHoc@(s.TenKhoi != null ? $" ({s.TenKhoi})" : "")@(s.TrangThai ? "" : " — đã ẩn")</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Mô tả</label>
+        <input name="MoTa" class="form-control form-control-sm" value="@t.MoTa" maxlength="250" />
+    </div>
+</div>
