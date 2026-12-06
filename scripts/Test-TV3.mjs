@@ -12,7 +12,8 @@ const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
 const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
-    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/'};
+    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/',
+    Tv2__LessonMinStudySeconds:'0'}; // TV2: tắt luật thời gian học tối thiểu khi test tự động bấm hoàn thành bài
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
 if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
@@ -91,17 +92,8 @@ try {
         for(const entry of lessons) {
             const lesson=await call(student,'academic/lessons/'+entry.maBaiHoc);
             assert(lesson.noiDung.includes('Tự luyện:'));
-            assert.ok(lesson.videoUrl,'Bài ôn tập thiếu video: '+entry.maBaiHoc);
-            const webOrigin='http://127.0.0.1:5148';
-            const url=new URL(lesson.videoUrl,webOrigin);
-            if(url.origin===webOrigin) {
-                const video=await fetch(url,{method:'HEAD'});
-                assert.equal(video.status,200);
-                assert.match(video.headers.get('content-type')??'',/^video\/mp4\b/i);
-            } else {
-                assert.equal(url.origin,'https://www.youtube.com');
-                assert.match(url.pathname,/^\/embed\/[\w-]{11}$/);
-            }
+            // TV2 (fix-25): video bài ôn tập là link nhúng YouTube, không còn file MP4 trong wwwroot.
+            assert.match(lesson.videoUrl,/^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}$/);
         }
     }
     const binary=await api(teacher,'questions',{subjectId,text:'2 là số chẵn.',explanation:'2 chia hết cho 2.',

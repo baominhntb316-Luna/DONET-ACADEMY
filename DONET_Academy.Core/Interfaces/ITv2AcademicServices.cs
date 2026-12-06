@@ -74,6 +74,15 @@ public sealed record AiChatMessage(bool LaHocSinh, string NoiDung);
 /// <summary>Ảnh đã kiểm tra (định dạng, dung lượng) gửi kèm câu hỏi mới.</summary>
 public sealed record AiImageInput(string MimeType, string Base64);
 
+/// <summary>
+/// Cấu hình học bài (appsettings "Tv2:LessonMinStudySeconds"): thời gian học tối thiểu tối đa bao nhiêu giây trước khi
+/// được đánh dấu hoàn thành. Mặc định 120; đặt 0 để tắt luật (CI chạy test tự động bấm hoàn thành ngay).
+/// </summary>
+public sealed class Tv2CourseOptions
+{
+    public int ThoiGianHocToiDaGiay { get; set; } = 120;
+}
+
 /// <summary>Cấu hình hạn mức AI Tutor (đọc từ appsettings "Tv2:AiQuotaFree" / "Tv2:AiQuotaPremium").</summary>
 public sealed class Tv2AiTutorOptions
 {

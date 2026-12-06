@@ -37,7 +37,7 @@ Gemini báo 429 (quá nhiều yêu cầu/phút) hoặc 503 (quá tải) ⇒ Back
 | POST | `api/academic/courses/{id}/purchase` | Mua/ghi danh (chốt giá, trừ ví qua `IWalletService`; chống mua trùng khi bấm nhiều lần) |
 | POST | `api/academic/courses/{id}/favorite` | Bật/tắt yêu thích |
 | GET | `api/academic/lessons/{id}` | Xem bài (chỉ bài Học thử hoặc đã mua). Học sinh đã mua: ghi mốc mở bài và trả `giayConLaiDeHoanThanh` (số giây còn phải học) |
-| POST | `api/academic/lessons/{id}/complete` | Đánh dấu hoàn thành (chỉ khóa đã mua; gọi lại không đếm trùng). Phải mở bài trước và học đủ `Tv2Rules.ThoiGianHocToiThieuGiay` = ½ thời lượng bài, từ 20 giây đến 2 phút, tính theo giờ máy chủ từ lúc mở bài → chưa đủ trả 400 |
+| POST | `api/academic/lessons/{id}/complete` | Đánh dấu hoàn thành (chỉ khóa đã mua; gọi lại không đếm trùng). Phải mở bài trước và học đủ `Tv2Rules.ThoiGianHocToiThieuGiay` = ½ thời lượng bài, từ 20 giây đến 2 phút, tính theo giờ máy chủ từ lúc mở bài → chưa đủ trả 400. Mức tối đa cấu hình bằng `Tv2:LessonMinStudySeconds` (mặc định 120; CI đặt 0 để tắt luật) |
 | GET | `api/academic/combinations` | Tổ hợp của tôi + danh sách môn |
 | POST/DELETE | `api/academic/combinations/{id}/select` | Chọn / bỏ chọn tổ hợp |
 | POST | `api/academic/combinations/{id}/primary` | Đặt tổ hợp chính (luôn chỉ 1 tổ hợp chính) |

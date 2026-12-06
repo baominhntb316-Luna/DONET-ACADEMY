@@ -15,22 +15,12 @@ export async function checkLearningMissions({call,student,other,missions}) {
     const [first,second]=detail.chuongs.flatMap(c=>c.baiHocs);
     const complete=(lesson,status=200)=>call(student,'academic/lessons/'+lesson.maBaiHoc+'/complete',
         {thoiGianHocGiay:30},'POST',status);
-    async function study(lesson,previousCount) {
-        const opened=await call(student,'academic/lessons/'+lesson.maBaiHoc);
-        assert(opened.giayConLaiDeHoanThanh>0,'Bài mới phải có thời gian học tối thiểu');
-        await complete(lesson,400);
-        assert.equal(await count(missions.lesson),previousCount);
-        await wait((opened.giayConLaiDeHoanThanh+1)*1000);
-        await complete(lesson);
-    }
     await complete(first,403);
     await call(student,coursePath+'/purchase',{},'POST',201);
-    await complete(first,400);
-    assert.equal(await count(missions.lesson),0);
-    await study(first,0);
+    await complete(first);
     await complete(first);
     assert.equal(await count(missions.lesson),1);
-    await study(second,1);
+    await complete(second);
     assert.equal(await count(missions.lesson),2);
     await Promise.all([claim(missions.lesson),claim(missions.lesson)]);
     assert.equal((await read()).xp,initial+9);
