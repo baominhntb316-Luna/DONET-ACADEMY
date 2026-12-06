@@ -28,29 +28,27 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     }
 
     [HttpGet, AllowAnonymous]
-    public IActionResult Login() => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : View();
+    public IActionResult Login(string? role = null) => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : OpenAuthPopup("login", role);
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return RedirectToAction(nameof(Login)); }
+        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return OpenAuthPopup("login", request.Role); }
         var result = await api.LoginAsync(request);
-        if (!result.Success) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Login)); }
+        if (!result.Success) { TempData["Error"] = result.Error; return OpenAuthPopup("login", request.Role); }
         return RedirectToAction(nameof(Profile));
     }
     [HttpGet, AllowAnonymous]
-    public async Task<IActionResult> Register()
-    {
-        var result = await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true);
-        if (!result.Success) ViewData["Error"] = result.Error;
-        return View(result.Value ?? new(new(), new(), new()));
-    }
+    public IActionResult Register(string? role = null) => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : OpenAuthPopup("register", role);
+
+    private IActionResult OpenAuthPopup(string mode, string? role = null) =>
+        RedirectToAction("Index", "Home", new { auth = mode, role = role == Tv1Roles.Teacher ? "teacher" : "student" });
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
-        if (!ModelState.IsValid) { TempData["Error"] = "Kiểm tra đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự."; return RedirectToAction(nameof(Register)); }
+        if (!ModelState.IsValid) { TempData["Error"] = "Kiểm tra đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự."; return OpenAuthPopup("register", request.Role); }
         var result = await api.SendAsync<object>(HttpMethod.Post, "api/auth/register", request, anonymous: true);
         TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đăng ký thành công. Hãy đăng nhập." : result.Error;
-        return RedirectToAction(result.Success ? nameof(Login) : nameof(Register));
+        return OpenAuthPopup(result.Success ? "login" : "register", request.Role);
     }
     [HttpGet, Authorize]
     public async Task<IActionResult> Profile()
@@ -65,12 +63,16 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
             var follows = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/following");
             var learning = await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/tv3/me/missions");
             if (learning.Success) ViewBag.Learning = learning.Value;
+            ViewBag.Study = (await api.GetAsync<StudyHistoryDto>("api/profiles/study")).Value;
             ViewBag.Teachers = teachers.Value ?? new List<LookupDto>();
             ViewBag.Following = follows.Value ?? new List<LookupDto>();
-            ViewBag.Premium = (await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/premium/me")).Value;
+            ViewBag.Premium = (await api.SendAsync<PremiumStatusDto>(HttpMethod.Get, "api/premium/me")).Value;
         }
         if (User.IsInRole(Tv1Roles.Teacher))
+        {
             ViewBag.Options = (await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true)).Value;
+            ViewBag.TeacherStatus = (await api.GetAsync<TeacherProfileStatusDto>("api/profiles/teacher/status")).Value;
+        }
         return View(result.Value);
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]
@@ -94,11 +96,25 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
     public Task<IActionResult> Resubmit(TeacherProfileRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/resubmit",request);
     [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Purchase(int packageId, Guid requestId)
+    public async Task<IActionResult> Purchase(int packageId, Guid requestId, bool replaceExisting = false)
     {
-        var result = await api.SendAsync<object>(HttpMethod.Post, "api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId));
-        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã xử lý yêu cầu Premium." : result.Error;
+        var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId,replaceExisting));
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã đăng ký/gia hạn Premium." : result.Error;
+        // Retry khi kết quả không chắc chắn: giữ nguyên mã yêu cầu.
+        if (!result.Success && ((int)result.Status >= 500 || (int)result.Status == 409))
+        {
+            TempData["PremiumRetryPackage"] = packageId;
+            TempData["PremiumRetryId"] = requestId.ToString();
+        }
         return RedirectToAction("Pricing","Home");
+    }
+    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelPremium(CancelPremiumRequest request)
+    {
+        if (!ModelState.IsValid) { TempData["Error"] = "Thông tin gói không hợp lệ."; return RedirectToAction("Pricing", "Home"); }
+        var result = await api.PostAsync<object>("api/premium/cancel", request);
+        TempData[result.Success ? "Success" : "Error"] = result.Success ? "Đã hủy Premium. Bạn đang dùng gói Tiêu chuẩn." : result.Error;
+        return RedirectToAction("Pricing", "Home");
     }
     [HttpGet, Authorize]
     public async Task<IActionResult> Notifications()
@@ -110,14 +126,21 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpGet, Authorize]
     public async Task<IActionResult> NotificationCount()
     {
-        var result = await api.SendAsync<List<NotificationDto>>(HttpMethod.Get, "api/notifications");
-        return result.Success ? Json(new { unread = result.Value?.Count(x => !x.DaDoc) ?? 0 }) : StatusCode((int)result.Status);
+        var result = await api.GetAsync<UnreadCountDto>("api/notifications/unread-count");
+        return result.Success ? Json(result.Value) : StatusCode((int)result.Status);
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]
     public async Task<IActionResult> ReadNotification(int id)
     {
         var result = await api.SendAsync<object>(HttpMethod.Put,$"api/notifications/{id}/read");
         if (!result.Success) TempData["Error"] = result.Error;
+        return RedirectToAction(nameof(Notifications));
+    }
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReadAllNotifications()
+    {
+        var result=await api.PutAsync<object>("api/notifications/read-all");
+        if(!result.Success) TempData["Error"]=result.Error;
         return RedirectToAction(nameof(Notifications));
     }
     [HttpPost, Authorize, ValidateAntiForgeryToken]
@@ -158,7 +181,20 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã đặt lại mật khẩu." : result.Error;
         return result.Success ? RedirectToAction(nameof(Login)) : View(request with { NewPassword="",ConfirmPassword="" });
     }
-    [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
+    [HttpGet, Authorize]
+    public async Task<IActionResult> WalletBalance()
+    {
+        var result = await api.GetAsync<WalletBalanceMiniDto>("api/dashboard/wallet-balance");
+        if (!result.Success || result.Value == null)
+            return Json(new { soDuKhaDung = 0m, soDuDongBang = 0m, ok = false });
+        return Json(new { soDuKhaDung = result.Value.SoDuKhaDung, soDuDongBang = result.Value.SoDuDongBang, ok = true });
+    }
+
+    [HttpGet] public IActionResult Denied()
+    {
+        Response.StatusCode = 403;
+        return View();
+    }
     private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Dữ liệu không hợp lệ."; return RedirectToAction(nameof(Profile)); }

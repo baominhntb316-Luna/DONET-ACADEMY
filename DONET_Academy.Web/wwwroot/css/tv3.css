@@ -51,6 +51,10 @@
 #tv3 .study-help{margin-top:12px;color:var(--muted)}
 #tv3 .recipient-list{max-height:15rem;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 #tv3 .recipient-list label{display:flex;min-height:44px;align-items:center;gap:12px}
+#tv3 .exam-item{padding:8px 0;border-top:1px solid var(--line)}
+#tv3 .exam-item>label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+#tv3 .exam-item>label input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+#tv3 .exam-item-fields:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,10rem));gap:12px}
 #tv3 .task-switch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
 #tv3 .task-switch a{color:var(--accent);padding:10px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;background:white}
 #tv3 .task-switch [aria-current=page]{background:var(--ink);color:white}

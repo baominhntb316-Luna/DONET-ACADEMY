@@ -49,3 +49,8 @@ dotnet run --project DONET_Academy.Web --launch-profile http
 * **Cổng Giáo viên:** `http://localhost:5128/Teacher/Dashboard`
 * **Cổng Quản trị (Admin):** `http://localhost:5128/Admin`
 * **Tài liệu kỹ thuật chi tiết TV1 & nhóm:** xem `docs/TV1_INTEGRATION.md`.
+
+---
+
+## 4. Lưu ý phân hệ Tài chính — Ví VNĐ (TV5)
+* Các thao tác mô phỏng dòng tiền trong `Tv5FinanceController` dùng được khi chạy `Development` với `Tv1:SeedDemo=true` trên cả InMemoryDemo và SQL Server. Khi tắt một trong hai điều kiện, các endpoint mô phỏng trả HTTP 503.

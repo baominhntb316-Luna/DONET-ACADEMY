@@ -22,7 +22,7 @@ public sealed partial class Tv3Controller
     [HttpGet("settings"), Authorize(Roles="Admin")]
     public async Task<IActionResult> Settings() => Ok(new {
         conditions = MissionConditions,
-        templates=await db.MauNhiemVus.Select(x=>new {id=x.MaMauNhiemVu,name=x.TenNhiemVu,x.Condition,reward=x.PhanThuongXP,x.DefaultTarget}).ToListAsync(),
+        templates=await db.MauNhiemVus.Select(x=>new {id=x.MaMauNhiemVu,name=x.TenNhiemVu,x.Condition,reward=x.PhanThuongXP,x.Target,defaultTarget=x.Target}).ToListAsync(),
         levels=await db.CapDos.OrderBy(x=>x.DiemXPToiThieu).Select(x=>new {id=x.MaCapDo,name=x.TenCapDo,threshold=x.DiemXPToiThieu}).ToListAsync(),
         daily=await db.NhiemVuNgays.Where(x=>x.Condition!=null).Select(x=>new {id=x.MaNhiemVuNgay,name=x.ScheduledName??x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,target=x.SoLuongYeuCau,x.Reward,
             progress=x.TienDoNhiemVus.Select(p=>new {student=p.HoSoHocSinh!.NguoiDung!.HoTen,count=p.TienDoHienTai,claimed=p.DaNhanThuong})}).ToListAsync()});
@@ -30,7 +30,11 @@ public sealed partial class Tv3Controller
     [HttpPost("templates"), HttpPut("templates/{id:int}"), Authorize(Roles="Admin")]
     public async Task<IActionResult> Template(TemplateInput input,int? id=null)
     {
-        if (input.DefaultTarget is < 1)
+        // Older TV3 clients send defaultTarget. Both names refer to one persisted target.
+        if (input.Target.HasValue && input.DefaultTarget.HasValue && input.Target != input.DefaultTarget)
+            return BadRequest(new { message = "Hai giá trị mục tiêu của mẫu không khớp." });
+        var target = input.Target ?? input.DefaultTarget;
+        if (target is < 1)
             return BadRequest(new { message = "Số lần cần hoàn thành của mẫu phải là số nguyên dương." });
         if(!MissionConditions.Any(c => c.Id == input.Condition) || string.IsNullOrWhiteSpace(input.Name) ||
             input.Name.Length>150 || input.Reward is <1 or >100000) return BadRequest();
@@ -43,9 +47,9 @@ public sealed partial class Tv3Controller
             foreach(var daily in legacy) daily.ScheduledName=row.TenNhiemVu;
         }
         row.TenNhiemVu=input.Name; row.Condition=input.Condition; row.PhanThuongXP=input.Reward;
-        if (input.DefaultTarget.HasValue) row.DefaultTarget = input.DefaultTarget.Value;
+        if (target.HasValue) row.Target = target.Value;
         await db.SaveChangesAsync();
-        return Ok(new {id=row.MaMauNhiemVu,name=row.TenNhiemVu,row.Condition,reward=row.PhanThuongXP,row.DefaultTarget});
+        return Ok(new {id=row.MaMauNhiemVu,name=row.TenNhiemVu,row.Condition,reward=row.PhanThuongXP,row.Target,defaultTarget=row.Target});
     }
 
     [HttpPost("daily"), Authorize(Roles="Admin")]
@@ -59,7 +63,7 @@ public sealed partial class Tv3Controller
             return BadRequest(new { message = "Số lần cần hoàn thành trong ngày phải là số nguyên dương." });
         var day=input.Day.ToDateTime(TimeOnly.MinValue);
         if(await db.NhiemVuNgays.AnyAsync(x=>x.MaMauNhiemVu==input.TemplateId && x.NgayApDung==day)) return Conflict();
-        var row=new NhiemVuNgay {MaMauNhiemVu=input.TemplateId,NgayApDung=day,SoLuongYeuCau=input.Target ?? template.DefaultTarget,
+        var row=new NhiemVuNgay {MaMauNhiemVu=input.TemplateId,NgayApDung=day,SoLuongYeuCau=input.Target ?? template.Target,
             ScheduledName=template.TenNhiemVu,Condition=template.Condition,Reward=template.PhanThuongXP};
         db.Add(row); await db.SaveChangesAsync(); return Ok(new {id=row.MaNhiemVuNgay});
     }
@@ -104,7 +108,7 @@ public sealed partial class Tv3Controller
         var day=MissionProgressService.VietnameseDay(DateTime.UtcNow);
         var rows=await db.NhiemVuNgays.Where(x=>x.Condition!=null && (x.NgayApDung==day ||
             x.TienDoNhiemVus.Any(p=>p.MaHoSoHocSinh==student))).OrderByDescending(x=>x.NgayApDung)
-            .Select(x=>new {id=x.MaNhiemVuNgay,name=x.ScheduledName??x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,target=x.SoLuongYeuCau,x.Reward,
+            .Select(x=>new {id=x.MaNhiemVuNgay,name=x.ScheduledName??x.MauNhiemVu!.TenNhiemVu,day=x.NgayApDung,pastDay=x.NgayApDung<day,target=x.SoLuongYeuCau,x.Reward,
                 count=x.TienDoNhiemVus.Where(p=>p.MaHoSoHocSinh==student).Select(p=>p.TienDoHienTai).FirstOrDefault(),
                 claimed=x.TienDoNhiemVus.Any(p=>p.MaHoSoHocSinh==student && p.DaNhanThuong)}).ToListAsync();
         return Ok(new {xp=profile.DiemXP,level=profile.CapDo?.TenCapDo,missions=rows});

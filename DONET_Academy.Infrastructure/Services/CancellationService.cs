@@ -32,13 +32,19 @@ public sealed class CancellationService(
         }
     }
 
+    private static DateTime AsUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
+    private static DateTime? AsUtc(DateTime? dt) =>
+        dt.HasValue ? AsUtc(dt.Value) : null;
+
     private static CancelPolicyDto MapPolicy(ChinhSachHuy p) => new(
         p.MaChinhSachHuy,
         p.TenChinhSach,
         p.SoGioTruocBuoiHoc,
         p.TiLeHoanTien,
         p.MoTa,
-        p.HieuLucTu,
+        AsUtc(p.HieuLucTu),
         p.TrangThai);
 
     private async Task<CancellationDto> MapCancellationAsync(YeuCauHuyBuoi y, CancellationToken ct)
@@ -58,15 +64,15 @@ public sealed class CancellationService(
             d.HoSoHocSinh?.NguoiDung?.HoTen ?? "Học sinh",
             slot?.HoSoGiaoVien?.NguoiDung?.HoTen ?? "Giáo viên",
             requesterName,
-            slot?.ThoiGianBatDau ?? d.ThoiGianDat,
-            y.ThoiGianHuy,
+            AsUtc(slot?.ThoiGianBatDau ?? d.ThoiGianDat),
+            AsUtc(y.ThoiGianHuy),
             y.LyDoHuy,
             d.GiaTien,
             y.SoTienDuocHoan,
             y.DungHan,
             y.TrangThai.ToString(),
             y.HoanTien != null && y.HoanTien.TrangThai,
-            y.HoanTien?.NgayHoanTien);
+            AsUtc(y.HoanTien?.NgayHoanTien));
     }
 
     public async Task<CancelPolicyDto> GetActivePolicyAsync(CancellationToken ct = default)
@@ -84,13 +90,21 @@ public sealed class CancellationService(
 
     public async Task<Tv4ServiceResult<CancelPolicyDto>> UpdatePolicyAsync(UpdateCancelPolicyRequest request, CancellationToken ct = default)
     {
+        var tenChinhSach = (request.TenChinhSach ?? string.Empty).Trim();
+        if (tenChinhSach.Length < 3)
+            return Tv4ServiceResult<CancelPolicyDto>.Fail("Tên chính sách hủy tối thiểu 3 ký tự.", 400);
+        // WalletService (TV5) chỉ hỗ trợ hoàn toàn bộ khoản tạm giữ hoặc không hoàn (quyết toán cho GV).
+        // Tỉ lệ lẻ (vd 0.5) sẽ làm mọi lần duyệt hủy đúng hạn thất bại → chặn ngay tại đây.
+        if (request.TiLeHoanTien is not (0.0 or 1.0))
+            return Tv4ServiceResult<CancelPolicyDto>.Fail("Tỷ lệ hoàn tiền chỉ hỗ trợ 1 (hoàn 100%) hoặc 0 (không hoàn).", 400);
+
         var oldPolicies = await db.ChinhSachHuys.Where(x => x.TrangThai).ToListAsync(ct);
         foreach (var old in oldPolicies)
             old.TrangThai = false;
 
         var newPolicy = new ChinhSachHuy
         {
-            TenChinhSach = request.TenChinhSach.Trim(),
+            TenChinhSach = tenChinhSach,
             SoGioTruocBuoiHoc = request.SoGioTruocBuoiHoc,
             TiLeHoanTien = request.TiLeHoanTien,
             MoTa = request.MoTa?.Trim(),
@@ -105,12 +119,17 @@ public sealed class CancellationService(
 
     public async Task<Tv4ServiceResult<CancellationDto>> RequestCancellationAsync(int maNguoiDung, string role, CreateCancellationRequest request, CancellationToken ct = default)
     {
+        var lyDoHuy = (request.LyDoHuy ?? string.Empty).Trim();
+        if (lyDoHuy.Length < 5)
+            return Tv4ServiceResult<CancellationDto>.Fail("Vui lòng nhập lý do hủy buổi học (tối thiểu 5 ký tự).", 400);
+
         var booking = await db.DatLichs
             .Include(d => d.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
             .Include(d => d.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
             .Include(d => d.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
             .Include(d => d.ChinhSachHuy)
             .Include(d => d.YeuCauHuyBuoi)
+            .Include(d => d.PhienHoc1V1)
             .FirstOrDefaultAsync(d => d.MaDatLich == request.MaDatLich, ct);
 
         if (booking == null)
@@ -121,15 +140,18 @@ public sealed class CancellationService(
         if (!isStudent && !isTeacher && role != Tv1Roles.Admin)
             return Tv4ServiceResult<CancellationDto>.Fail("Bạn không có quyền gửi yêu cầu hủy lịch học này.", 403);
 
-        if (booking.TrangThai == TrangThaiDatLich.HoanThanh || booking.TrangThai == TrangThaiDatLich.DaHuy)
+        if (booking.TrangThai == TrangThaiDatLich.HoanThanh ||
+            booking.TrangThai == TrangThaiDatLich.DaHuy ||
+            booking.PhienHoc1V1?.DaHoanThanhNghiemThu == true)
             return Tv4ServiceResult<CancellationDto>.Fail("Buổi học đã hoàn thành hoặc đã hủy trước đó.", 400);
 
-        if (booking.YeuCauHuyBuoi != null)
-            return Tv4ServiceResult<CancellationDto>.Fail("Buổi học này đã có yêu cầu hủy đang được xử lý.", 409);
+        if (booking.YeuCauHuyBuoi != null &&
+            booking.YeuCauHuyBuoi.TrangThai is TrangThaiYeuCauHuy.ChoDuyet or TrangThaiYeuCauHuy.DaDuyet)
+            return Tv4ServiceResult<CancellationDto>.Fail("Buổi học này đã có yêu cầu hủy đang được xử lý hoặc đã được duyệt.", 409);
 
         var slotStart = booking.LichRanhGiaoVien?.ThoiGianBatDau ?? booking.ThoiGianDat;
         var now = DateTime.UtcNow;
-        if (slotStart <= now)
+        if (isStudent && !isTeacher && role != Tv1Roles.Admin && slotStart <= now)
             return Tv4ServiceResult<CancellationDto>.Fail("Không thể gửi yêu cầu hủy khi buổi học đã bắt đầu.", 400);
 
         var policy = booking.ChinhSachHuy ?? await db.ChinhSachHuys
@@ -137,37 +159,72 @@ public sealed class CancellationService(
             .OrderByDescending(x => x.HieuLucTu)
             .FirstOrDefaultAsync(ct) ?? new ChinhSachHuy();
 
-        // Nếu giáo viên chủ động hủy, học sinh luôn được hoàn 100%; nếu học sinh hủy, áp dụng mốc policy (mặc định 48h)
-        bool dungHan = isTeacher || policy.DuDieuKienHoan(slotStart, now);
-        double tiLeHoan = isTeacher ? 1.0 : (dungHan ? policy.TiLeHoanTien : 0.0);
+        // Nếu giáo viên hoặc Admin chủ động hủy, học sinh luôn được hoàn 100%; nếu học sinh hủy, áp dụng mốc policy (mặc định 48h)
+        bool dungHan = isTeacher || role == Tv1Roles.Admin || policy.DuDieuKienHoan(slotStart, now);
+        double tiLeHoan = (isTeacher || role == Tv1Roles.Admin) ? 1.0 : (dungHan ? policy.TiLeHoanTien : 0.0);
         var refundAmount = Math.Round(booking.GiaTien * (decimal)tiLeHoan, 0, MidpointRounding.AwayFromZero);
 
-        // Phương án A (chuẩn UML 3.7 & 5.3): Tạo YeuCauHuyBuoi ở trạng thái ChoDuyet để Admin xét duyệt
-        var yc = new YeuCauHuyBuoi
+        // Phương án A (chuẩn UML 3.7 & 5.3): Tạo hoặc tái sử dụng (nếu trước đó bị TuChoi) YeuCauHuyBuoi ở trạng thái ChoDuyet
+        YeuCauHuyBuoi yc;
+        if (booking.YeuCauHuyBuoi != null)
         {
-            MaDatLich = booking.MaDatLich,
-            MaNguoiDungHuy = maNguoiDung,
-            ThoiGianHuy = now,
-            LyDoHuy = request.LyDoHuy.Trim(),
-            SoTienDuocHoan = refundAmount,
-            DungHan = dungHan,
-            TrangThai = TrangThaiYeuCauHuy.ChoDuyet,
-            DaDuyet = false
-        };
+            yc = booking.YeuCauHuyBuoi;
+            yc.MaNguoiDungHuy = maNguoiDung;
+            yc.ThoiGianHuy = now;
+            yc.LyDoHuy = lyDoHuy;
+            yc.SoTienDuocHoan = refundAmount;
+            yc.DungHan = dungHan;
+            yc.TrangThai = TrangThaiYeuCauHuy.ChoDuyet;
+            yc.DaDuyet = false;
+            yc.NguoiDuyet = null;
+        }
+        else
+        {
+            yc = new YeuCauHuyBuoi
+            {
+                MaDatLich = booking.MaDatLich,
+                MaNguoiDungHuy = maNguoiDung,
+                ThoiGianHuy = now,
+                LyDoHuy = lyDoHuy,
+                SoTienDuocHoan = refundAmount,
+                DungHan = dungHan,
+                TrangThai = TrangThaiYeuCauHuy.ChoDuyet,
+                DaDuyet = false
+            };
+            db.YeuCauHuyBuois.Add(yc);
+        }
 
-        db.YeuCauHuyBuois.Add(yc);
         await db.SaveChangesAsync(ct);
 
         // Thông báo cho đối tác (giáo viên hoặc học sinh) và các Admin
-        var counterpartyId = isStudent
-            ? booking.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung ?? 0
-            : booking.HoSoHocSinh?.MaNguoiDung ?? 0;
+        var studentUserId = booking.HoSoHocSinh?.MaNguoiDung ?? 0;
+        var teacherUserId = booking.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung ?? 0;
+        var subjectName = booking.LichRanhGiaoVien?.MonHoc?.TenMonHoc;
 
-        if (counterpartyId > 0)
+        if (!isStudent && !isTeacher)
         {
-            await SafeNotifyAsync(counterpartyId,
-                "Có yêu cầu hủy buổi học 1-1 mới",
-                $"Buổi học #{booking.MaDatLich} ({booking.LichRanhGiaoVien?.MonHoc?.TenMonHoc}) vừa có yêu cầu hủy và đang chờ Admin xét duyệt.");
+            if (studentUserId > 0 && studentUserId != maNguoiDung)
+            {
+                await SafeNotifyAsync(studentUserId,
+                    "Có yêu cầu hủy buổi học 1-1 mới",
+                    $"Buổi học #{booking.MaDatLich} ({subjectName}) vừa có yêu cầu hủy và đang chờ Admin xét duyệt.");
+            }
+            if (teacherUserId > 0 && teacherUserId != maNguoiDung)
+            {
+                await SafeNotifyAsync(teacherUserId,
+                    "Có yêu cầu hủy buổi học 1-1 mới",
+                    $"Buổi học #{booking.MaDatLich} ({subjectName}) vừa có yêu cầu hủy và đang chờ Admin xét duyệt.");
+            }
+        }
+        else
+        {
+            var counterpartyId = isStudent ? teacherUserId : studentUserId;
+            if (counterpartyId > 0)
+            {
+                await SafeNotifyAsync(counterpartyId,
+                    "Có yêu cầu hủy buổi học 1-1 mới",
+                    $"Buổi học #{booking.MaDatLich} ({subjectName}) vừa có yêu cầu hủy và đang chờ Admin xét duyệt.");
+            }
         }
 
         var adminRoleId = await db.VaiTros
@@ -239,6 +296,10 @@ public sealed class CancellationService(
             return Tv4ServiceResult<CancellationDto>.Fail("Không tìm thấy yêu cầu hủy buổi học.", 404);
         if (yc.TrangThai != TrangThaiYeuCauHuy.ChoDuyet)
             return Tv4ServiceResult<CancellationDto>.Fail("Yêu cầu hủy này đã được xử lý trước đó.", 409);
+        if (yc.DatLich.TrangThai == TrangThaiDatLich.HoanThanh ||
+            yc.DatLich.TrangThai == TrangThaiDatLich.DaHuy ||
+            yc.DatLich.PhienHoc1V1?.DaHoanThanhNghiemThu == true)
+            return Tv4ServiceResult<CancellationDto>.Fail("Buổi học đã hoàn thành nghiệm thu hoặc đã bị hủy trước đó, không thể xử lý yêu cầu hủy này.", 409);
 
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
@@ -253,6 +314,39 @@ public sealed class CancellationService(
 
             if (request.Approve)
             {
+                // Xử lý dòng tiền TRƯỚC khi đổi trạng thái: In-Memory (chế độ demo) không có transaction,
+                // nếu đổi trạng thái trước mà ví lỗi thì yêu cầu kẹt ở DaDuyet, lịch đã hủy nhưng chưa hoàn tiền.
+                WalletOperationResult walletRes;
+                if (yc.SoTienDuocHoan > 0)
+                {
+                    walletRes = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, yc.SoTienDuocHoan, ct);
+                }
+                else
+                {
+                    // Hủy sát giờ (<48h, hoàn 0đ): Giải phóng Escrow đền bù cho giáo viên theo quyết toán
+                    walletRes = await walletService.QuyetToanBuoiHocAsync(booking.MaDatLich, ct);
+                }
+
+                if (!walletRes.Success)
+                {
+                    if (tx != null) await tx.RollbackAsync(ct);
+                    return Tv4ServiceResult<CancellationDto>.Fail($"Lỗi xử lý dòng tiền hoàn/đền bù: {walletRes.Message}", 400);
+                }
+
+                if (yc.SoTienDuocHoan == 0 &&
+                    yc.HoanTien == null &&
+                    !await db.HoanTiens.AnyAsync(h => h.MaYeuCauHuy == yc.MaYeuCauHuy, ct))
+                {
+                    db.HoanTiens.Add(new HoanTien
+                    {
+                        MaYeuCauHuy = yc.MaYeuCauHuy,
+                        MaGiaoDichVi = null,
+                        SoTienHoan = 0,
+                        NgayHoanTien = DateTime.UtcNow,
+                        TrangThai = true
+                    });
+                }
+
                 yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
                 yc.DaDuyet = true;
                 yc.NguoiDuyet = adminUserId;
@@ -271,24 +365,6 @@ public sealed class CancellationService(
                     booking.PhienHoc1V1.TrangThai = TrangThaiPhienHoc.VangMat;
 
                 await db.SaveChangesAsync(ct);
-
-                WalletOperationResult walletRes;
-                if (yc.SoTienDuocHoan > 0)
-                {
-                    walletRes = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, yc.SoTienDuocHoan, ct);
-                }
-                else
-                {
-                    // Hủy sát giờ (<48h, hoàn 0đ): Giải phóng Escrow đền bù cho giáo viên theo quyết toán
-                    walletRes = await walletService.QuyetToanBuoiHocAsync(booking.MaDatLich, ct);
-                }
-
-                if (!walletRes.Success)
-                {
-                    if (tx != null) await tx.RollbackAsync(ct);
-                    return Tv4ServiceResult<CancellationDto>.Fail($"Lỗi xử lý dòng tiền hoàn/đền bù: {walletRes.Message}", 400);
-                }
-
                 if (tx != null) await tx.CommitAsync(ct);
 
                 if (studentUserId > 0)

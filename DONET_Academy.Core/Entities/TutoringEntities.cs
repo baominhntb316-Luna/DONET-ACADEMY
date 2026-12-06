@@ -72,6 +72,7 @@ namespace DONET_Academy.Core.Entities
 
         public TrangThaiDatLich TrangThai { get; set; } = TrangThaiDatLich.DaDat;
         public int? NguoiHuy { get; set; }
+        [Timestamp] public byte[]? RowVersion { get; set; }
 
         public virtual PhienHoc1V1? PhienHoc1V1 { get; set; }
         public virtual KhoanTamGiu? KhoanTamGiu { get; set; }

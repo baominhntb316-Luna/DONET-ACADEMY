@@ -1,0 +1,10 @@
+@model DONET_Academy.Core.Contracts.LedgerDetailDto
+@{ ViewData["Title"] = "Chi tiết giao dịch"; }
+<div class="container-fluid px-4"><h1>Giao dịch ví #@Model.Ledger.MaGiaoDichVi</h1>
+<dl><dt>Ví</dt><dd>@Model.Ledger.MaViTien</dd><dt>Loại</dt><dd>@Model.Ledger.LoaiGiaoDich</dd><dt>Số tiền</dt><dd>@Model.Ledger.SoTien.ToString("N0")</dd><dt>Số dư trước / sau</dt><dd>@Model.Ledger.SoDuTruoc.ToString("N0") / @Model.Ledger.SoDuSau.ToString("N0")</dd><dt>Ngày</dt><dd>@Model.Ledger.NgayTao</dd><dt>Trạng thái</dt><dd>@Model.Ledger.TrangThai</dd><dt>Mô tả</dt><dd>@Model.Ledger.MoTa</dd></dl>
+@if (Model.Payment is { } p) { <h2>Thanh toán</h2><p>#@p.MaGiaoDichThanhToan — @p.MaGiaoDichNgoai — @p.PhuongThuc — @p.SoTien.ToString("N0") — @p.TrangThai</p> }
+@if (Model.Course is { } c) { <h2>Khóa học</h2><p>#@c.MaKhoaHoc — @c.TenKhoaHoc — Giá khóa học hiện tại: @c.GiaTien.ToString("N0")</p> }
+@if (Model.Booking is { } b) { <h2>Đặt lịch</h2><p>#@b.MaDatLich — @b.GiaTien.ToString("N0") — @b.ThoiGianDat — @b.TrangThai</p> }
+@if (Model.Refund is { } r) { <h2>Hoàn tiền</h2><p>#@r.MaYeuCauHuy — đặt lịch #@r.MaDatLich — @r.SoTienDuocHoan.ToString("N0") — @r.TrangThai</p> }
+@if (Model.Payout is { } w) { <h2>Rút tiền</h2><p>#@w.MaLenhRut — @w.SoTien.ToString("N0") — @w.NgayYeuCau — @w.TrangThai</p> }
+</div>

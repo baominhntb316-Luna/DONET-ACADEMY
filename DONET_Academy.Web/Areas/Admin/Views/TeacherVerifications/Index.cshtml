@@ -3,7 +3,7 @@
     ViewData["Title"] = "Phê Duyệt Hồ Sơ Giáo Viên";
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Phê Duyệt Hồ Sơ &amp; Môn Dạy Giáo Viên</h2>
@@ -57,10 +57,25 @@
                                             @foreach (var s in t.SubjectReviews)
                                             {
                                                 <div class="d-flex flex-wrap align-items-center gap-2 p-2 bg-light rounded-3 border">
-                                                    <span class="small fw-semibold text-dark">@s.Name</span>
+                                                    <span class="small fw-semibold text-dark">@s.Name · @s.Qualification</span>
                                                     @if (s.Status == "DaDuyet")
                                                     {
                                                         <span class="badge bg-success-subtle text-success border border-success-subtle small">Đã duyệt</span>
+                                                        @if (t.Status == "DaDuyet")
+                                                        {
+                                                            <details class="w-100">
+                                                                <summary class="small text-danger">Thu hồi môn dạy</summary>
+                                                                <form action="/Admin/TeacherVerifications/ReviewSubject" method="post" class="d-grid gap-1 mt-2" onsubmit="return confirm('Thu hồi quyền dạy môn này?')">
+                                                                    @Html.AntiForgeryToken()
+                                                                    <input type="hidden" name="id" value="@t.Id" />
+                                                                    <input type="hidden" name="subjectId" value="@s.Id" />
+                                                                    <input type="hidden" name="approve" value="false" />
+                                                                    <input type="hidden" name="revoke" value="true" />
+                                                                    <input name="reason" class="form-control form-control-sm" placeholder="Lý do thu hồi" maxlength="500" required />
+                                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Xác nhận thu hồi</button>
+                                                                </form>
+                                                            </details>
+                                                        }
                                                     }
                                                     else if (s.Status == "TuChoi")
                                                     {
@@ -104,7 +119,7 @@
                                             }
                                             @if (t.RetryAfter.HasValue)
                                             {
-                                                <div class="small text-muted">Nộp lại sau: @t.RetryAfter.Value.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                                                <div class="small text-muted">Nộp lại sau: @t.RetryAfter.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</div>
                                             }
                                         </div>
                                     }
@@ -118,13 +133,30 @@
                                     {
                                         <button type="button"
                                                 class="btn-donet py-1 px-3 small"
-                                                onclick="openTeacherReviewModal(@t.Id, '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.HoTen)', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.BangCap ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.UrlHoSo ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(string.Join(", ", t.Subjects))')">
+                                                onclick="openTeacherReviewModal(@t.Id, '@(t.RowVersion == null ? "initial" : Convert.ToBase64String(t.RowVersion))', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.HoTen)', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.BangCap ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.UrlHoSo ?? "")', '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(string.Join(", ", t.Subjects))')">
                                             Xem &amp; Phê Duyệt
                                         </button>
                                     }
+                                    else if (t.Status == "DaDuyet")
+                                    {
+                                        <details>
+                                            <summary class="small text-danger fw-semibold">Hủy duyệt hồ sơ</summary>
+                                            <form action="/Admin/TeacherVerifications/Review" method="post" class="d-grid gap-2 mt-2" onsubmit="return confirm('Thu hồi quyền giảng dạy của giáo viên này? Các lịch đang giữ tiền sẽ được xử lý hủy và hoàn tiền.')">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@t.Id" />
+                                                <input type="hidden" name="version" value="@(t.RowVersion == null ? "initial" : Convert.ToBase64String(t.RowVersion))" />
+                                                <input type="hidden" name="approve" value="false" />
+                                                <input type="hidden" name="revoke" value="true" />
+                                                <textarea name="reason" class="form-control form-control-sm" maxlength="500" placeholder="Lý do thu hồi" required></textarea>
+                                                <label class="small">Số ngày trước khi nộp lại</label>
+                                                <input type="number" name="retryDays" class="form-control form-control-sm" min="1" max="365" value="7" required />
+                                                <button type="submit" class="btn btn-sm btn-danger">Xác nhận hủy duyệt</button>
+                                            </form>
+                                        </details>
+                                    }
                                     else
                                     {
-                                        <span class="small text-muted">Đã hoàn tất xét duyệt</span>
+                                        <span class="small text-muted">Chờ giáo viên nộp lại hồ sơ</span>
                                     }
                                 </td>
                             </tr>
@@ -167,7 +199,7 @@
                         </div>
                         <form method="post" action="/Admin/TeacherVerifications/Review">
                             @Html.AntiForgeryToken()
-                            <input type="hidden" name="id" id="approveTeacherId" />
+                            <input type="hidden" name="id" id="approveTeacherId" /><input type="hidden" name="version" />
                             <input type="hidden" name="approve" value="true" />
                             <button type="submit" class="btn btn-donet-gold w-100 py-2 fw-bold shadow-sm">Phê Duyệt (Approve)</button>
                         </form>
@@ -178,7 +210,7 @@
                 <div class="col-md-7">
                     <form method="post" action="/Admin/TeacherVerifications/Review" class="p-3 rounded-3 border h-100">
                         @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" id="rejectTeacherId" />
+                        <input type="hidden" name="id" id="rejectTeacherId" /><input type="hidden" name="version" />
                         <input type="hidden" name="approve" value="false" />
                         <h6 class="fw-bold text-danger mb-2">Từ chối hồ sơ</h6>
                         <div class="mb-2">
@@ -199,10 +231,11 @@
 
 @section Scripts {
     <script>
-        function openTeacherReviewModal(id, name, degree, url, subjects) {
+        function openTeacherReviewModal(id, version, name, degree, url, subjects) {
             document.getElementById('verifyTeacherName').textContent = name;
             document.getElementById('verifyTeacherDegree').textContent = degree || 'Chưa cung cấp';
             document.getElementById('verifyTeacherSubjects').textContent = subjects || 'Chưa chọn môn';
+            document.querySelectorAll('#verifyModal [name="version"]').forEach(input => input.value = version);
             document.getElementById('approveTeacherId').value = id;
             document.getElementById('rejectTeacherId').value = id;
 

@@ -45,6 +45,15 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   };
 
+  // Tự động đưa mọi Bootstrap 5 Modal (kể cả mở qua data-bs-toggle="modal") lên trực tiếp dưới <body>
+  // Tránh bị kẹt stacking context sau .modal-backdrop (z-index 1050)
+  document.addEventListener('show.bs.modal', function (e) {
+    const modal = e.target;
+    if (modal && modal.parentElement !== document.body) {
+      document.body.appendChild(modal);
+    }
+  });
+
   // Dọn dẹp backdrop an toàn khi bất kỳ modal nào đóng
   document.addEventListener('hidden.bs.modal', function () {
     if (!document.querySelector('.modal.show')) {
@@ -69,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
     toast.style.cssText = `
       background:#FFFFFF;
       border:1px solid #E6DDCF;
-      border-left:4px solid ${type === 'success' ? '#10B981' : (type === 'error' ? '#EF4444' : '#FA7E0A')};
+      border-left:4px solid ${type === 'success' ? '#10B981' : ((type === 'error' || type === 'danger') ? '#EF4444' : '#FA7E0A')};
       box-shadow:0 12px 32px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.04);
       border-radius:14px;
       padding:14px 20px;
@@ -233,9 +242,9 @@ document.addEventListener('DOMContentLoaded', function () {
       speechBubble.classList.add('bubble-hidden');
     } else {
       const speechLines = [
-        'Học cùng tớ nhé! ✨',
-        'Đăng nhập ngay bạn ơi! 🐥',
-        'Chinh phục điểm 10 THPT! 🚀'
+        'Học cùng tớ nhé!',
+        'Đăng nhập ngay bạn ơi!',
+        'Chinh phục điểm 10 THPT!'
       ];
       let lineIdx = 0;
       setInterval(() => {
@@ -322,7 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
       heroRig.dataset.isClicked = 'true';
       heroRig.classList.remove('mascot-waving', 'mascot-shy', 'oriole-body-bounce');
       heroRig.classList.add('oriole-fly-zoom');
-      showToast('Bé Chim Hoàng Anh vỗ cánh bay dẫn đường bạn đến Trợ Lý AI Tutor 24/7! ✨', 'info');
+      showToast('Bé Chim Hoàng Anh dẫn đường bạn đến Trợ Lý AI Tutor 24/7!', 'info');
       setTimeout(() => {
         window.location.href = '/Student/AiTutor';
       }, 700);

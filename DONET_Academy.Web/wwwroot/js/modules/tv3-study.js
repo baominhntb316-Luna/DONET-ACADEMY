@@ -349,11 +349,21 @@ async function bank() {
     const difficulty=select(qbox,'Mức độ',['Nhận biết','Thông hiểu','Vận dụng','Vận dụng cao'].map((name,i)=>({id:i+1,name})));
     difficulty.value=2;
     const image=field(qbox,'Đường dẫn ảnh HTTPS (tùy chọn)','url');
-    const opts=['A','B','C','D'].map(c=>field(qbox,'Lựa chọn '+c));
+    const kind=select(qbox,'Loại câu hỏi',[{id:'choice',name:'Trắc nghiệm bốn lựa chọn'},{id:'boolean',name:'Đúng / Sai'}]);
+    const choiceFields=el('div',null,qbox);
+    const opts=['A','B','C','D'].map(c=>field(choiceFields,'Lựa chọn '+c));
     const correct=select(qbox,'Đáp án đúng',['A','B','C','D'].map((name,id)=>({id,name})));
     const explanation=field(qbox,'Giải thích','textarea');
+    function showKind(){
+        const binary=kind.value==='boolean';
+        choiceFields.hidden=binary;
+        [...correct.options].forEach((o,i)=>{o.hidden=binary && i>1;o.disabled=o.hidden;o.textContent=binary?(['Đúng','Sai'][i]??''):['A','B','C','D'][i];});
+        if(binary && +correct.value>1) correct.value=0;
+    }
+    kind.onchange=showKind;
     qsel.onchange=()=>{
         const q=questions.find(x=>x.id===+qsel.value);
+        kind.value=q?.kind??'choice'; showKind();
         text.value=q?.text??''; explanation.value=q?.explanation??'';
         difficulty.value=q?.difficulty??2; image.value=q?.image??''; archive.disabled=!q;
         if(q?.subjectId) subject.value=q.subjectId;
@@ -361,7 +371,7 @@ async function bank() {
         correct.value=q?Math.max(0,q.options.findIndex(o=>o.correct)):0;
     };
     button(qbox,'Lưu câu hỏi',()=>saved('questions'+(+qsel.value?'/'+qsel.value:''),{subjectId:+subject.value,text:text.value,
-        options:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value,
+        kind:kind.value,options:kind.value==='boolean'?['Đúng','Sai']:opts.map(o=>o.value),correct:+correct.value,explanation:explanation.value,difficulty:+difficulty.value,image:image.value,
         revision:questions.find(q=>q.id===+qsel.value)?.revision},!!+qsel.value));
     const archive=button(qbox,'Lưu trữ câu hỏi',()=>{
         if(confirm('Ngừng dùng câu hỏi này trong đề mới? Các lượt thi cũ vẫn xem được.'))
@@ -372,6 +382,8 @@ async function bank() {
     const editor=el('fieldset',null,box);
     const pick=select(editor,'Đề',[{id:0,name:'Tạo mới'},...exams.map(x=>({id:x.id,name:x.title}))]);
     const title=field(editor,'Tên đề'), course=select(editor,'Môn',subjects), minutes=field(editor,'Số phút','number',45), max=field(editor,'Điểm tối đa','number',10);
+    title.required=true; title.maxLength=200;
+    minutes.min='1'; minutes.max='1440'; minutes.required=true;
     max.min='0.01'; max.max='1000'; max.step='0.01'; max.required=true;
     const questionList=el('div',null,editor);
     let items=[];
@@ -379,13 +391,24 @@ async function bank() {
         questionList.replaceChildren();
         const available=questions.filter(q=>q.subjectId===+course.value);
         el('p',available.length
-            ? 'Điền thứ tự để chọn câu. Để trống nếu bỏ qua. Các câu có cùng trọng số được chia điểm bằng nhau.'
+            ? 'Tích vào câu muốn đưa vào đề. Bạn có thể đổi thứ tự và trọng số để chia điểm.'
             : 'Môn này chưa có câu hỏi. Bạn có thể thêm câu ở phần Biên soạn câu hỏi phía trên.',questionList);
         items=available.map(q=>{
-            const line=el('div',q.text,questionList); line.className='border-top py-2';
+            const line=el('div',null,questionList); line.className='exam-item';
+            const label=el('label',null,line);
+            const include=el('input',null,label); include.type='checkbox';
+            el('span',q.text,label);
             const index=exam?.items.findIndex(item=>item.questionId===q.id)??-1;
-            return {q,order:field(line,'Thứ tự','number',index<0?'':index+1),
-                weight:field(line,'Trọng số','number',exam?.items[index]?.weight??1)};
+            include.checked=index>=0;
+            const fields=el('div',null,line); fields.className='exam-item-fields'; fields.hidden=!include.checked;
+            const order=field(fields,'Thứ tự','number',index<0?'':index+1);
+            const weight=field(fields,'Trọng số','number',exam?.items[index]?.weight??1);
+            order.required=weight.required=true; order.min='1'; weight.min='0'; weight.max='1000'; weight.step='any';
+            include.onchange=()=>{
+                fields.hidden=!include.checked;
+                order.value=include.checked?1+Math.max(0,...items.map(i=>+i.order.value)):'';
+            };
+            return {q,include,order,weight};
         });
     }
     function selectExam() {
@@ -400,8 +423,12 @@ async function bank() {
         status.textContent=unavailable?'Đề có câu không còn khả dụng. Hãy chọn câu thay thế và lưu lại.':'';
     }
     button(editor,'Lưu đề nháp',async()=>{
-        if(!max.reportValidity()) return;
-        const picked=items.filter(i=>i.order.value).sort((a,b)=>a.order.value-b.order.value);
+        if(!title.reportValidity() || !minutes.reportValidity() || !max.reportValidity()) return;
+        const picked=items.filter(i=>i.include.checked).sort((a,b)=>a.order.value-b.order.value);
+        for(const item of picked) {
+            if(!item.order.reportValidity() || !item.weight.reportValidity()) return;
+            if(item.weight.valueAsNumber<=0) {item.weight.focus();throw Error('Trọng số phải lớn hơn 0.');}
+        }
         if(new Set(picked.map(i=>+i.order.value)).size!==picked.length || picked.some(i=>!Number.isInteger(+i.order.value) || +i.order.value<=0)) throw Error('Thứ tự phải là số nguyên dương và khác nhau.');
         const draft={title:title.value.trim(),subjectId:+course.value,minutes:+minutes.value,
             maxScore:+max.value,items:picked.map(i=>({questionId:i.q.id,weight:+i.weight.value}))};
@@ -439,10 +466,12 @@ async function settings() {
     const defaultTarget=field(box,'Số lần cần hoàn thành mặc định','number',1);
     defaultTarget.min='1'; defaultTarget.max='2147483647'; defaultTarget.required=true;
     const reward=field(box,'XP thưởng','number',20);
+    name.required=true; name.maxLength=150;
+    reward.required=true; reward.min='1'; reward.max='100000';
     button(box,'Lưu mẫu',async()=>{
-        if(!defaultTarget.reportValidity()) return;
+        if(!name.reportValidity() || !defaultTarget.reportValidity() || !reward.reportValidity()) return;
         const item=await api('templates'+(+template.value?'/'+template.value:''),{
-            name:name.value,condition:condition.value,reward:+reward.value,defaultTarget:defaultTarget.valueAsNumber
+            name:name.value,condition:condition.value,reward:+reward.value,target:defaultTarget.valueAsNumber
         },!!+template.value);
         const previous=data.templates.find(t=>t.id===item.id);
         if(previous) Object.assign(previous,item); else data.templates.push(item);
@@ -460,12 +489,16 @@ async function settings() {
         if(date.reportValidity() && target.reportValidity()) return saved('daily',{templateId:+template.value,day:date.value,target:target.valueAsNumber});
     });
     schedule.disabled=!+template.value;
+    for(const input of [name,condition,defaultTarget,reward]) input.addEventListener('input',()=>{
+        schedule.disabled=true;
+        status.textContent='Lưu mẫu trước khi giao nhiệm vụ theo ngày.';
+    });
     template.onchange=()=>{
         const selected=data.templates.find(t=>t.id===+template.value);
         name.value=selected?.name??'';
         condition.value=selected?.condition??'exam';
         reward.value=selected?.reward??20;
-        defaultTarget.value=selected?.defaultTarget??1;
+        defaultTarget.value=selected?.target??1;
         target.value=defaultTarget.value;
         schedule.disabled=!selected;
     };
@@ -500,6 +533,7 @@ async function render() {
             el('p',m.count+'/'+m.target+' lần hoàn thành · Thưởng '+m.reward+' XP · '+m.day.slice(0,10),entry);
             if(m.claimed) el('span','Đã nhận thưởng',entry).className='study-state correct';
             else if(m.count>=m.target) button(entry,'Nhận XP',()=>saved('me/missions/'+m.id+'/claim',{})).classList.add('primary');
+            else el('span',m.pastDay?'Đã hết ngày thực hiện':'Còn '+(m.target-m.count)+' lần để nhận XP',entry).className='study-state skipped';
         });
         return;
     }

@@ -5,7 +5,7 @@
     var pendingReports = Model.Reports.Count(x => x.TrangThai == "ChoXuLy");
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Kiểm Duyệt Cộng Đồng &amp; Xử Lý Hủy Lịch 48 Giờ</h2>
@@ -72,17 +72,17 @@
                                                 <strong>Yêu cầu #@c.MaYeuCauHuy — Lịch #@c.MaDatLich (@c.TenMonHoc)</strong>
                                                 <span class="badge @stBadge ms-2">@c.TrangThai</span>
                                                 <span class="badge @(c.DungHan ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") ms-1">
-                                                    @(c.DungHan ? "Đúng hạn (>= 48h)" : "Quá hạn (< 48h)")
+                                                    @(c.DungHan ? "Đúng hạn hoàn tiền" : "Hủy sát giờ (quá hạn)")
                                                 </span>
                                             </div>
-                                            <span class="small text-muted">Gửi lúc @c.ThoiGianHuy.ToString("dd/MM/yyyy HH:mm") UTC</span>
+                                            <span class="small text-muted">Gửi lúc @c.ThoiGianHuy.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</span>
                                         </div>
 
                                         <div class="small text-muted mb-2">
                                             HS: <strong class="text-dark">@c.TenHocSinh</strong> ·
                                             GV: <strong class="text-dark">@c.TenGiaoVien</strong> ·
                                             Người gửi: <strong class="text-dark">@c.TenNguoiHuy</strong> ·
-                                            Bắt đầu buổi: <strong class="text-dark">@c.ThoiGianBatDauBuoiHoc.ToString("dd/MM/yyyy HH:mm") UTC</strong>
+                                            Bắt đầu buổi: <strong class="text-dark">@c.ThoiGianBatDauBuoiHoc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</strong>
                                         </div>
                                         <div class="small mb-2">Lý do: <em>@c.LyDoHuy</em></div>
                                         <div class="small mb-3">
@@ -138,8 +138,11 @@
                                 <input type="number" name="soGioTruocBuoiHoc" value="@Model.ActivePolicy.SoGioTruocBuoiHoc" min="1" max="720" class="form-control input-apple" required />
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Tỷ lệ hoàn tiền đúng hạn (0.0 – 1.0)</label>
-                                <input type="number" name="tiLeHoanTien" value="@Model.ActivePolicy.TiLeHoanTien.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" min="0" max="1" step="0.05" class="form-control input-apple" required />
+                                <label class="form-label small fw-bold">Hoàn tiền khi hủy đúng hạn</label>
+                                <select name="tiLeHoanTien" class="form-select input-apple" required>
+                                    <option value="1" selected="@(Model.ActivePolicy.TiLeHoanTien >= 1.0)">Hoàn 100% học phí</option>
+                                    <option value="0" selected="@(Model.ActivePolicy.TiLeHoanTien <= 0.0)">Không hoàn (quyết toán cho giáo viên)</option>
+                                </select>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Mô tả ngắn</label>

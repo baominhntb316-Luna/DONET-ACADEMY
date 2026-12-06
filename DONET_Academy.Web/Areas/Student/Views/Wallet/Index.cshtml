@@ -4,7 +4,7 @@
     var escrow = ViewBag.Escrow as List<DONET_Academy.Core.Entities.KhoanTamGiu> ?? new();
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Ví Tiền Học Sinh DONET</h2>
@@ -18,14 +18,14 @@
         <div class="col-md-6">
             <div class="card-donet" style="background: linear-gradient(135deg, rgba(252, 183, 18, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
                 <span class="text-muted small fw-semibold">SỐ DƯ KHẢ DỤNG</span>
-                <div class="h1 fw-bold text-dark mt-2 mb-1">@((Model?.SoDuKhaDung ?? 850000).ToString("N0")) <span class="fs-4">VNĐ</span></div>
+                <div class="h1 fw-bold text-dark mt-2 mb-1">@((Model?.SoDuKhaDung ?? 0).ToString("N0")) <span class="fs-4">VNĐ</span></div>
                 <div class="small text-muted">Có thể dùng để đăng ký khóa học hoặc đặt gia sư 1-1 ngay.</div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">SỐ DƯ TẠM GIỮ (ESCROW)</span>
-                <div class="h1 fw-bold text-warning mt-2 mb-1">@((Model?.SoDuDongBang ?? 150000).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
+                <div class="h1 fw-bold text-warning mt-2 mb-1">@((Model?.SoDuDongBang ?? 0).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
                 <div class="small text-muted">Đang bảo đảm an toàn cho các buổi học 1-1 đã đặt (chưa nghiệm thu).</div>
             </div>
         </div>
@@ -53,10 +53,10 @@
                             <td>#TG-@k.MaKhoanTamGiu</td>
                             <td><strong>@k.DatLich?.LichRanhGiaoVien?.MonHoc?.TenMonHoc</strong> (Gia sư 1-1)</td>
                             <td class="fw-bold text-dark">@k.SoTien.ToString("N0") đ</td>
-                            <td class="small text-muted">@k.NgayGiu.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small text-muted">@k.NgayGiu.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</td>
                             <td><span class="badge bg-warning text-dark">Đang tạm giữ</span></td>
                             <td>
-                                <button onclick="showToast('Yêu cầu hủy buổi học đã được gửi tới hệ thống xử lý hoàn tiền.', 'warning')" class="btn-outline-donet py-1 px-2 small">Yêu cầu hủy</button>
+                                <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quản lý / Hủy lịch</a>
                             </td>
                         </tr>
                     }
@@ -67,6 +67,16 @@
                 </tbody>
             </table>
         </div>
+    </div>
+
+    <div class="card-donet mb-4">
+        <h5 class="fw-bold mb-3">Giao dịch nạp tiền đang chờ</h5>
+        @foreach (var payment in (Model?.GiaoDichThanhToans ?? Enumerable.Empty<DONET_Academy.Core.Entities.GiaoDichThanhToan>()).Where(p => p.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.DangXuLy))
+        {
+            <div class="mb-2">@payment.MaGiaoDichNgoai — @payment.SoTien.ToString("N0") đ
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-code="@payment.MaGiaoDichNgoai" data-amount="@payment.SoTien.ToString(System.Globalization.CultureInfo.InvariantCulture)" onclick="resumeTopup(this)">Xem hướng dẫn</button>
+            </div>
+        }
     </div>
 
     <!-- Transaction History -->
@@ -85,22 +95,42 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td>#GD-101</td>
-                        <td>Nạp tiền qua VietQR</td>
-                        <td class="text-success fw-bold">+1.000.000 đ</td>
-                        <td>1.000.000 đ</td>
-                        <td class="small text-muted">01/11/2026 09:30</td>
-                        <td><span class="badge bg-success">Thành công</span></td>
-                    </tr>
-                    <tr>
-                        <td>#GD-102</td>
-                        <td>Tạm giữ đặt lịch gia sư Toán</td>
-                        <td class="text-danger fw-bold">-150.000 đ</td>
-                        <td>850.000 đ</td>
-                        <td class="small text-muted">02/11/2026 14:15</td>
-                        <td><span class="badge bg-warning text-dark">Tạm giữ</span></td>
-                    </tr>
+                    @if (Model?.GiaoDichVis != null && Model.GiaoDichVis.Any())
+                    {
+                        foreach (var gd in Model.GiaoDichVis.OrderByDescending(g => g.NgayTao))
+                        {
+                            bool isCredit = gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.NapTien
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.HoanTienHuyLich
+                                || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.QuyetToanDoanhThu;
+                            <tr>
+                                <td><a href="/Student/Wallet/Transaction/@gd.MaGiaoDichVi">#GD-@gd.MaGiaoDichVi</a></td>
+                                <td>@(string.IsNullOrWhiteSpace(gd.MoTa) ? gd.LoaiGiaoDich.ToString() : gd.MoTa)</td>
+                                <td class="@(isCredit ? "text-success" : "text-danger") fw-bold">
+                                    @(isCredit ? "+" : "-")@Math.Abs(gd.SoTien).ToString("N0") đ
+                                </td>
+                                <td>@gd.SoDuSau.ToString("N0") đ</td>
+                                <td class="small text-muted">@gd.NgayTao.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    @if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.ThanhCong)
+                                    {
+                                        <span class="badge bg-success">Thành công</span>
+                                    }
+                                    else if (gd.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.DangXuLy)
+                                    {
+                                        <span class="badge bg-warning text-dark">Đang xử lý</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Thất bại</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có giao dịch biến động số dư nào.</td></tr>
+                    }
                 </tbody>
             </table>
         </div>
@@ -115,51 +145,89 @@
                 <h4 class="fw-bold mb-0">Nạp Tiền Vào Ví DONET</h4>
                 <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('topupModal')">✕</button>
             </div>
-            <p class="text-muted small mb-4">Quét mã VietQR chuyển khoản nhanh 24/7, tiền vào ví tự động sau 3 giây.</p>
-            
-            <div class="mb-3">
-                <label class="form-label small fw-bold">Chọn số tiền nạp:</label>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn-outline-donet flex-grow-1" onclick="selectTopup(100000, this)">100.000 đ</button>
-                    <button type="button" class="btn-outline-donet flex-grow-1" onclick="selectTopup(200000, this)">200.000 đ</button>
-                    <button type="button" class="btn-outline-donet flex-grow-1 active bg-warning text-dark" onclick="selectTopup(500000, this)">500.000 đ</button>
+            <div id="topupSelect">
+                <label for="topupAmount" class="form-label">Số tiền nạp (VNĐ)</label>
+                <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Chọn nhanh số tiền nạp">
+                    <button type="button" class="btn btn-outline-secondary" onclick="selectTopupAmount(10000)">10.000 đ</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="selectTopupAmount(50000)">50.000 đ</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="selectTopupAmount(100000)">100.000 đ</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="selectTopupAmount(200000)">200.000 đ</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="selectTopupAmount(500000)">500.000 đ</button>
                 </div>
+                <input id="topupAmount" type="text" inputmode="numeric" pattern="[0-9]*" class="form-control mb-3" value="500000" autocomplete="off" />
+                <button type="button" id="initTopup" onclick="initTopup()" class="btn-donet">Tạo giao dịch</button>
             </div>
-
-            <div class="text-center p-3 bg-light rounded-3 mb-4 border">
-                <div class="small text-muted mb-2">Quét mã VietQR để thanh toán:</div>
-                <div class="bg-white p-3 d-inline-block border rounded">
-                    <div style="width:160px; height:160px; background:#F2EFE9; display:flex; align-items:center; justify-content:center;" class="fw-bold text-muted small">
-                        [Mã VietQR Demo]
-                    </div>
+            <div id="topupInstructions" hidden>
+                <p>Giao dịch đang chờ thanh toán.</p>
+                <div class="text-center mb-3">
+                    <img id="topupQr" alt="Mã QR thông tin giao dịch mô phỏng" width="220" height="220" />
+                    <p class="small text-muted mt-2">QR mô phỏng, chỉ chứa thông tin giao dịch; không dùng để chuyển khoản ngân hàng.</p>
                 </div>
-                <div class="small text-muted mt-2">Nội dung CK: <strong>DONET NAP 101</strong></div>
+                <p>Mã giao dịch: <strong id="topupCode"></strong></p>
+                <p>Số tiền: <strong id="topupSum"></strong> VNĐ</p>
+                <p>Nội dung chuyển khoản: <strong id="topupMemo"></strong></p>
+                @if (ViewBag.DemoEnabled == true)
+                {
+                    <button type="button" id="confirmTopup" onclick="confirmTopup()" class="btn-donet">Xác nhận thanh toán mô phỏng</button>
+                }
             </div>
-
-            <div class="d-flex gap-2">
-                <button type="button" class="btn-outline-donet flex-grow-1" data-bs-dismiss="modal" onclick="closeModal('topupModal')">Đóng</button>
-                <button type="button" onclick="executeTopup()" class="btn-donet flex-grow-1">Mô Phỏng Đã Nạp</button>
-            </div>
+            <button type="button" class="btn-outline-donet mt-3" onclick="closeModal('topupModal')">Đóng</button>
         </div>
     </div>
 </div>
 
+<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
-        let selectedTopupAmount = 500000;
-        function selectTopup(amount, btn) {
-            selectedTopupAmount = amount;
-            document.querySelectorAll('#topupModal .btn-outline-donet').forEach(b => {
-                b.classList.remove('active', 'bg-warning', 'text-dark');
-            });
-            if (btn) {
-                btn.classList.add('active', 'bg-warning', 'text-dark');
-            }
+        let pendingTopup = null;
+        let topupBusy = false;
+        function selectTopupAmount(amount) {
+            document.getElementById('topupAmount').value = amount;
         }
-        function executeTopup() {
-            closeModal('topupModal');
-            showToast('Mô phỏng nạp tiền thành công! +' + selectedTopupAmount.toLocaleString('vi-VN') + ' đ vào ví.', 'success');
+        function showTopup(code, amount, memo) {
+            pendingTopup = { code, amount };
+            document.getElementById('topupCode').textContent = code;
+            document.getElementById('topupSum').textContent = amount;
+            document.getElementById('topupMemo').textContent = memo;
+            document.getElementById('topupQr').src = '/Student/Wallet/TopupQr?code=' + encodeURIComponent(code);
+            document.getElementById('topupSelect').hidden = true;
+            document.getElementById('topupInstructions').hidden = false;
+        }
+        function resumeTopup(button) {
+            showTopup(button.dataset.code, button.dataset.amount, 'DONET NAP ' + button.dataset.code);
+            openModal('topupModal');
+        }
+        async function topupPost(url, data) {
+            const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value }, body: new URLSearchParams(data) });
+            return await response.json();
+        }
+        async function initTopup() {
+            if (topupBusy) return;
+            const amount = document.getElementById('topupAmount').value.trim();
+            if (!/^\d+$/.test(amount) || Number(amount) < 10000 || Number(amount) > 100000000) {
+                showToast('Vui lòng nhập số nguyên từ 10.000 đến 100.000.000 VNĐ.', 'danger');
+                return;
+            }
+            const button = document.getElementById('initTopup');
+            topupBusy = button.disabled = true;
+            try {
+                const data = await topupPost('/Student/Wallet/InitTopup', { amount: document.getElementById('topupAmount').value });
+                if (!data.success) { showToast(data.message || 'Không thể tạo giao dịch.', 'danger'); return; }
+                showTopup(data.maGiaoDichCong, data.soTien, data.noiDungChuyenKhoan);
+            } catch { showToast('Lỗi kết nối máy chủ.', 'danger'); }
+            finally { topupBusy = button.disabled = false; }
+        }
+        async function confirmTopup() {
+            if (topupBusy || !pendingTopup) return;
+            const button = document.getElementById('confirmTopup');
+            topupBusy = button.disabled = true;
+            try {
+                const data = await topupPost('/Student/Wallet/SimulateWebhook', { maGiaoDichCong: pendingTopup.code, amount: pendingTopup.amount });
+                if (!data.success) { showToast(data.message || 'Xác nhận thất bại.', 'danger'); return; }
+                showToast(data.message, 'success');
+                location.reload();
+            } catch { showToast('Lỗi kết nối máy chủ.', 'danger'); }
+            finally { topupBusy = button.disabled = false; }
         }
     </script>
 }
-

@@ -4,7 +4,7 @@ using DONET_Academy.Infrastructure.Data;
 
 namespace DONET_Academy.Backend.Demo.Student
 {
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class DashboardController : Controller
     {
         private readonly ApplicationDbContext _db;

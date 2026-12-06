@@ -1,0 +1,13 @@
+@model List<ChinhSachHoaHong>
+@{ ViewData["Title"] = "Hoa hồng"; }
+<div class="container-fluid px-4"><h1>Chính sách hoa hồng</h1>
+<form method="post" asp-action="AddCommission" class="mb-4">@Html.AntiForgeryToken()<div asp-validation-summary="All" class="text-danger"></div>
+<div class="row g-2"><div class="col-md-3"><label for="Name">Tên chính sách</label><input class="form-control" id="Name" name="Name" required maxlength="100" value="@((Context.Request.HasFormContentType ? Context.Request.Form : null)?["Name"])" /></div>
+<div class="col-md-2"><label for="TeacherPercent">Giáo viên (%)</label><input class="form-control" id="TeacherPercent" name="TeacherPercent" type="number" min="0" max="100" step="any" required value="@((Context.Request.HasFormContentType ? Context.Request.Form : null)?["TeacherPercent"])" /></div>
+<div class="col-md-2"><label for="PlatformPercent">Nền tảng (%)</label><input class="form-control" id="PlatformPercent" name="PlatformPercent" type="number" min="0" max="100" step="any" required value="@((Context.Request.HasFormContentType ? Context.Request.Form : null)?["PlatformPercent"])" /></div>
+<div class="col-md-2"><label for="Start">Bắt đầu</label><input class="form-control" id="Start" name="Start" type="date" required value="@((Context.Request.HasFormContentType ? Context.Request.Form : null)?["Start"])" /></div>
+<div class="col-md-2"><label for="End">Kết thúc</label><input class="form-control" id="End" name="End" type="date" value="@((Context.Request.HasFormContentType ? Context.Request.Form : null)?["End"])" /></div>
+<div class="col-md-1"><label for="Enabled">Hiệu lực</label><select class="form-select" id="Enabled" name="Enabled"><option value="true" selected="@(((Context.Request.HasFormContentType ? Context.Request.Form : null)?["Enabled"].ToString()) != "false")">Có</option><option value="false" selected="@(((Context.Request.HasFormContentType ? Context.Request.Form : null)?["Enabled"].ToString()) == "false")">Không</option></select></div></div><button class="btn btn-primary mt-2">Thêm chính sách</button></form>
+<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã</th><th>Tên</th><th>Giáo viên</th><th>Nền tảng</th><th>Bắt đầu</th><th>Kết thúc</th><th>Hiệu lực</th></tr></thead><tbody>
+@foreach (var x in Model) { <tr><td>@x.MaChinhSachHoaHong</td><td>@x.TenChinhSach</td><td>@((100 - x.TiLeSanNhan * 100).ToString("0.##"))%</td><td>@((x.TiLeSanNhan * 100).ToString("0.##"))%</td><td>@x.NgayApDung.AddHours(7).ToString("dd/MM/yyyy")</td><td>@(x.HieuLucDen?.AddHours(7).ToString("dd/MM/yyyy"))</td><td>@(x.HieuLuc ? "Có" : "Không")</td></tr> }
+</tbody></table></div></div>

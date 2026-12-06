@@ -12,14 +12,14 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
 {
     public async Task<IdentityResult> RegisterAsync(RegisterRequest input)
     {
-        if (input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
+        if (string.IsNullOrWhiteSpace(input.HoTen) || input.Email.Trim().Length > 100 || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
             return Fail("Vai trò hoặc mật khẩu xác nhận không hợp lệ.");
         if (input.Role == Tv1Roles.Student &&
             (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == input.MaKhoiLop) ||
-             !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon)))
+             !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon && x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh))) // TV2: chỉ tổ hợp mặc định
             return Fail("Khối lớp hoặc tổ hợp môn không hợp lệ.");
         if (input.Role == Tv1Roles.Teacher &&
-            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc) ||
+            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc && x.TrangThai) ||
              string.IsNullOrWhiteSpace(input.BangCapChungChi) || !SafeUrl(input.UrlHoSo)))
             return Fail("Môn dạy, bằng cấp hoặc URL hồ sơ HTTPS không hợp lệ.");
         var email = input.Email.Trim().ToLowerInvariant();
@@ -51,17 +51,18 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan=account.MaTaiKhoan, MaVaiTro=role.MaVaiTro });
             if (input.Role == Tv1Roles.Student)
             {
-                var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop };
+                var initialLevel = await db.CapDos.Where(x => x.DiemXPToiThieu <= 0).OrderByDescending(x => x.DiemXPToiThieu).Select(x => (int?)x.MaCapDo).FirstOrDefaultAsync();
+                var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop, MaCapDo=initialLevel };
                 db.HoSoHocSinhs.Add(student);
                 await db.SaveChangesAsync();
-                db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value });
+                db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value, LaToHopChinh=true }); // TV2: tổ hợp đăng ký là tổ hợp chính
             }
             else
             {
                 var teacher = new HoSoGiaoVien { MaNguoiDung=person.MaNguoiDung, BangCapChungChi=input.BangCapChungChi, UrlHoSo=input.UrlHoSo, GioiThieu=input.GioiThieu };
                 db.HoSoGiaoViens.Add(teacher);
                 await db.SaveChangesAsync();
-                db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien=teacher.MaHoSoGiaoVien, MaMonHoc=input.MaMonHoc!.Value, TrinhDo=input.BangCapChungChi });
+                db.GiaoVien_MonHocs.Add(new GiaoVien_MonHoc { MaHoSoGiaoVien=teacher.MaHoSoGiaoVien, MaMonHoc=input.MaMonHoc!.Value, TrinhDo=input.BangCapChungChi!.Length > 150 ? input.BangCapChungChi[..150] : input.BangCapChungChi });
             }
             await db.SaveChangesAsync();
             user.MaNguoiDung=person.MaNguoiDung;
@@ -104,9 +105,16 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         if (!check.Succeeded) return null;
         var principal = await signIn.CreateUserPrincipalAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
+        // A multi-role account signs in to one portal at a time.
+        var assignedClaims = identity.FindAll(identity.RoleClaimType).ToArray();
+        foreach (var claim in assignedClaims)
+            identity.RemoveClaim(claim);
+        identity.AddClaim(new Claim(identity.RoleClaimType, input.Role));
+        foreach (var claim in assignedClaims.Where(c => c.Value is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)))
+            identity.AddClaim(claim);
         identity.AddClaim(new Claim("donet:user", person.MaNguoiDung.ToString()));
-        if (person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
-        if (person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
+        if (input.Role == Tv1Roles.Student && person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
+        if (input.Role == Tv1Roles.Teacher && person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
         return principal;
     }
 

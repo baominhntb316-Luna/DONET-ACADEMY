@@ -3,7 +3,7 @@
     ViewData["Title"] = "Duyệt Lệnh Rút Tiền";
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Duyệt Lệnh Rút Tiền Thu Nhập Của Giáo Viên</h2>
@@ -11,6 +11,19 @@
         </div>
     </div>
 
+    <form method="get" class="d-flex gap-2 align-items-end mb-3">
+    <div><label class="form-label" for="status">Trạng thái lệnh rút</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">Tất cả</option>
+            @foreach (var state in Enum.GetValues<DONET_Academy.Core.Enums.TrangThaiLenhRut>())
+            {
+                <option value="@((int)state)" selected="@(ViewBag.Status != null && (int)ViewBag.Status == (int)state)">@state</option>
+            }
+        </select>
+    </div>
+
+    <button class="btn btn-outline-secondary" type="submit">Lọc</button>
+</form>
     <div class="card-donet">
         <div class="table-responsive">
             <table class="table align-middle">
@@ -33,21 +46,42 @@
                             <td><strong>@p.HoSoGiaoVien?.NguoiDung?.HoTen</strong></td>
                             <td class="fw-bold text-danger">@p.SoTien.ToString("N0") đ</td>
                             <td>
-                                <div><strong>@p.TaiKhoanNhanTien?.TenNganHang</strong> — @p.TaiKhoanNhanTien?.SoTaiKhoan</div>
+                                <div><strong>@p.TaiKhoanNhanTien?.TenNganHang</strong> — @p.TaiKhoanNhanTien?.SoTaiKhoanAn</div>
                                 <span class="text-muted small">Chủ TK: @p.TaiKhoanNhanTien?.TenChuTaiKhoan (CN: @p.TaiKhoanNhanTien?.ChiNhanh)</span>
                             </td>
-                            <td class="small text-muted">@p.NgayYeuCau.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small text-muted">@p.NgayYeuCau.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</td>
                             <td>
-                                <span class="badge bg-warning text-dark">Chờ chuyển tiền</span>
+                                @if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.ChoDuyet)
+                                {
+                                    <span class="badge bg-warning text-dark">Chờ chuyển tiền</span>
+                                }
+                                else if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.DaChuyenTien)
+                                {
+                                    <span class="badge bg-success">Đã chuyển tiền</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Đã từ chối</span>
+                                }
                             </td>
                             <td>
-                                <button onclick="showToast('Xác nhận đã chuyển khoản thành công cho giáo viên #RT-@p.MaLenhRut', 'success')" class="btn-donet py-1 px-3 small">Xác Nhận Đã Chuyển</button>
+                                @if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.ChoDuyet)
+                                {
+                                    <div class="d-flex gap-2">
+                                        <button onclick="processPayout(@p.MaLenhRut, true)" class="btn-donet py-1 px-3 small">Duyệt mô phỏng</button>
+                                        <button onclick="processPayout(@p.MaLenhRut, false)" class="btn btn-sm btn-outline-danger py-1 px-2">Từ chối</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="small text-muted">@(p.NgayXuLy.HasValue ? p.NgayXuLy.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm") + " (giờ VN)" : p.GhiChu) — Admin #@(p.AdminXuLy?.ToString() ?? "không có dữ liệu")</span>
+                                }
                             </td>
                         </tr>
                     }
                     @if (!Model.Any())
                     {
-                        <tr><td colspan="7" class="text-center text-muted py-4">Hiện tại không có lệnh rút tiền nào đang chờ xử lý.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Không có lệnh rút tiền phù hợp.</td></tr>
                     }
                 </tbody>
             </table>
@@ -55,3 +89,25 @@
     </div>
 </div>
 
+<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
+@section Scripts {
+    <script>
+        async function processPayout(id, approve) {
+            let body = new URLSearchParams({ id });
+            if (!approve) {
+                const reason = prompt('Nhập lý do từ chối lệnh rút tiền:');
+                if (reason === null) return;
+                body.append('reason', reason);
+            }
+            const url = approve ? '/Admin/Payouts/Approve' : '/Admin/Payouts/Reject';
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                body
+            });
+            const data = await res.json();
+            showToast(data.message, data.success ? 'success' : 'danger');
+            if (data.success) setTimeout(() => location.reload(), 800);
+        }
+    </script>
+}

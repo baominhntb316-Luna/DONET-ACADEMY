@@ -1,0 +1,7 @@
+@model List<DONET_Academy.Core.Contracts.PaymentDetailDto>
+@{ ViewData["Title"] = "Thanh toán"; }
+<div class="container-fluid px-4"><h1>Thanh toán</h1>
+<form method="get" asp-action="Payments" class="mb-3"><div asp-validation-summary="All" class="text-danger"></div><label for="amount">Số tiền chính xác</label> <input id="amount" name="amount" type="number" min="0" step="any" value="@Context.Request.Query["amount"]" /> <label for="status">Trạng thái</label> <select id="status" name="status"><option value="">Tất cả</option>@foreach (var s in Enum.GetValues<TrangThaiGiaoDich>()) { <option value="@((int)s)" selected="@(Context.Request.Query["status"] == ((int)s).ToString())">@s</option> }</select> <button class="btn btn-primary">Lọc</button></form>
+<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã</th><th>Ví</th><th>Người dùng</th><th>Mã ngoài</th><th>Phương thức</th><th>Số tiền</th><th>Ngày</th><th>Trạng thái</th></tr></thead><tbody>
+@foreach (var x in Model) { <tr><td>@x.MaGiaoDichThanhToan</td><td><a asp-action="Wallet" asp-route-id="@x.MaViTien">@x.MaViTien</a></td><td>@x.HoTen (#@x.MaNguoiDung)</td><td>@x.MaGiaoDichNgoai</td><td>@x.PhuongThuc</td><td>@x.SoTien.ToString("N0")</td><td>@x.NgayTao</td><td>@x.TrangThai</td></tr> }
+</tbody></table></div></div>

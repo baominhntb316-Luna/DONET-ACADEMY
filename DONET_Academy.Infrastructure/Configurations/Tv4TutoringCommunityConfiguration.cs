@@ -18,7 +18,7 @@ public sealed class LichRanhGiaoVienConfiguration : IEntityTypeConfiguration<Lic
             .HasForeignKey(x => x.MaHoSoGiaoVien)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.MonHoc)
-            .WithMany()
+            .WithMany(m => m.LichRanhGiaoViens)
             .HasForeignKey(x => x.MaMonHoc)
             .OnDelete(DeleteBehavior.Restrict);
     }
@@ -38,6 +38,7 @@ public sealed class DatLichConfiguration : IEntityTypeConfiguration<DatLich>
     {
         // Phương án A (chuẩn UML): Mỗi lịch rảnh chỉ gắn tối đa 1 lượt đặt lịch duy nhất (Unique Index).
         builder.HasIndex(x => x.MaLichRanh).IsUnique();
+        builder.HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.NguoiHuy).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.MaHoSoHocSinh, x.TrangThai });
 
         builder.HasOne(x => x.HoSoHocSinh)
@@ -72,6 +73,8 @@ public sealed class YeuCauHuyBuoiConfiguration : IEntityTypeConfiguration<YeuCau
     {
         builder.HasIndex(x => x.MaDatLich).IsUnique();
         builder.HasIndex(x => x.TrangThai);
+        builder.HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.MaNguoiDungHuy).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.NguoiDuyet).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -148,6 +151,7 @@ public sealed class BaoCaoViPhamConfiguration : IEntityTypeConfiguration<BaoCaoV
     {
         builder.HasIndex(x => new { x.TrangThai, x.NgayTao });
         builder.HasIndex(x => new { x.MaNguoiDungBaoCao, x.LoaiDoiTuong, x.MaDoiTuong });
+        builder.HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.AdminXuLy).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.NguoiDungBaoCao)
             .WithMany(n => n.BaoCaoViPhams)
             .HasForeignKey(x => x.MaNguoiDungBaoCao)

@@ -2,17 +2,24 @@
 @{
     ViewData["Title"] = "Ví Giảng Viên & Doanh Thu";
     var teacher = ViewBag.Teacher as DONET_Academy.Core.Entities.HoSoGiaoVien;
+    var bankAccounts = ViewBag.BankAccounts as List<DONET_Academy.Core.Entities.TaiKhoanNhanTien>
+        ?? teacher?.TaiKhoanNhanTiens?.ToList()
+        ?? new List<DONET_Academy.Core.Entities.TaiKhoanNhanTien>();
     var payouts = ViewBag.Payouts as List<DONET_Academy.Core.Entities.LenhRutTien> ?? new();
     var splits = ViewBag.Splits as List<DONET_Academy.Core.Entities.PhanChiaDoanhThu> ?? new();
+    double commissionRate = ViewBag.CommissionRate is double r ? r : 0.20;
+    double platformPct = Math.Round(commissionRate * 100, 0);
+    double teacherPct = 100 - platformPct;
+    var revenue = ViewBag.Revenue as DONET_Academy.Core.Interfaces.TeacherRevenueSummaryDto;
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Ví Giảng Viên & Quyết Toán Doanh Thu</h2>
             <p class="text-muted mb-0">Theo dõi dòng tiền dạy học 1-1, tỷ lệ hoa hồng sàn và rút tiền về tài khoản ngân hàng</p>
         </div>
-        <button onclick="openModal('payoutModal')" class="btn-donet">Tạo Lệnh Rút Tiền</button>
+        @if (ViewBag.DemoEnabled == true) { <button onclick="openModal('payoutModal')" class="btn-donet">Tạo Lệnh Rút Tiền</button> }
     </div>
 
     <!-- Balance & Commission Card -->
@@ -20,41 +27,106 @@
         <div class="col-md-6">
             <div class="card-donet" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
                 <span class="text-muted small fw-semibold">SỐ DƯ KHẢ DỤNG ĐỂ RÚT</span>
-                <div class="h1 fw-bold text-success mt-2 mb-1">@((Model?.SoDuKhaDung ?? 18500000).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
+                <div class="h1 fw-bold text-success mt-2 mb-1">@(Math.Max(0, (Model?.SoDuKhaDung ?? 0) - (ViewBag.PendingPayoutTotal is decimal pending ? pending : 0)).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
                 <div class="small text-muted">Đã tự động quyết toán sau các buổi học hoàn thành nghiệm thu.</div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">CHÍNH SÁCH HOA HỒNG NỀN TẢNG</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">15% <span class="fs-5 text-muted fw-normal">(Phí duy trì sàn DONET)</span></div>
-                <div class="small text-muted">Giáo viên thực nhận <strong>85%</strong> trên mỗi buổi học 1-1 thành công.</div>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@platformPct% <span class="fs-5 text-muted fw-normal">(Phí duy trì sàn DONET)</span></div>
+                <div class="small text-muted">Giáo viên thực nhận <strong>@teacherPct%</strong> trên mỗi buổi học 1-1 thành công.</div>
             </div>
         </div>
     </div>
+
+    @if (revenue != null)
+    {
+        <div class="card-donet mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Tổng Hợp Doanh Thu Tháng @revenue.Thang/@revenue.Nam</h5>
+                <span class="badge bg-light text-dark border">Cập nhật theo giờ VN</span>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Thu nhập tháng đã chọn</div>
+                        <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongThuNhapThang.ToString("N0") đ</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Số buổi dạy hoàn thành</div>
+                        <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.SoBuoiDayThang buổi</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                        <div class="small text-muted">Đang chờ duyệt rút</div>
+                        <div class="h5 fw-bold text-warning mb-0 mt-1">@revenue.TongChoDuyetRut.ToString("N0") đ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- Bank Accounts Section -->
     <div class="card-donet mb-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h5 class="fw-bold mb-0">Tài Khoản Ngân Hàng Nhận Tiền (TaiKhoanNhanTien)</h5>
-            <button onclick="showToast('Mở cửa sổ thêm tài khoản ngân hàng mới...', 'info')" class="btn-outline-donet py-1 px-3 small">+ Thêm TK</button>
+            <button onclick="openModal('bankAccountModal')" class="btn-outline-donet py-1 px-3 small">+ Thêm TK</button>
         </div>
         <div class="row g-3">
-            @foreach (var tk in teacher?.TaiKhoanNhanTiens ?? new List<DONET_Academy.Core.Entities.TaiKhoanNhanTien>())
+            @foreach (var tk in bankAccounts)
             {
                 <div class="col-md-6">
                     <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center">
                         <div>
-                            <div class="fw-bold text-dark">@tk.TenNganHang — @tk.SoTaiKhoan</div>
-                            <span class="text-muted small">Chủ TK: @tk.TenChuTaiKhoan (CN: @tk.ChiNhanh)</span>
+                            <div class="fw-bold text-dark">@tk.TenNganHang — @tk.SoTaiKhoanAn</div>
+                            <span class="text-muted small">Chủ TK: @tk.TenChuTaiKhoan @(string.IsNullOrEmpty(tk.ChiNhanh) ? "" : $"(CN: {tk.ChiNhanh})")</span>
                         </div>
-                        <span class="badge bg-success">Mặc định</span>
+                        <div class="d-flex align-items-center gap-2">
+                            @if (tk.MacDinh)
+                            {
+                                <span class="badge bg-success">Mặc định</span>
+                            }
+                            else
+                            {
+                                <button onclick="setDefaultBank(@tk.MaTaiKhoanNhanTien)" class="btn-outline-donet py-0 px-2 small">Đặt mặc định</button>
+                                <button onclick="deleteBank(@tk.MaTaiKhoanNhanTien)" class="btn btn-sm btn-outline-danger py-0 px-2">Xóa</button>
+                            }
+                        </div>
                     </div>
                 </div>
             }
         </div>
     </div>
 
+    <div class="card-donet mb-4">
+        <h5>Khoản tạm giữ theo buổi học</h5>
+        @foreach (var item in (ViewBag.Escrow as List<DONET_Academy.Core.Entities.KhoanTamGiu> ?? new()).Where(x => !x.DaGiaiPhong))
+        {
+            <div>Buổi #@item.MaDatLich — @item.SoTien.ToString("N0") đ — @item.NgayGiu.ToString("dd/MM/yyyy")</div>
+        }
+    </div>
+    <form method="get" class="d-flex gap-2 align-items-end mb-3">
+        <div><label for="thang">Tháng</label><input class="form-control" id="thang" name="thang" type="number" min="1" max="12" value="@ViewBag.Thang" /></div>
+        <div><label for="nam">Năm</label><input class="form-control" id="nam" name="nam" type="number" min="1" max="9998" value="@ViewBag.Nam" /></div>
+        <button type="submit" class="btn btn-outline-secondary">Xem doanh thu</button>
+    </form>
+<form method="get" class="d-flex gap-2 align-items-end mb-3">
+    <div><label class="form-label" for="status">Trạng thái lệnh rút</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">Tất cả</option>
+            @foreach (var state in Enum.GetValues<DONET_Academy.Core.Enums.TrangThaiLenhRut>())
+            {
+                <option value="@((int)state)" selected="@(ViewBag.Status != null && (int)ViewBag.Status == (int)state)">@state</option>
+            }
+        </select>
+    </div>
+    <input type="hidden" name="thang" value="@ViewBag.Thang" /><input type="hidden" name="nam" value="@ViewBag.Nam" />
+    <button class="btn btn-outline-secondary" type="submit">Lọc</button>
+</form>
     <!-- Payout Requests History -->
     <div class="card-donet">
         <h5 class="fw-bold mb-3">Lịch Sử Lệnh Rút Tiền (LenhRutTien)</h5>
@@ -76,9 +148,22 @@
                         <tr>
                             <td>#RT-@p.MaLenhRut</td>
                             <td class="fw-bold text-danger">-@p.SoTien.ToString("N0") đ</td>
-                            <td>@p.TaiKhoanNhanTien?.TenNganHang (@p.TaiKhoanNhanTien?.SoTaiKhoan)</td>
-                            <td class="small text-muted">@p.NgayYeuCau.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td><span class="badge bg-warning text-dark">Chờ Admin duyệt</span></td>
+                            <td>@p.TaiKhoanNhanTien?.TenNganHang (@p.TaiKhoanNhanTien?.SoTaiKhoanAn)</td>
+                            <td class="small text-muted">@p.NgayYeuCau.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>
+                                @if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.ChoDuyet)
+                                {
+                                    <span class="badge bg-warning text-dark">Chờ Admin duyệt</span>
+                                }
+                                else if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.DaChuyenTien)
+                                {
+                                    <span class="badge bg-success">Đã chuyển tiền</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Từ chối</span>
+                                }
+                            </td>
                             <td class="small text-muted">@p.GhiChu</td>
                         </tr>
                     }
@@ -104,22 +189,142 @@
 
             <div class="mb-3">
                 <label class="form-label small fw-bold">Số tiền muốn rút (VNĐ):</label>
-                <input type="number" class="form-control" value="5000000" min="100000" />
-                <div class="form-text small text-muted">Số dư khả dụng hiện tại: 18.500.000 đ</div>
+                <input type="number" id="payoutAmount" class="form-control" value="500000" min="50000" step="10000" />
+                <div class="form-text small text-muted">Số dư khả dụng hiện tại: @((Model?.SoDuKhaDung ?? 0).ToString("N0")) đ</div>
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label small fw-bold mb-0">Chọn tài khoản ngân hàng:</label>
+                    <button type="button" onclick="closeModal('payoutModal'); openModal('bankAccountModal');" class="btn btn-link btn-sm p-0 text-decoration-none">+ Thêm TK mới</button>
+                </div>
+                <select id="payoutBankId" class="form-select">
+                    @if (bankAccounts.Any())
+                    {
+                        foreach (var tk in bankAccounts.OrderByDescending(t => t.MacDinh))
+                        {
+                            <option value="@tk.MaTaiKhoanNhanTien" selected="@tk.MacDinh">@tk.TenNganHang - @tk.SoTaiKhoanAn (@tk.TenChuTaiKhoan)</option>
+                        }
+                    }
+                    else
+                    {
+                        <option value="">-- Chưa có tài khoản, vui lòng bấm + Thêm TK mới --</option>
+                    }
+                </select>
             </div>
 
             <div class="mb-4">
-                <label class="form-label small fw-bold">Chọn tài khoản ngân hàng:</label>
-                <select class="form-select">
-                    <option>Vietcombank - 0071000998877 (NGUYEN VAN BINH)</option>
-                </select>
+                <label class="form-label small fw-bold">Ghi chú (tùy chọn):</label>
+                <input type="text" id="payoutNote" class="form-control" placeholder="VD: Rút thu nhập giảng dạy" />
             </div>
 
             <div class="d-flex gap-2">
                 <button type="button" class="btn-outline-donet flex-grow-1" data-bs-dismiss="modal" onclick="closeModal('payoutModal')">Hủy</button>
-                <button type="button" onclick="closeModal('payoutModal'); showToast('Tạo lệnh rút tiền thành công! Admin sẽ duyệt sớm nhất.', 'success')" class="btn-donet flex-grow-1">Gửi Yêu Cầu</button>
+                <button type="button" onclick="submitPayout()" class="btn-donet flex-grow-1">Gửi Yêu Cầu</button>
             </div>
         </div>
     </div>
 </div>
 
+<!-- Modal Thêm tài khoản ngân hàng -->
+<div class="modal fade modal-apple-blur" id="bankAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 28px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0">Thêm Tài Khoản Ngân Hàng</h4>
+                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('bankAccountModal')">✕</button>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">Chọn ngân hàng</label>
+                <select id="bankName" class="form-select">
+                    <option value="">-- Chọn ngân hàng --</option>
+                    <option value="Vietcombank">Vietcombank (Ngân hàng TMCP Ngoại thương Việt Nam)</option>
+                    <option value="Techcombank">Techcombank (Ngân hàng TMCP Kỹ thương Việt Nam)</option>
+                    <option value="BIDV">BIDV (Ngân hàng TMCP Đầu tư và Phát triển Việt Nam)</option>
+                    <option value="VietinBank">VietinBank (Ngân hàng TMCP Công thương Việt Nam)</option>
+                    <option value="MB Bank">MB Bank (Ngân hàng TMCP Quân đội)</option>
+                    <option value="ACB">ACB (Ngân hàng TMCP Á Châu)</option>
+                    <option value="VPBank">VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)</option>
+                    <option value="Sacombank">Sacombank (Ngân hàng TMCP Sài Gòn Thương Tín)</option>
+                    <option value="Agribank">Agribank (Ngân hàng Nông nghiệp và Phát triển Nông thôn)</option>
+                    <option value="TPBank">TPBank (Ngân hàng TMCP Tiên Phong)</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">Số tài khoản</label>
+                <input type="text" id="bankNumber" class="form-control" placeholder="VD: 0071000998877" />
+            </div>
+            <div class="mb-4">
+                <label class="form-label small fw-bold">Tên chủ tài khoản</label>
+                <input type="text" id="bankOwner" class="form-control" placeholder="VD: NGUYEN VAN BINH" />
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn-outline-donet flex-grow-1" onclick="closeModal('bankAccountModal')">Hủy</button>
+                <button type="button" onclick="submitAddBank()" class="btn-donet flex-grow-1">Lưu Tài Khoản</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
+@section Scripts {
+    <script>
+        async function submitPayout() {
+            const soTien = document.getElementById('payoutAmount').value;
+            const maTK = document.getElementById('payoutBankId').value;
+            const ghiChu = document.getElementById('payoutNote').value;
+            if (!maTK) {
+                showToast('Vui lòng thêm tài khoản ngân hàng trước khi rút tiền.', 'warning');
+                return;
+            }
+            const res = await fetch('/Teacher/Wallet/RequestPayout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                body: new URLSearchParams({ maTaiKhoanNhanTien: maTK, soTien: soTien, ghiChu: ghiChu })
+            });
+            const data = await res.json();
+            closeModal('payoutModal');
+            showToast(data.message, data.success ? 'success' : 'danger');
+            if (data.success) setTimeout(() => location.reload(), 800);
+        }
+
+        async function submitAddBank() {
+            const res = await fetch('/Teacher/Wallet/AddBankAccount', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                body: new URLSearchParams({
+                    tenNganHang: document.getElementById('bankName').value,
+                    soTaiKhoan: document.getElementById('bankNumber').value,
+                    tenChuTaiKhoan: document.getElementById('bankOwner').value,
+                    macDinh: true
+                })
+            });
+            const data = await res.json();
+            closeModal('bankAccountModal');
+            showToast(data.message, data.success ? 'success' : 'danger');
+            if (data.success) setTimeout(() => location.reload(), 800);
+        }
+
+        async function setDefaultBank(id) {
+            const res = await fetch('/Teacher/Wallet/SetDefaultBankAccount', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                body: new URLSearchParams({ id })
+            });
+            const data = await res.json();
+            showToast(data.message, data.success ? 'success' : 'danger');
+            if (data.success) setTimeout(() => location.reload(), 600);
+        }
+
+        async function deleteBank(id) {
+            const res = await fetch('/Teacher/Wallet/DeleteBankAccount', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                body: new URLSearchParams({ id })
+            });
+            const data = await res.json();
+            showToast(data.message, data.success ? 'success' : 'danger');
+            if (data.success) setTimeout(() => location.reload(), 600);
+        }
+    </script>
+}

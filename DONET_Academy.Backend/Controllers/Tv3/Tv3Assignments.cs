@@ -13,9 +13,18 @@ public sealed partial class Tv3Controller
     private Task<bool> IsRecipient(int assignment,int student) => db.Set<AssignmentRecipient>().AnyAsync(x=>x.AssignmentId==assignment && x.StudentId==student);
 
     [HttpGet("roster"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> Roster() => Ok(new {
-        students=await db.HoSoHocSinhs.Select(x=>new {id=x.MaHoSoHocSinh,name=x.NguoiDung!.HoTen}).ToListAsync(),
-        teachers=await db.HoSoGiaoViens.Select(x=>new {id=x.MaHoSoGiaoVien,name=x.NguoiDung!.HoTen}).ToListAsync()});
+    public async Task<IActionResult> Roster()
+    {
+        if (!Admin)
+        {
+            var owner = Owner;
+            var isApproved = owner.HasValue && await db.HoSoGiaoViens.AnyAsync(x => x.MaHoSoGiaoVien == owner.Value && x.TrangThaiDuyet == DONET_Academy.Core.Enums.TrangThaiHoSoGiaoVien.DaDuyet);
+            if (!isApproved) return Forbid();
+        }
+        return Ok(new {
+            students=await db.HoSoHocSinhs.Select(x=>new {id=x.MaHoSoHocSinh,name=x.NguoiDung!.HoTen}).ToListAsync(),
+            teachers=await db.HoSoGiaoViens.Select(x=>new {id=x.MaHoSoGiaoVien,name=x.NguoiDung!.HoTen}).ToListAsync()});
+    }
 
     [HttpPost("assignments"), HttpPut("assignments/{id:int}"), Authorize(Roles=Staff)]
     public async Task<IActionResult> Assign(AssignmentInput input,int? id=null)
@@ -120,9 +129,11 @@ public sealed partial class Tv3Controller
     {
         var row=await db.NopBaiTaps.Include(x=>x.BaiTapGiao).FirstOrDefaultAsync(x=>x.MaNopBaiTap==id);
         if(row==null || (!Admin && row.BaiTapGiao?.MaHoSoGiaoVien!=Owner)) return NotFound();
-        if(input.Score is <0 or >10 || input.Comment.Length>500) return BadRequest();
+        if(!Admin && (row.BaiTapGiao==null || !Owner.HasValue || !await teachers.CanTeachAsync(Owner.Value, row.BaiTapGiao.MaMonHoc))) return Forbid();
+        var comment = input.Comment ?? string.Empty;
+        if(input.Score is <0 or >10 || comment.Length>500) return BadRequest();
         if(row.Revision!=input.Revision) return Conflict();
-        row.DiemSo=(double)input.Score; row.NhanXetGiaoVien=input.Comment; row.Revision++;
+        row.DiemSo=(double)input.Score; row.NhanXetGiaoVien=comment; row.Revision++;
         await db.SaveChangesAsync(); return Ok(new {id});
     }
 }

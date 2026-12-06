@@ -66,8 +66,21 @@
     });
   }
 
+  function initSubmitOnce() {
+    document.querySelectorAll('form[data-donet-submit-once="true"]').forEach(function (form) {
+      form.addEventListener('submit', function () {
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn && !btn.disabled) {
+          btn.disabled = true;
+          btn.textContent = btn.getAttribute('data-loading-text') || 'Đang xử lý...';
+        }
+      });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initVoteButtons();
     initReportModal();
+    initSubmitOnce();
   });
 })();

@@ -24,6 +24,12 @@ public sealed class HomeController(Tv1ApiClient api) : Controller
     {
         var result = await api.SendAsync<List<PremiumDto>>(HttpMethod.Get,"api/premium",anonymous:true);
         if (!result.Success) ViewData["Error"] = result.Error;
+        if (User.IsInRole(Tv1Roles.Student))
+        {
+            var status = await api.GetAsync<PremiumStatusDto>("api/premium/me");
+            ViewBag.Premium = status.Value;
+            if (!status.Success || status.Value == null) ViewData["PremiumError"] = "Chưa tải được trạng thái hội viên. Vui lòng tải lại trang.";
+        }
         return View(result.Value ?? new List<PremiumDto>());
     }
     [ResponseCache(Duration=0,Location=ResponseCacheLocation.None,NoStore=true)]

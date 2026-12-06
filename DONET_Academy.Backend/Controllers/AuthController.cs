@@ -34,8 +34,9 @@ public sealed class AuthController(AccountService accounts, UserManager<Applicat
         var user = await users.GetUserAsync(User);
         var person = user == null ? null : await accounts.LoadPersonAsync(user);
         if (person?.TaiKhoan == null) return Unauthorized();
-        var roles = await users.GetRolesAsync(user!);
-        return Ok(new CurrentUserDto(person.MaNguoiDung, person.MaTaiKhoan, person.HoTen, person.TaiKhoan.Email, roles.Single(), person.HoSoHocSinh?.MaHoSoHocSinh, person.HoSoGiaoVien?.MaHoSoGiaoVien, person.HoSoGiaoVien?.TrangThaiDuyet == DONET_Academy.Core.Enums.TrangThaiHoSoGiaoVien.DaDuyet));
+        var primaryRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        if (primaryRole == null) return Unauthorized();
+        return Ok(new CurrentUserDto(person.MaNguoiDung, person.MaTaiKhoan, person.HoTen, person.TaiKhoan.Email, primaryRole, person.HoSoHocSinh?.MaHoSoHocSinh, person.HoSoGiaoVien?.MaHoSoGiaoVien, person.HoSoGiaoVien?.TrangThaiDuyet == DONET_Academy.Core.Enums.TrangThaiHoSoGiaoVien.DaDuyet));
     }
     [HttpPost("change-password"), Authorize]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)

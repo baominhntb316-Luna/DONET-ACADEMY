@@ -1,0 +1,360 @@
+@model DONET_Academy.Core.Contracts.SessionDto
+@{
+    ViewData["Title"] = $"Phòng dạy 1-1 · {Model.MaPhong}";
+    var vnStart = Model.ThoiGianBatDau.AddHours(7);
+    var vnEnd = Model.ThoiGianKetThuc.AddHours(7);
+    var openJoinUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc).AddMinutes(-15);
+    var isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc;
+    var isActiveInRoom = !Model.DaHoanThanhNghiemThu && !Model.GiaoVienDaRoiPhong && !isBeforeOpenWindow;
+
+    var duration = Model.ThoiGianKetThuc - Model.ThoiGianBatDau;
+    var unlockUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc) + TimeSpan.FromTicks(duration.Ticks / 2);
+    var canCompleteByTime = DateTime.UtcNow >= unlockUtc;
+    var isTooEarly = DateTime.UtcNow < DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc);
+
+    var displayName = Uri.EscapeDataString(User.Identity?.Name ?? "Giáo viên DONET");
+    var safeRoomSlug = System.Text.RegularExpressions.Regex.Replace(Model.MaPhong ?? $"Room{Model.MaPhienHoc}", @"[^a-zA-Z0-9\-]", "");
+    var jitsiBaseUrl = $"https://meet.jit.si/DONET-Academy-{safeRoomSlug}";
+    var jitsiEmbedUrl = $"{jitsiBaseUrl}#config.prejoinPageEnabled=false&config.startWithAudioMuted=true&config.disableDeepLinking=true&userInfo.displayName={displayName}";
+
+    var statusBadge = Model.DaHoanThanhNghiemThu
+        ? "bg-success-subtle text-success border border-success-subtle"
+        : Model.GiaoVienDaRoiPhong
+            ? "bg-warning-subtle text-dark border border-warning"
+            : Model.TrangThai == "DangDienRa"
+                ? "bg-primary-subtle text-primary border border-primary-subtle"
+                : "bg-warning-subtle text-dark border border-warning";
+    var statusLabel = Model.DaHoanThanhNghiemThu
+        ? "Đã nghiệm thu"
+        : Model.GiaoVienDaRoiPhong
+            ? "Tạm rời phòng (chờ vào lại)"
+            : Model.TrangThai == "DangDienRa"
+                ? "Đang diễn ra"
+                : "Sẵn sàng";
+
+    var leaveDeadlineUtc = Model.ThoiGianRoiPhongGiaoVien.HasValue
+        ? DateTime.SpecifyKind(Model.ThoiGianRoiPhongGiaoVien.Value, DateTimeKind.Utc).AddMinutes(30)
+        : (DateTime?)null;
+}
+
+<div class="container-donet-wide py-4"
+     data-classroom-active="@(isActiveInRoom ? "true" : null)"
+     data-session-id="@(isActiveInRoom ? Model.MaPhienHoc.ToString() : null)"
+     data-leave-beacon-url="@(isActiveInRoom ? $"/Classroom/LeaveBeacon/{Model.MaPhienHoc}" : null)">
+    <partial name="_ErrorBanner" />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            @if (!isActiveInRoom)
+            {
+                <a href="/Teacher/Classrooms" class="text-muted small text-decoration-none d-inline-block mb-1">&larr; Quay lại danh sách lớp dạy</a>
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3 class="fw-bold mb-0">Phòng Dạy 1-1: @Model.TenMonHoc</h3>
+                <span class="badge @statusBadge">@statusLabel</span>
+                <span class="badge bg-light text-dark border">Mã phòng: @Model.MaPhong</span>
+            </div>
+        </div>
+        @if (isActiveInRoom)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <a href="@jitsiBaseUrl" target="_blank" rel="noopener noreferrer" class="btn-outline-donet py-1 px-3 small text-decoration-none">
+                    Mở tab Jitsi toàn màn hình
+                </a>
+            </div>
+        }
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8 col-xl-9">
+            @if (Model.DaHoanThanhNghiemThu)
+            {
+                <div class="card-donet" style="background: #F0FDF4; border-color: #BBF7D0;">
+                    <h5 class="fw-bold text-success mb-2">Buổi dạy đã hoàn thành nghiệm thu</h5>
+                    <p class="small text-muted mb-0">
+                        Phiên học 1-1 cùng học sinh <strong>@Model.TenHocSinh</strong> đã kết thúc và quyết toán an toàn.
+                    </p>
+                </div>
+            }
+            else if (Model.GiaoVienDaRoiPhong)
+            {
+                <div class="card-donet" style="border-color: #FCB712; background: #FFFBEB;">
+                    <span class="badge bg-warning text-dark mb-2">Tạm rời phòng dạy</span>
+                    <h4 class="fw-bold mb-2">Bạn đang ở trạng thái Tạm rời phòng dạy</h4>
+                    <p class="small text-dark mb-3">
+                        Nếu rời phòng dạy quá <strong>30 phút</strong> không quay lại, hệ thống sẽ tự đóng ca học và tính giảng viên vi phạm
+                        (chưa qua 50% thời lượng: hoàn <strong>100%</strong> học phí cho học sinh; đã qua/đủ 50% thời lượng: hoàn <strong>60%</strong> cho học sinh).
+                    </p>
+
+                    <div class="p-3 rounded-4 mb-4" style="background: #FFFFFF; border: 1px solid #E6DDCF;">
+                        <div class="small text-muted mb-1">Thời gian còn lại để quay lại phòng dạy:</div>
+                        <div id="teacherLeaveCountdown"
+                             class="fs-3 fw-bold"
+                             style="color: #B45309;"
+                             data-deadline-utc="@(leaveDeadlineUtc?.ToString("O") ?? "")">
+                            30:00
+                        </div>
+                        <div class="small text-muted mt-1">
+                            @if (Model.ThoiGianRoiPhongGiaoVien.HasValue)
+                            {
+                                <span>Thời điểm rời phòng: @Model.ThoiGianRoiPhongGiaoVien.Value.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy") (giờ VN)</span>
+                            }
+                        </div>
+                    </div>
+
+                    <form id="teacherRejoinForm" method="post" action="/Classroom/Rejoin" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                        <button type="submit" class="btn-donet px-4 py-2 fw-bold" data-loading-text="Đang vào lại phòng...">
+                            Vào lại phòng dạy
+                        </button>
+                    </form>
+                </div>
+            }
+            else if (isBeforeOpenWindow)
+            {
+                <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
+                    <span class="badge bg-warning-subtle text-dark border border-warning mb-2">Chưa đến giờ mở phòng</span>
+                    <h4 class="fw-bold mb-2">Phòng dạy sẽ mở 15 phút trước giờ bắt đầu</h4>
+                    <p class="small text-muted mb-0">
+                        Thời gian mở điểm danh: <strong>@openJoinUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</strong>.
+                        Nếu có sự cố đột xuất không thể giảng dạy, bạn có thể hủy buổi học ở bảng thao tác bên phải để hoàn 100% học phí cho học sinh.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="card-donet p-2 overflow-hidden" style="background: #1C1917; border-color: #292524;">
+                    <div class="d-flex justify-content-between align-items-center px-3 py-2 text-white-50 small">
+                        <span>Phòng dạy trực tuyến bảo mật DONET × Jitsi Meet</span>
+                        <span>Giờ học: @vnStart.ToString("dd/MM/yyyy HH:mm") – @vnEnd.ToString("HH:mm") (giờ VN)</span>
+                    </div>
+                    <div style="position: relative; width: 100%; height: 640px; border-radius: 14px; overflow: hidden; background: #111827;">
+                        <iframe id="donetJitsiFrame"
+                                src="@jitsiEmbedUrl"
+                                title="Phòng dạy 1-1 DONET @Model.MaPhong"
+                                allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
+                                allowfullscreen
+                                style="width: 100%; height: 100%; border: 0;"></iframe>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="col-lg-4 col-xl-3">
+            <div class="card-donet mb-3">
+                <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Dạy</h6>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Học phí ký quỹ:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
+                </div>
+
+                <hr class="my-3" />
+
+                <h6 class="fw-bold text-uppercase small text-muted mb-2">Trạng Thái Điểm Danh (Giờ VN)</h6>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <span>Giáo viên</span>
+                        @if (Model.GiaoVienDaRoiPhong)
+                        {
+                            <span class="badge bg-warning-subtle text-dark border border-warning">Tạm rời phòng</span>
+                        }
+                        else if (Model.GioVaoGiaoVien.HasValue)
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đã vào @Model.GioVaoGiaoVien.Value.AddHours(7).ToString("HH:mm")</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-muted border">Chưa điểm danh</span>
+                        }
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <span>Học sinh</span>
+                        @if (Model.HocSinhDaRoiPhong)
+                        {
+                            <span class="badge bg-warning-subtle text-dark border border-warning">Tạm rời phòng</span>
+                        }
+                        else if (Model.GioVaoHocSinh.HasValue)
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đã vào @Model.GioVaoHocSinh.Value.AddHours(7).ToString("HH:mm")</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-muted border">Chưa điểm danh</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-donet">
+                <h6 class="fw-bold text-uppercase small text-muted mb-2">Nghiệm Thu &amp; Thao Tác Ca Dạy</h6>
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
+                {
+                    <div class="p-2 px-3 rounded-3 small mb-3" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">
+                        @Model.GhiChuBuoiHoc
+                    </div>
+                }
+
+                @if (Model.DaHoanThanhNghiemThu)
+                {
+                    <div class="alert alert-success rounded-4 small mb-0">
+                        Buổi dạy đã hoàn thành nghiệm thu và quyết toán 80% học phí vào ví.
+                    </div>
+                }
+                else
+                {
+                    if (!canCompleteByTime)
+                    {
+                        <div id="teacherEarlyNotice" class="p-3 rounded-4 small mb-3" style="background: #FFFBEB; border: 1px solid #FDE68A;">
+                            <div class="fw-bold text-dark mb-1">
+                                @(isTooEarly ? "Chưa tới giờ bắt đầu buổi dạy" : "Đang trong 50% thời lượng đầu")
+                            </div>
+                            <p class="text-muted mb-2">
+                                Chưa đạt tối thiểu 50% thời lượng buổi học (mở khóa lúc <strong>@unlockUtc.AddHours(7).ToString("HH:mm") giờ VN</strong>).
+                                Lúc này nút thao tác tự động mang ý nghĩa Hủy buổi học &amp; Hoàn 100% học phí cho học sinh.
+                            </p>
+                            <button type="button"
+                                    class="btn btn-danger w-100 rounded-pill py-2 fw-semibold"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#cancelTeacherRoomModal">
+                                Hủy buổi học — Hoàn 100% học phí cho học sinh
+                            </button>
+                        </div>
+                    }
+
+                    <div id="teacherCompleteBox"
+                         class="@(canCompleteByTime ? "" : "d-none")"
+                         data-unlock-utc="@unlockUtc.ToString("O")">
+                        <p class="small text-muted mb-3">
+                            Sau khi giảng dạy xong, xác nhận đóng ca để giải phóng ký quỹ Escrow và nhận 80% học phí vào ví giáo viên.
+                        </p>
+                        <form id="teacherCompleteForm" method="post" action="/Classroom/Complete" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Ghi chú kết quả buổi học</label>
+                                <textarea name="ghiChuBuoiHoc" class="form-control input-apple" rows="3" maxlength="500" placeholder="Nội dung đã học, nhận xét hoặc bài tập về nhà...">@Model.GhiChuBuoiHoc</textarea>
+                            </div>
+                            <button type="submit" class="btn-donet w-100 py-2 fw-bold" data-loading-text="Đang quyết toán...">
+                                Kết thúc buổi học — Đóng ca &amp; Nhận tiền
+                            </button>
+                        </form>
+
+                        <div class="mt-3 pt-3 border-top">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger w-100 rounded-pill py-1"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#cancelTeacherRoomModal">
+                                Hủy buổi học (Hoàn 100% cho HS)
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (isActiveInRoom)
+            {
+                <div class="card-donet mt-3">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Tạm rời phòng dạy (tối đa 30 phút)</h6>
+                    <p class="small text-muted mb-3">
+                        Nếu rời phòng dạy quá <strong>30 phút</strong> không quay lại, hệ thống sẽ tự đóng ca học và tính giảng viên vi phạm
+                        (chưa qua 50% thời lượng: hoàn <strong>100%</strong> học phí cho học sinh; đã qua/đủ 50% thời lượng: hoàn <strong>60%</strong> cho học sinh).
+                    </p>
+                    <form id="teacherLeaveForm" method="post" action="/Classroom/Leave" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill py-2 fw-semibold" data-loading-text="Đang rời phòng...">
+                            Tạm rời phòng dạy
+                        </button>
+                    </form>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (!Model.DaHoanThanhNghiemThu)
+{
+    <div class="modal fade modal-apple-blur" id="cancelTeacherRoomModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Hủy Buổi Học (Hoàn 100% Cho Học Sinh)</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <p class="small text-muted mb-3">
+                    Lịch #@Model.MaDatLich · Môn <strong>@Model.TenMonHoc</strong> · Học sinh: <strong>@Model.TenHocSinh</strong>.
+                    Học sinh sẽ được hoàn lại toàn bộ 100% học phí đã ký quỹ.
+                </p>
+                <form id="cancelTeacherRoomForm" method="post" action="/Classroom/CancelByTeacher" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                    <input type="hidden" name="maDatLich" value="@Model.MaDatLich" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Lý do hủy buổi học <span class="text-danger">*</span></label>
+                        <textarea name="lyDoHuy" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Nhập lý do cụ thể (ít nhất 5 ký tự)..."></textarea>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Quay lại</button>
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang xử lý hủy...">Xác nhận hủy &amp; hoàn 100%</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+    @if (Model.GiaoVienDaRoiPhong && !Model.DaHoanThanhNghiemThu)
+    {
+        <script>
+            (function () {
+                const el = document.getElementById('teacherLeaveCountdown');
+                if (!el) return;
+                const deadlineIso = el.getAttribute('data-deadline-utc');
+                const deadlineMs = deadlineIso ? Date.parse(deadlineIso) : NaN;
+                if (Number.isNaN(deadlineMs)) return;
+
+                function tick() {
+                    const diffSec = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+                    const mins = Math.floor(diffSec / 60);
+                    const secs = diffSec % 60;
+                    el.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+                    if (diffSec <= 0) {
+                        el.textContent = '00:00 (Hết hạn 30 phút)';
+                        clearInterval(timer);
+                    }
+                }
+                tick();
+                const timer = setInterval(tick, 1000);
+            })();
+        </script>
+    }
+    @if (!Model.DaHoanThanhNghiemThu && !canCompleteByTime)
+    {
+        <script>
+            (function () {
+                const box = document.getElementById('teacherCompleteBox');
+                const earlyNotice = document.getElementById('teacherEarlyNotice');
+                if (!box) return;
+                const unlockIso = box.getAttribute('data-unlock-utc');
+                const unlockMs = unlockIso ? Date.parse(unlockIso) : NaN;
+                if (Number.isNaN(unlockMs)) return;
+
+                function checkUnlock() {
+                    if (Date.now() >= unlockMs) {
+                        box.classList.remove('d-none');
+                        if (earlyNotice) earlyNotice.classList.add('d-none');
+                        clearInterval(timer);
+                    }
+                }
+                checkUnlock();
+                const timer = setInterval(checkUnlock, 5000);
+            })();
+        </script>
+    }
+}

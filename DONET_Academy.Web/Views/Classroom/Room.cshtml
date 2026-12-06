@@ -1,0 +1,14 @@
+@model DONET_Academy.Core.Contracts.SessionDto
+@using DONET_Academy.Core.Contracts
+@if (User.IsInRole(Tv1Roles.Admin) && !User.IsInRole(Tv1Roles.Teacher) && !User.IsInRole(Tv1Roles.Student))
+{
+    @await Html.PartialAsync("AdminRoom", Model)
+}
+else if (User.IsInRole(Tv1Roles.Teacher))
+{
+    @await Html.PartialAsync("TeacherRoom", Model)
+}
+else
+{
+    @await Html.PartialAsync("StudentRoom", Model)
+}

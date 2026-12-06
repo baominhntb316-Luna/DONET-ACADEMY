@@ -22,8 +22,10 @@ public sealed class TutorsController(BackendApiClient api) : Controller
 
         var tutorsTask = api.GetAsync<List<TutorListItemDto>>($"api/tutoring/tutors{query}");
         var bookingsTask = api.GetAsync<List<BookingDto>>("api/tutoring/bookings/my");
-        var optionsTask = api.GetAsync<RegistrationOptionsDto>("api/auth/registration-options", anonymous: true);
-        await Task.WhenAll(tutorsTask, bookingsTask, optionsTask);
+        var optionsTask = api.GetAsync<RegistrationOptionsDto>("api/profiles/options", anonymous: true);
+        var followingTask = api.GetAsync<List<LookupDto>>("api/profiles/following");
+        var policyTask = api.GetAsync<CancelPolicyDto>("api/tutoring/cancellations/policy");
+        await Task.WhenAll(tutorsTask, bookingsTask, optionsTask, followingTask, policyTask);
 
         var tutorsRes = tutorsTask.Result;
         var bookingsRes = bookingsTask.Result;
@@ -34,6 +36,10 @@ public sealed class TutorsController(BackendApiClient api) : Controller
 
         ViewBag.MyBookings = bookingsRes.Success ? (bookingsRes.Value ?? []) : new List<BookingDto>();
         ViewBag.Subjects = optionsTask.Result.Success ? (optionsTask.Result.Value?.Subjects ?? []) : new List<LookupDto>();
+        ViewBag.FollowedTeacherIds = followingTask.Result.Success && followingTask.Result.Value != null
+            ? followingTask.Result.Value.Select(x => x.Id).ToHashSet()
+            : new HashSet<int>();
+        ViewBag.CancelPolicy = policyTask.Result.Success ? policyTask.Result.Value : null;
         ViewBag.FilterMonHoc = maMonHoc;
         ViewBag.FilterSearch = search;
         ViewBag.FilterMaxPrice = maxPrice;
@@ -75,8 +81,8 @@ public sealed class TutorsController(BackendApiClient api) : Controller
             TempData["Error"] = res.Error;
         else
             TempData["Success"] = res.Value?.DungHan == true
-                ? $"Đã gửi yêu cầu hủy đúng hạn (>= 48h, dự kiến hoàn {res.Value.SoTienDuocHoan:N0}đ) chờ Admin phê duyệt."
-                : "Đã gửi yêu cầu hủy sát giờ (< 48h, hoàn 0đ theo chính sách) chờ Admin phê duyệt.";
+                ? $"Đã gửi yêu cầu hủy đúng hạn (dự kiến hoàn {res.Value.SoTienDuocHoan:N0}đ) chờ Admin phê duyệt."
+                : "Đã gửi yêu cầu hủy sát giờ (hoàn 0đ theo chính sách) chờ Admin phê duyệt.";
 
         return RedirectToAction(nameof(Index), new { tab = "bookings" });
     }
@@ -94,14 +100,23 @@ public sealed class TutorsController(BackendApiClient api) : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> JoinSession(int maPhienHoc)
+    public async Task<IActionResult> ToggleFollow(int teacherId, bool currentlyFollowing)
     {
-        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{maPhienHoc}/join");
+        var res = currentlyFollowing
+            ? await api.DeleteAsync($"api/profiles/following/{teacherId}")
+            : await api.PutAsync<object>($"api/profiles/following/{teacherId}");
+
         if (!res.Success)
             TempData["Error"] = res.Error;
         else
-            TempData["Success"] = $"Đã điểm danh vào phòng {res.Value?.MaPhong}. Đường dẫn phòng học: {res.Value?.LinkPhongHoc}";
+            TempData["Success"] = currentlyFollowing ? "Đã bỏ theo dõi giáo viên." : "Đã theo dõi giáo viên thành công!";
 
-        return RedirectToAction(nameof(Index), new { tab = "bookings" });
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult JoinSession(int maPhienHoc)
+    {
+        return Redirect($"/Classroom/Room/{maPhienHoc}");
     }
 }

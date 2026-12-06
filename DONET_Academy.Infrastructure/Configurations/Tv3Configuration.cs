@@ -4,17 +4,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DONET_Academy.Infrastructure.Configurations;
 
-internal sealed class Tv3GiaoVien_MonHocConfiguration : IEntityTypeConfiguration<GiaoVien_MonHoc>
-{
-    public void Configure(EntityTypeBuilder<GiaoVien_MonHoc> builder)
-    {
-        builder.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.GiaoVien_MonHocs)
-            .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.NoAction);
-        builder.HasOne(x => x.MonHoc).WithMany(x => x.GiaoVien_MonHocs)
-            .HasForeignKey(x => x.MaMonHoc).OnDelete(DeleteBehavior.NoAction);
-    }
-}
-
 internal sealed class Tv3BoDeConfiguration : IEntityTypeConfiguration<BoDe>
 {
     public void Configure(EntityTypeBuilder<BoDe> builder)
@@ -99,14 +88,6 @@ internal sealed class Tv3NopBaiTapConfiguration : IEntityTypeConfiguration<NopBa
         builder.HasOne(x => x.BaiLam).WithMany(x => x.NopBaiTaps)
             .HasForeignKey(x => x.MaBaiLam).OnDelete(DeleteBehavior.NoAction);
         builder.HasIndex(x => new { x.MaBaiTapGiao, x.MaHoSoHocSinh }).IsUnique();
-    }
-}
-
-internal sealed class Tv3MauNhiemVuConfiguration : IEntityTypeConfiguration<MauNhiemVu>
-{
-    public void Configure(EntityTypeBuilder<MauNhiemVu> builder)
-    {
-        builder.Property(x => x.DefaultTarget).HasDefaultValue(1);
     }
 }
 

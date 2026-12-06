@@ -64,7 +64,10 @@ try {
         soDienThoai:'0901234568',maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
-    await call(admin,'admin/teachers/'+secondProfile.maHoSoGiaoVien+'/review',{approve:true},'PUT',204);
+    const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
+    const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
+    await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
+    await call(admin,reviewPath+'/subjects/'+subjectId+'/review',{approve:true},'PUT',204);
     const otherEmail='tv3-'+salt+'@example.test';
     await call(null,'auth/register',{role:'HocSinh',email:otherEmail,password,confirmPassword:password,hoTen:'HS kiểm thử',
         soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
@@ -74,15 +77,45 @@ try {
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
     const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    const samples=(await api(student,'exams')).filter(x=>x.title.startsWith('Luyện nhanh · '));
+    assert.equal(samples.length,12);
+    assert.equal(new Set(samples.map(x=>x.subjectId)).size,6);
+    assert((await api(demoStudent,'assignments')).some(x=>x.title==='Hệ số góc tiếp tuyến'));
+    const catalog=await call(student,'academic/courses');
+    const courses=catalog.khoaHocs.filter(c=>c.tenKhoaHoc.startsWith('Ôn tập theo chuyên đề · '));
+    assert.equal(courses.length,6);
+    for(const course of courses) {
+        const detail=await call(student,'academic/courses/'+course.maKhoaHoc);
+        const lessons=detail.chuongs.flatMap(chapter=>chapter.baiHocs);
+        assert.equal(lessons.length,2);
+        for(const entry of lessons) {
+            const lesson=await call(student,'academic/lessons/'+entry.maBaiHoc);
+            assert(lesson.noiDung.includes('Tự luyện:'));
+            const video=await fetch('http://127.0.0.1:5148'+lesson.videoUrl,{method:'HEAD'});
+            assert.equal(video.status,200);
+            assert.equal(video.headers.get('content-type'),'video/mp4');
+        }
+    }
+    const binary=await api(teacher,'questions',{subjectId,text:'2 là số chẵn.',explanation:'2 chia hết cho 2.',
+        options:['Đúng','Sai'],correct:0,kind:'boolean'});
+    const binaryExam=await api(teacher,'exams',{subjectId,title:'Đề đúng/sai',minutes:5,maxScore:10,
+        items:[{questionId:binary.id,weight:10}]});
+    await api(teacher,'exams/'+binaryExam.id+'/publish',{});
+    const binaryAttempt=await api(demoStudent,'exams/'+binaryExam.id+'/attempts',{});
+    const binaryRoom=await api(demoStudent,'attempts/'+binaryAttempt.id);
+    assert.equal(binaryRoom.questions[0].options.length,2);
+    const yes=binaryRoom.questions[0].options.find(o=>o.text==='Đúng');
+    await api(demoStudent,'attempts/'+binaryAttempt.id+'/submit',{answers:[{questionId:binary.id,optionId:yes.id}]});
+    assert.equal((await api(demoStudent,'attempts/'+binaryAttempt.id+'/result')).score,10);
     const settings=await api(admin,'settings');
     assert.deepEqual(settings.conditions.map(c=>c.id).sort(),['ai','assignment','exam','lesson']);
     const learningMissions={};
     for(const condition of ['lesson','ai']) {
-        const template={name:'Nhiệm vụ '+condition,condition,reward:9};
+        const template={name:'Nhiệm vụ '+condition,condition,reward:9,target:2};
         await api(teacher,'templates',template,'POST',403);
         const created=await api(admin,'templates',template);
         await api(admin,'templates/'+created.id,{...template,condition:'unknown'},'PUT',400);
-        learningMissions[condition]=(await api(admin,'daily',{templateId:created.id,target:2,day:today})).id;
+        learningMissions[condition]=(await api(admin,'daily',{templateId:created.id,day:today})).id;
         const future=await api(admin,'daily',{templateId:created.id,target:1,day:tomorrow});
         assert(!(await api(student,'me/missions')).missions.some(m=>m.id===future.id));
         await api(student,'me/missions/'+learningMissions[condition]+'/claim',{},'POST',409);
@@ -212,6 +245,9 @@ try {
     await api(student,path+'/submit',{answers:[answers[0]]},'POST',409);
     await save(change(first,0,first.options[1].id));
     await Promise.all([1,2].map(()=>api(student,path+'/submit',{answers:[],expectedDraft:[...confirmed].reverse()})));
+    const study=await call(student,'profiles/study');
+    assert.equal(study.streak,1);
+    assert.deepEqual(study.days,[today]);
     const concurrentResult=await api(student,path+'/result');
     assert.equal(concurrentResult.score,7);
     assert.deepEqual(concurrentResult.questions.map(q=>q.isCorrect),[true,true,false]);

@@ -4,20 +4,24 @@
     ViewData["Title"] = "Tìm Gia Sư Luyện Thi 1-1";
     var myBookings = ViewBag.MyBookings as List<BookingDto> ?? new();
     var subjects = ViewBag.Subjects as List<LookupDto> ?? new();
+    var followedIds = ViewBag.FollowedTeacherIds as HashSet<int> ?? new();
+    var cancelPolicy = ViewBag.CancelPolicy as CancelPolicyDto;
+    var policyHours = cancelPolicy?.SoGioTruocBuoiHoc ?? 48;
+    var policyPct = (int)Math.Round((cancelPolicy?.TiLeHoanTien ?? 1.0) * 100);
     int? filterMonHoc = ViewBag.FilterMonHoc as int?;
     string? filterSearch = ViewBag.FilterSearch as string;
     decimal? filterMaxPrice = ViewBag.FilterMaxPrice as decimal?;
     var activeTab = ViewBag.ActiveTab as string ?? "tutors";
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Gia Sư Luyện Thi 1-1 Trực Tuyến</h2>
             <p class="text-muted mb-0">Học trực tiếp cùng giáo viên đã xác minh, học phí tạm giữ an toàn qua ví DONET</p>
         </div>
         <div class="px-3 py-2 rounded-pill small fw-semibold" style="background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;">
-            Chính sách hủy: Trước 48 giờ hoàn 100% học phí
+            Chính sách hủy: Trước @policyHours giờ hoàn @policyPct% học phí
         </div>
     </div>
 
@@ -82,17 +86,39 @@
                 <div class="row g-4">
                     @foreach (var gv in Model)
                     {
+                        var isFollowed = followedIds.Contains(gv.MaHoSoGiaoVien);
+                        var initials = string.Concat((gv.HoTen ?? "GV").Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(w => char.ToUpperInvariant(w[0])));
                         <div class="col-md-6">
                             <div class="card-donet card-donet-interactive h-100 d-flex flex-column">
-                                <div class="d-flex gap-3 mb-3">
-                                    <img src="~/images/avatar_teacher1.png" onerror="this.src='/images/mascot_oriole.png'" class="rounded-circle border" width="68" height="68" style="object-fit:cover;" alt="@gv.HoTen" />
+                                <div class="d-flex gap-3 mb-3 align-items-start">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                         style="width: 64px; height: 64px; background: linear-gradient(135deg, #FEF3C7, #FDE68A); color: #92400E; border: 2px solid #FCB712; font-size: 1.25rem;">
+                                        @initials
+                                    </div>
                                     <div class="flex-grow-1">
-                                        <div class="d-flex flex-wrap align-items-center gap-2">
-                                            <h5 class="fw-bold mb-0">@gv.HoTen</h5>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đã xác minh</span>
+                                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <h5 class="fw-bold mb-0">@gv.HoTen</h5>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">Đã xác minh</span>
+                                            </div>
+                                            <form method="post" action="/Student/Tutors/ToggleFollow" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="teacherId" value="@gv.MaHoSoGiaoVien" />
+                                                <input type="hidden" name="currentlyFollowing" value="@(isFollowed ? "true" : "false")" />
+                                                <button type="submit" class="@(isFollowed ? "btn-donet" : "btn-outline-donet") py-1 px-3 small">
+                                                    @(isFollowed ? "Đang theo dõi ✓" : "+ Theo dõi")
+                                                </button>
+                                            </form>
                                         </div>
                                         <div class="small my-1 fw-semibold" style="color: #D97706;">
-                                            @gv.DanhGiaTB.ToString("0.0") / 5.0
+                                            @if (gv.TongDanhGia == 0)
+                                            {
+                                                <span>Chưa có đánh giá</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@gv.DanhGiaTB.ToString("0.0") / 5.0</span>
+                                            }
                                             <span class="text-muted fw-normal">(@gv.TongDanhGia đánh giá · @gv.SoNamKinhNghiem năm kinh nghiệm)</span>
                                         </div>
                                         @if (!string.IsNullOrWhiteSpace(gv.BangCapChungChi))
@@ -120,9 +146,11 @@
                                 <div class="d-flex flex-column gap-2 mb-3">
                                     @foreach (var s in gv.LichRanhs.Take(4))
                                     {
+                                        var vnSlotStart = s.ThoiGianBatDau.AddHours(7);
+                                        var vnSlotEnd = s.ThoiGianKetThuc.AddHours(7);
                                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 bg-light rounded-3 border">
                                             <div class="small">
-                                                <div class="fw-semibold text-dark">@s.TenMonHoc — @s.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @s.ThoiGianKetThuc.ToString("HH:mm") UTC</div>
+                                                <div class="fw-semibold text-dark">@s.TenMonHoc — @vnSlotStart.ToString("dd/MM/yyyy HH:mm") – @vnSlotEnd.ToString("HH:mm") (giờ VN)</div>
                                                 <div class="text-muted">@s.GiaTien.ToString("N0") đ / buổi</div>
                                             </div>
                                             <a href="/Student/Tutors/Book/@s.MaLichRanh" class="btn-donet py-1 px-3 small text-decoration-none">Đặt ca này</a>
@@ -182,16 +210,16 @@
                                     </div>
                                     <div class="small text-muted">
                                         Giáo viên: <strong class="text-dark">@b.TenGiaoVien</strong> ·
-                                        Thời gian: <strong class="text-dark">@b.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @b.ThoiGianKetThuc.ToString("HH:mm") UTC</strong> ·
+                                        Thời gian: <strong class="text-dark">@b.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") – @b.ThoiGianKetThuc.AddHours(7).ToString("HH:mm") (giờ VN)</strong> ·
                                         Học phí: <strong class="text-dark">@b.GiaTien.ToString("N0") đ</strong>
                                     </div>
                                     @if (!string.IsNullOrWhiteSpace(b.MaPhong))
                                     {
                                         <div class="small text-muted mt-1">
                                             Mã phòng: <code>@b.MaPhong</code>
-                                            @if (!string.IsNullOrWhiteSpace(b.LinkPhongHoc))
+                                            @if (b.MaPhienHoc.HasValue)
                                             {
-                                                <span> · <a href="@b.LinkPhongHoc" target="_blank" rel="noopener noreferrer">Mở liên kết phòng</a></span>
+                                                <span> · <a href="/Classroom/Room/@b.MaPhienHoc.Value">Mở phòng học 1-1 trực tiếp</a></span>
                                             }
                                         </div>
                                     }
@@ -200,14 +228,10 @@
                                 <div class="d-flex flex-wrap gap-2">
                                     @if (b.MaPhienHoc.HasValue && (b.TrangThai == "DaDat" || b.TrangThai == "DangDienRa"))
                                     {
-                                        <form method="post" action="/Student/Tutors/JoinSession" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="maPhienHoc" value="@b.MaPhienHoc.Value" />
-                                            <button type="submit" class="btn-donet py-1 px-3 small">Vào phòng học</button>
-                                        </form>
+                                        <a href="/Classroom/Room/@b.MaPhienHoc.Value" class="btn-donet py-1 px-3 small text-decoration-none">Vào phòng học</a>
                                     }
 
-                                    @if ((b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan") && !b.DaCoYeuCauHuy && hoursLeft > 0)
+                                    @if ((b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan" || b.TrangThai == "DangDienRa") && (!b.DaCoYeuCauHuy || b.TrangThaiYeuCauHuy == "TuChoi") && hoursLeft > 0)
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-danger rounded-pill px-3"
@@ -215,9 +239,10 @@
                                                 data-bs-target="#cancelBookingModal"
                                                 data-booking-id="@b.MaDatLich"
                                                 data-subject="@b.TenMonHoc"
-                                                data-start="@b.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") UTC"
+                                                data-start="@b.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)"
                                                 data-hours-left="@hoursLeft.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-policy-hours="@b.SoGioBaoTruocHuy">
+                                                data-policy-hours="@b.SoGioBaoTruocHuy"
+                                                data-policy-rate="@((b.TiLeHoanDungHan * 100).ToString("0"))">
                                             Yêu cầu hủy
                                         </button>
                                     }

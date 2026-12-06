@@ -1,9 +1,11 @@
 @model DONET_Academy.Web.Areas.Admin.Controllers.DashboardController.Overview
+@using DONET_Academy.Core.Interfaces
 @{
     ViewData["Title"] = "Bảng Điều Khiển Quản Trị Hệ Thống";
+    var revenue = ViewBag.Revenue as AdminRevenueSummaryDto;
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <!-- Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
@@ -53,17 +55,64 @@
     <div class="row g-4">
         <div class="col-lg-8">
             <div class="card-donet mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0">Báo Cáo Phân Chia Doanh Thu Sàn (BaoCaoDoanhThuAdmin)</h5>
-                    <span class="badge bg-warning text-dark">Chờ nối API TV5</span>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h5 class="fw-bold mb-0">
+                        Báo Cáo Doanh Thu Toàn Sàn
+                        @if (revenue != null)
+                        {
+                            <span class="text-muted fw-normal small ms-1">(Tháng @revenue.Thang/@revenue.Nam)</span>
+                        }
+                    </h5>
+                    <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quản lý Rút tiền &amp; Hoa hồng</a>
                 </div>
-                <div class="p-4 bg-light rounded-3 border">
-                    <p class="mb-2 fw-semibold text-dark">Khu vực hiển thị biểu đồ dòng tiền toàn sàn (Nạp VietQR, Phí nền tảng 20%, Hoàn tiền, Chi trả GV).</p>
-                    <p class="small text-muted mb-3">
-                        Sau khi Thành viên 5 hoàn tất chuyển đổi API <code>GET /api/revenue/admin</code> theo kiến trúc 2 Host <code>evolve_01</code>, số liệu tổng hợp thực sẽ tự động hiển thị tại đây.
-                    </p>
-                    <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Đi tới Quản lý Rút tiền (TV5)</a>
-                </div>
+                @if (revenue != null)
+                {
+                    <div class="row g-3">
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                                <div class="small text-muted">Tổng nạp VietQR</div>
+                                <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongNapTien.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                                <div class="small text-muted">Tổng quyết toán &amp; bán hàng</div>
+                                <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongDoanhThuQuyetToan.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FFFBEB; border-color: #FDE68A !important;">
+                                <div class="small fw-semibold" style="color: #92400E;">Phí nền tảng DONET</div>
+                                <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongPhiNenTang.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                                <div class="small text-muted">Chi trả giáo viên (80%)</div>
+                                <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongChiTraGiaoVien.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                                <div class="small text-muted">Tổng hoàn tiền hủy lịch</div>
+                                <div class="h5 fw-bold text-secondary mb-0 mt-1">@revenue.TongHoanTien.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border" style="background: #FEF2F2; border-color: #FECACA !important;">
+                                <div class="small text-danger fw-semibold">Lệnh rút chờ duyệt (@revenue.SoLenhRutChoDuyet)</div>
+                                <div class="h5 fw-bold text-danger mb-0 mt-1">@revenue.TongTienChoDuyetRut.ToString("N0") đ</div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="p-4 bg-light rounded-3 border">
+                        <p class="mb-2 fw-semibold text-dark">Chưa tải được dữ liệu báo cáo doanh thu tháng này.</p>
+                        <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Đi tới Quản lý Rút tiền</a>
+                    </div>
+                }
             </div>
         </div>
 
@@ -81,6 +130,14 @@
                     </a>
                     <a href="/Admin/Payouts" class="btn-outline-donet justify-content-between text-decoration-none">
                         <span>Duyệt Lệnh rút tiền Giáo viên</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Moderation" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Kiểm duyệt Cộng đồng &amp; Hủy lịch</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Academics" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Khảo thí, Nhiệm vụ &amp; Cấp độ XP</span>
                         <span>&rarr;</span>
                     </a>
                     <a href="/Admin/Settings" class="btn-outline-donet justify-content-between text-decoration-none">

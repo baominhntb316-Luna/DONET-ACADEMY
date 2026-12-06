@@ -62,9 +62,9 @@ public sealed class ModerationController(BackendApiClient api) : Controller
     {
         var normalized = (tiLeHoanTien ?? "").Trim().Replace(',', '.');
         if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedRate) ||
-            parsedRate < 0.0 || parsedRate > 1.0)
+            parsedRate is not (0.0 or 1.0))
         {
-            TempData["Error"] = "Tỷ lệ hoàn tiền phải nằm trong khoảng từ 0.0 đến 1.0 (ví dụ: 1.0 hoặc 0.85).";
+            TempData["Error"] = "Tỷ lệ hoàn tiền chỉ hỗ trợ 1 (hoàn 100%) hoặc 0 (không hoàn).";
             return RedirectToAction(nameof(Index), new { tab = "cancellations" });
         }
 

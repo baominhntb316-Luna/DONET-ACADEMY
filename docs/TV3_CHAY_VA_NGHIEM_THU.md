@@ -1,6 +1,6 @@
 # Chạy phần TV3 trên máy cá nhân
 
-Với SQL Server đã có dữ liệu TV3, chạy `scripts/TV3_Upgrade_Logic.sql` sau các bước nâng cấp schema hiện có và trước khi chạy phiên bản mới. Chạy lại bản script hiện tại để bổ sung mục tiêu mặc định 1 lần cho các mẫu nhiệm vụ cũ. Mỗi nhiệm vụ đã giao giữ mục tiêu riêng của ngày đó. Script khởi tạo phiên bản câu hỏi, giữ tên hiện có cho nhiệm vụ đã giao, đồng bộ cấp theo XP và điều chỉnh tổng điểm của bài đã nộp nếu điểm vượt thang cũ hoặc trả lời đúng hết mà chưa được đủ điểm. Nếu mẫu đã từng đổi tên trước lần nâng cấp, dữ liệu cũ chỉ còn tên hiện tại để khôi phục. Database tạo mới dùng mô hình EF hiện hành.
+Với SQL Server đã có dữ liệu TV3, chạy `scripts/TV3_Upgrade_Logic.sql` sau các bước nâng cấp schema hiện có và trước khi chạy phiên bản mới. Với database dùng EF, áp dụng migration MissionTemplateTarget trước. Nếu database đã chạy bản TV3 có cột DefaultTarget, script chuyển mục tiêu cũ sang Target và dừng nếu hai giá trị tùy chỉnh xung đột. Mỗi nhiệm vụ đã giao giữ mục tiêu riêng của ngày đó. Script khởi tạo phiên bản câu hỏi, giữ tên hiện có cho nhiệm vụ đã giao, đồng bộ cấp theo XP và điều chỉnh tổng điểm của bài đã nộp nếu điểm vượt thang cũ hoặc trả lời đúng hết mà chưa được đủ điểm. Nếu mẫu đã từng đổi tên trước lần nâng cấp, dữ liệu cũ chỉ còn tên hiện tại để khôi phục. Database tạo mới dùng mô hình EF hiện hành.
 
 ## Nhiệm vụ học bài và hỏi AI
 

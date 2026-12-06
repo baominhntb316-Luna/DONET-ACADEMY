@@ -1,0 +1,163 @@
+@model DONET_Academy.Core.Contracts.MyCombinationsPageDto
+@using DONET_Academy.Core.Contracts
+@{
+    ViewData["Title"] = "Tổ Hợp Môn Của Tôi";
+    var editId = ViewBag.EditId as int?;
+    var myCustom = Model.ToHops.Where(t => t.LaCuaToi).ToList();
+    var canCreate = myCustom.Count < Model.SoToHopTuTaoToiDa;
+}
+
+@functions {
+    // Form chọn đúng N môn (dùng cho cả tạo mới và sửa tổ hợp tự tạo)
+    private Microsoft.AspNetCore.Html.IHtmlContent SubjectPickers(MyCombinationsPageDto page, IReadOnlyList<int> selected)
+    {
+        var html = new Microsoft.AspNetCore.Html.HtmlContentBuilder();
+        for (int i = 0; i < page.SoMonToHopTuTao; i++)
+        {
+            html.AppendHtml($"<div class=\"col-md-4\"><label class=\"form-label small fw-bold\">Môn {i + 1}</label>");
+            html.AppendHtml("<select name=\"maMonHocs\" class=\"form-select\" required><option value=\"\">-- Chọn môn --</option>");
+            foreach (var s in page.MonHocCoTheChon)
+            {
+                var sel = i < selected.Count && selected[i] == s.MaMonHoc ? " selected" : "";
+                html.AppendHtml($"<option value=\"{s.MaMonHoc}\"{sel}>");
+                html.Append(s.TenMonHoc + (string.IsNullOrWhiteSpace(s.NhomMon) ? "" : $" ({s.NhomMon})"));
+                html.AppendHtml("</option>");
+            }
+            html.AppendHtml("</select></div>");
+        }
+        return html;
+    }
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">Tổ Hợp Môn Của Tôi</h2>
+            <p class="text-muted mb-0">Chọn tổ hợp xét tuyển bạn theo đuổi. Tổ hợp chính được dùng để gợi ý khóa học và lộ trình ôn thi.</p>
+        </div>
+        <a href="/Student/Courses" class="btn-outline-donet py-1 px-3 small">&larr; Về Khóa học</a>
+    </div>
+
+    <partial name="_ErrorBanner" />
+
+    <div class="row g-4">
+        @foreach (var t in Model.ToHops)
+        {
+            var dangSua = t.LaCuaToi && editId == t.MaToHopMon;
+            <div class="col-md-6 col-lg-4">
+                <div class="card-donet h-100 d-flex flex-column @(t.LaToHopChinh ? "border border-warning border-2" : "")">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="fw-bold mb-0">@t.TenToHop</h5>
+                        <div class="d-flex gap-1">
+                            @if (t.LaToHopChinh)
+                            {
+                                <span class="badge bg-warning text-dark">Tổ hợp chính</span>
+                            }
+                            else if (t.DaChon)
+                            {
+                                <span class="badge bg-success">Đã chọn</span>
+                            }
+                            <span class="badge bg-light text-dark border">@(t.LaCuaToi ? "Tự tạo" : "Mặc định")</span>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(t.MoTa))
+                    {
+                        <p class="small text-muted mb-2">@t.MoTa</p>
+                    }
+                    <div class="d-flex flex-wrap gap-1 mb-3 flex-grow-1 align-content-start">
+                        @foreach (var m in t.MonHocs)
+                        {
+                            <span class="role-badge">@m.TenMonHoc</span>
+                        }
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 pt-3 border-top">
+                        @if (!t.DaChon)
+                        {
+                            <form method="post" action="/Student/Combinations/Select/@t.MaToHopMon">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-donet py-1 px-3 small">Chọn tổ hợp</button>
+                            </form>
+                        }
+                        else
+                        {
+                            if (!t.LaToHopChinh)
+                            {
+                                <form method="post" action="/Student/Combinations/SetPrimary/@t.MaToHopMon">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-donet py-1 px-3 small">Đặt làm chính</button>
+                                </form>
+                            }
+                            <form method="post" action="/Student/Combinations/Unselect/@t.MaToHopMon">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-outline-donet py-1 px-3 small">Bỏ chọn</button>
+                            </form>
+                        }
+                        @if (t.LaCuaToi)
+                        {
+                            <a href="/Student/Combinations?edit=@t.MaToHopMon#edit-@t.MaToHopMon" class="btn-outline-donet py-1 px-3 small">Sửa</a>
+                            <form method="post" action="/Student/Combinations/Delete/@t.MaToHopMon" onsubmit="return confirm('Xóa tổ hợp tự tạo này?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Xóa</button>
+                            </form>
+                        }
+                    </div>
+
+                    @if (dangSua)
+                    {
+                        <form method="post" action="/Student/Combinations/Update/@t.MaToHopMon" class="mt-3 pt-3 border-top" id="edit-@t.MaToHopMon">
+                            @Html.AntiForgeryToken()
+                            <div class="mb-2">
+                                <label class="form-label small fw-bold">Tên tổ hợp</label>
+                                <input name="tenToHop" class="form-control" value="@t.TenToHop" minlength="2" maxlength="50" required />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-bold">Mô tả</label>
+                                <input name="moTa" class="form-control" value="@t.MoTa" maxlength="250" />
+                            </div>
+                            <div class="row g-2 mb-3">
+                                @SubjectPickers(Model, t.MonHocs.Select(m => m.MaMonHoc).ToList())
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn-donet py-1 px-3 small">Lưu thay đổi</button>
+                                <a href="/Student/Combinations" class="btn-outline-donet py-1 px-3 small">Hủy</a>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card-donet mt-4">
+        <h4 class="fw-bold mb-1">Tạo tổ hợp riêng</h4>
+        <p class="small text-muted mb-3">
+            Tổ hợp tự tạo gồm đúng @Model.SoMonToHopTuTao môn khác nhau, chỉ bạn nhìn thấy.
+            Đã tạo @myCustom.Count / @Model.SoToHopTuTaoToiDa tổ hợp.
+        </p>
+        @if (canCreate)
+        {
+            <form method="post" action="/Student/Combinations/Create">
+                @Html.AntiForgeryToken()
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Tên tổ hợp</label>
+                        <input name="tenToHop" class="form-control" minlength="2" maxlength="50" required placeholder="Ví dụ: Toán - Lí - Tin" />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">Mô tả (không bắt buộc)</label>
+                        <input name="moTa" class="form-control" maxlength="250" />
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    @SubjectPickers(Model, Array.Empty<int>())
+                </div>
+                <button type="submit" class="btn-donet py-2 px-4">Tạo tổ hợp</button>
+            </form>
+        }
+        else
+        {
+            <div class="small text-muted">Bạn đã đạt số tổ hợp tự tạo tối đa. Hãy xóa bớt tổ hợp cũ để tạo mới.</div>
+        }
+    </div>
+</div>

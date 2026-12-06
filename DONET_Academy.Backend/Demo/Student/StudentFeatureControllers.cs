@@ -6,7 +6,7 @@ using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Backend.Demo.Student
 {
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class CoursesController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -94,7 +94,7 @@ namespace DONET_Academy.Backend.Demo.Student
         }
     }
 
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class TutorsController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -149,7 +149,7 @@ namespace DONET_Academy.Backend.Demo.Student
         }
     }
 
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class WalletController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -198,7 +198,7 @@ namespace DONET_Academy.Backend.Demo.Student
         }
     }
 
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class AiTutorController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -212,7 +212,7 @@ namespace DONET_Academy.Backend.Demo.Student
         }
     }
 
-    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Student"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "HocSinh"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class CommunityController : Controller
     {
         private readonly ApplicationDbContext _db;

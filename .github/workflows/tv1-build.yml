@@ -1,7 +1,7 @@
 name: TV1 build and smoke
 on:
   push:
-    branches: [TuanEm]
+    branches: [TuanEm, main, TuanEm-tv1-complete, integration-all-members, integration-review-20261205, feature/sqlserver-database-p3, integration-p3-merge-check]
   pull_request:
     branches: [main]
 permissions:
@@ -17,12 +17,15 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet restore DONET_Academy.slnx
       - run: dotnet build DONET_Academy.slnx --no-restore --configuration Release
+      - name: Validate TV1 explicit foreign keys
+        run: dotnet run --project tests/TV1.ForeignKeys --configuration Release
       - name: Start both MVC hosts and test TV1 APIs
         shell: bash
         env:
           ASPNETCORE_ENVIRONMENT: Development
           DatabaseProvider__Mode: InMemoryDemo
           Tv1__AdminEmail: admin@donet.academy
+          Tv2__Gemini__ApiKey: ''
           Backend__BaseUrl: http://127.0.0.1:5129/
         run: |
           set -euo pipefail
@@ -40,7 +43,22 @@ jobs:
             sleep 1
           done
           if [ "$ready" != true ]; then cat backend.log frontend.log; exit 1; fi
-          curl -fsS http://127.0.0.1:5128/Account/Login >/dev/null
-          curl -fsS http://127.0.0.1:5128/Account/Register >/dev/null
+          curl -fsSL http://127.0.0.1:5128/Account/Login -o /tmp/login-popup.html
+          curl -fsSL http://127.0.0.1:5128/Account/Register -o /tmp/register-popup.html
+          grep -q 'id="donetAuthModal"' /tmp/login-popup.html
+          grep -q 'id="donetAuthModal"' /tmp/register-popup.html
+          if grep -q 'id="regRole"' /tmp/register-popup.html; then echo "Duplicate registration view"; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5128/Account/Register)" = 302
           curl -fsS http://127.0.0.1:5128/Admin >/dev/null
           if ! pwsh -NoProfile -File scripts/Test-TV1.ps1 -BaseUrl http://127.0.0.1:5129 -AdminEmail admin@donet.academy; then cat backend.log frontend.log; exit 1; fi
+          if ! pwsh -NoProfile -File scripts/Test-TV5.ps1; then cat backend.log frontend.log; exit 1; fi
+          if ! node scripts/Test-Integration-Review.mjs; then cat backend.log frontend.log; exit 1; fi
+      - name: TV3 exam and mission integration
+        run: node scripts/Test-TV3.mjs --release
+      - name: Archive verified source
+        run: git archive --format=zip --prefix=DONET-ACADEMY/ -o /tmp/DONET-ACADEMY.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DONET-ACADEMY-source
+          path: /tmp/DONET-ACADEMY.zip
+          retention-days: 7

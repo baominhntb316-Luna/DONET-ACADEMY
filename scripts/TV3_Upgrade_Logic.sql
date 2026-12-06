@@ -6,8 +6,22 @@ IF COL_LENGTH('dbo.CauHoi', 'Archived') IS NULL OR COL_LENGTH('dbo.BaiLam', 'Dra
 
 IF COL_LENGTH('dbo.CauHoi', 'Revision') IS NULL
     ALTER TABLE dbo.CauHoi ADD Revision int NOT NULL CONSTRAINT DF_TV3_CauHoi_Revision DEFAULT 0;
-IF COL_LENGTH('dbo.MauNhiemVu', 'DefaultTarget') IS NULL
-    ALTER TABLE dbo.MauNhiemVu ADD DefaultTarget int NOT NULL CONSTRAINT DF_TV3_MauNhiemVu_DefaultTarget DEFAULT 1;
+IF COL_LENGTH('dbo.MauNhiemVu', 'Target') IS NULL
+BEGIN
+    IF OBJECT_ID('dbo.__EFMigrationsHistory') IS NOT NULL
+        THROW 51004, 'Apply the MissionTemplateTarget migration first.', 1;
+    IF COL_LENGTH('dbo.MauNhiemVu', 'DefaultTarget') IS NOT NULL
+        EXEC sys.sp_rename 'dbo.MauNhiemVu.DefaultTarget', 'Target', 'COLUMN';
+    ELSE
+        ALTER TABLE dbo.MauNhiemVu ADD Target int NOT NULL CONSTRAINT DF_TV3_MauNhiemVu_Target DEFAULT 1;
+END;
+IF COL_LENGTH('dbo.MauNhiemVu', 'DefaultTarget') IS NOT NULL AND COL_LENGTH('dbo.MauNhiemVu','Target') IS NOT NULL
+BEGIN
+    EXEC(N'IF EXISTS (SELECT 1 FROM dbo.MauNhiemVu WHERE Target <> 1 AND DefaultTarget <> 1 AND Target <> DefaultTarget)
+        THROW 51005, ''Review conflicting mission targets before continuing.'', 1;
+        UPDATE dbo.MauNhiemVu SET Target = DefaultTarget WHERE Target = 1 AND DefaultTarget <> 1;');
+    EXEC sys.sp_rename 'dbo.MauNhiemVu.DefaultTarget', 'LegacyDefaultTarget', 'COLUMN';
+END;
 IF COL_LENGTH('dbo.NhiemVuNgay', 'ScheduledName') IS NULL
     ALTER TABLE dbo.NhiemVuNgay ADD ScheduledName nvarchar(150) NULL;
 EXEC(N'UPDATE d SET ScheduledName = t.TenNhiemVu

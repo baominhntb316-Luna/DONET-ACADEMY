@@ -8,20 +8,23 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     assert.deepEqual(revised,original);
     assert.equal((await api(admin,'settings')).daily.find(d=>d.id===warmDay.id).name,original.name);
     const templateInput={name:'Mục tiêu của mẫu',condition:'exam',reward:10};
-    const {id:templateId}=await api(admin,'templates',{...templateInput,defaultTarget:3});
+    const {id:templateId}=await api(admin,'templates',{...templateInput,target:3});
     const templatePath='templates/'+templateId;
+    const legacy=await api(admin,templatePath,{...templateInput,defaultTarget:3},'PUT');
+    assert.equal(legacy.defaultTarget,legacy.target);
+    await api(admin,templatePath,{...templateInput,target:4,defaultTarget:3},'PUT',400);
     await api(admin,templatePath,templateInput,'PUT');
     for(const invalid of [0,-1,1.5]) {
-        await api(admin,templatePath,{...templateInput,defaultTarget:invalid},'PUT',400);
+        await api(admin,templatePath,{...templateInput,target:invalid},'PUT',400);
         await api(admin,'daily',{templateId,day:today,target:invalid},'POST',400);
     }
     const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
     const inherited=await api(admin,'daily',{templateId,day:today});
     const overridden=await api(admin,'daily',{templateId,day:tomorrow,target:5});
-    await api(admin,templatePath,{...templateInput,defaultTarget:7},'PUT');
+    await api(admin,templatePath,{...templateInput,target:7},'PUT');
     const updatedSettings=await api(admin,'settings');
-    assert.equal(updatedSettings.templates.find(t=>t.id===warmup.id).defaultTarget,1);
-    assert.equal(updatedSettings.templates.find(t=>t.id===templateId).defaultTarget,7);
+    assert.equal(updatedSettings.templates.find(t=>t.id===warmup.id).target,1);
+    assert.equal(updatedSettings.templates.find(t=>t.id===templateId).target,7);
     assert.equal(updatedSettings.daily.find(d=>d.id===inherited.id).target,3);
     assert.equal(updatedSettings.daily.find(d=>d.id===overridden.id).target,5);
     if(browserLogin) await checkTemplateInBrowser(browserLogin);
@@ -89,7 +92,28 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     assert.equal((await visible()).title,task.title);
     await api(teacher,path,{...essay,previousExamId:exam.id},'PUT');
     await api(student,'assignments/'+convertTask.id+'/submissions',{essay:'Đã chuyển sang tự luận.'});
+    await checkQuestionHistory({api,teacher,student,subjectId});
     console.log('PASS TV3 logic: assigned snapshots, explicit conversion, stale question edits, score precision, mission history, past dates and level changes');
+}
+
+async function checkQuestionHistory({api,teacher,student,subjectId}) {
+    const question={subjectId,text:'Lịch sử đổi loại',explanation:'Chọn D',options:['A','B','C','D'],correct:3};
+    const binary={...question,kind:'boolean',options:['Đúng','Sai'],correct:0};
+    const q=await api(teacher,'questions',question);
+    const edit=(data,revision,status=200)=>api(teacher,'questions/'+q.id,{...data,revision},'PUT',status);
+    const first=await edit(binary,q.revision);
+    const restored=await edit(question,first.revision);
+    const draft={subjectId,title:'Giữ đáp án của lượt cũ',minutes:10,maxScore:10,items:[{questionId:q.id,weight:1}]};
+    const exam=await api(teacher,'exams',draft);
+    await api(teacher,'exams/'+exam.id+'/publish',{});
+    const attempt=await api(student,'exams/'+exam.id+'/attempts',{});
+    const room=await api(student,'attempts/'+attempt.id);
+    await api(teacher,'exams/'+exam.id,{...draft,items:[]},'PUT');
+    await edit(binary,restored.revision,409);
+    const answers=[{questionId:q.id,optionId:room.questions[0].options[3].id}];
+    await api(student,'attempts/'+attempt.id+'/submit',{answers});
+    await edit(binary,restored.revision,409);
+    assert.equal((await api(student,'attempts/'+attempt.id+'/result')).score,10);
 }
 
 async function rescheduleInBrowser({base,password},taskId,examId) {
@@ -110,6 +134,29 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
         const saved=page.waitForResponse(r=>r.url().includes('/assignments/'+taskId+'?update=true'));
         await page.getByRole('button',{name:'Lưu bài giao'}).click();
         assert.equal((await saved).status(),200);
+        await page.goto(base+'/Teacher/ExamBank',{waitUntil:'domcontentloaded'});
+        const kind=page.getByLabel('Loại câu hỏi');
+        await kind.selectOption('boolean');
+        assert.equal(await page.getByLabel(/^Lựa chọn [ABCD]$/).first().isVisible(),false);
+        await kind.selectOption('choice');
+        assert(await page.getByLabel('Lựa chọn D').isVisible());
+        const editor=page.locator('.study-panel').filter({has:page.getByRole('heading',{name:'Ghép đề thi'})});
+        await editor.getByLabel('Môn',{exact:true}).selectOption({label:'Hóa học'});
+        assert.equal(await editor.getByRole('checkbox',{name:'2 + 2',exact:true}).count(),0);
+        await editor.getByLabel('Môn',{exact:true}).selectOption({label:'Toán học'});
+        await editor.getByRole('checkbox',{name:'2 + 2',exact:true}).check();
+        const title='Đề từ giao diện';
+        await editor.getByLabel('Tên đề').fill(title);
+        const publish=editor.getByRole('button',{name:/^Xuất bản/});
+        assert.equal(await publish.count(),0);
+        await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await publish.waitFor();
+        assert.equal(await publish.textContent(),'Xuất bản '+title);
+        await editor.getByLabel('Số phút').fill('30');
+        assert.equal(await publish.count(),0);
+        await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await publish.click();
+        await page.getByText('Đã xuất bản '+title+'.',{exact:true}).waitFor();
     } finally {await browser.close();}
 }
 

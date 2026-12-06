@@ -3,11 +3,11 @@
     ViewData["Title"] = "Quản Trị Người Dùng & Phân Quyền";
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Quản Trị Người Dùng &amp; Phân Quyền</h2>
-            <p class="text-muted mb-0">Quản lý toàn bộ tài khoản học sinh, giáo viên và kiểm soát trạng thái khóa/mở khóa</p>
+            <p class="text-muted mb-0"><a href="/Admin/Users/Roles">Danh mục vai trò</a></p>
         </div>
         <span class="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold">
             Tổng cộng: @Model.Count tài khoản
@@ -24,6 +24,8 @@
                     <option value="HocSinh">Học sinh</option>
                     <option value="GiaoVien">Giáo viên</option>
                     <option value="Admin">Quản trị (Admin)</option>
+                    @foreach (var extra in Model.SelectMany(u => u.Roles).Distinct().Order().Where(r => r is not ("Admin" or "GiaoVien" or "HocSinh")))
+                    { <option value="@extra">@extra</option> }
                 </select>
                 <select id="adminUserStatusFilter" class="form-select form-select-sm input-apple" style="width: 170px;" onchange="filterAdminUsers()">
                     <option value="">Tất cả trạng thái</option>
@@ -59,22 +61,14 @@
                         @foreach (var u in Model)
                         {
                             var statusKey = u.Active ? "active" : "locked";
-                            <tr data-search="@($"{u.HoTen} {u.Email}".ToLowerInvariant())" data-role="@u.Role" data-status="@statusKey">
+                            <tr data-search="@($"{u.HoTen} {u.Email}".ToLowerInvariant())" data-role="@string.Join(" ", u.Roles)" data-status="@statusKey">
                                 <td class="fw-semibold text-muted">#@u.Id</td>
-                                <td><strong>@u.HoTen</strong></td>
-                                <td class="small">@u.Email</td>
+                                <td><a href="/Admin/Users/Details/@u.Id">@u.HoTen</a></td>
+                                <td class="small">@u.Email<div>@(u.EmailConfirmed == true ? "Đã xác minh" : u.EmailConfirmed == false ? "Chưa xác minh" : "Chưa có Identity")</div></td>
                                 <td>
-                                    @if (u.Role == "Admin")
+                                    @foreach (var role in u.Roles)
                                     {
-                                        <span class="badge bg-dark rounded-pill px-3">Quản trị</span>
-                                    }
-                                    else if (u.Role == "GiaoVien")
-                                    {
-                                        <span class="badge bg-warning text-dark rounded-pill px-3">Giáo viên</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-info text-dark rounded-pill px-3">Học sinh</span>
+                                        <span class="badge bg-light text-dark border">@role</span>
                                     }
                                 </td>
                                 <td>
@@ -97,6 +91,10 @@
                                     @if (u.Role == "Admin")
                                     {
                                         <span class="small text-muted">Tài khoản quản trị được bảo vệ</span>
+                                    }
+                                    else if (u.Role != "HocSinh" && u.Role != "GiaoVien")
+                                    {
+                                        <span class="small text-muted">Cần kiểm tra phân quyền</span>
                                     }
                                     else if (u.Active)
                                     {
@@ -169,7 +167,7 @@
             let visible = 0;
             rows.forEach(r => {
                 const matchSearch = !q || (r.dataset.search || '').includes(q);
-                const matchRole = !role || r.dataset.role === role;
+                const matchRole = !role || r.dataset.role.split(' ').includes(role);
                 const matchStatus = !status || r.dataset.status === status;
                 const show = matchSearch && matchRole && matchStatus;
                 r.style.display = show ? '' : 'none';

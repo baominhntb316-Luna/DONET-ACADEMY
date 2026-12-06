@@ -86,6 +86,7 @@ namespace DONET_Academy.Core.Entities
         public decimal SoTien { get; set; }
         public DateTime NgayGiu { get; set; } = DateTime.UtcNow;
         public bool DaGiaiPhong { get; set; } = false;
+        [Timestamp] public byte[]? RowVersion { get; set; }
 
         public virtual PhanChiaDoanhThu? PhanChiaDoanhThu { get; set; }
     }
@@ -96,9 +97,10 @@ namespace DONET_Academy.Core.Entities
         [Key]
         public int MaChinhSachHoaHong { get; set; }
         [Required, MaxLength(100)]
-        public string TenChinhSach { get; set; } = "Hoa hồng tiêu chuẩn sàn 15%";
-        public double TiLeSanNhan { get; set; } = 0.15; // 15%
+        public string TenChinhSach { get; set; } = "Hoa hồng tiêu chuẩn sàn 20%";
+        public double TiLeSanNhan { get; set; } = 0.20; // 20%
         public DateTime NgayApDung { get; set; } = DateTime.UtcNow;
+        public DateTime? HieuLucDen { get; set; }
         public bool HieuLuc { get; set; } = true;
 
         public virtual ICollection<PhanChiaDoanhThu> PhanChiaDoanhThus { get; set; } = new List<PhanChiaDoanhThu>();
@@ -124,7 +126,7 @@ namespace DONET_Academy.Core.Entities
         [Column(TypeName = "decimal(18,0)")]
         public decimal TienSanNhan { get; set; }
 
-        public double TiLeHoaHong { get; set; } = 0.15;
+        public double TiLeHoaHong { get; set; } = 0.20;
         public DateTime NgayQuyetToan { get; set; } = DateTime.UtcNow;
     }
 
@@ -143,7 +145,9 @@ namespace DONET_Academy.Core.Entities
         public decimal SoTien { get; set; }
         public DateTime NgayYeuCau { get; set; } = DateTime.UtcNow;
         public DateTime? NgayXuLy { get; set; }
+        public int? AdminXuLy { get; set; }
         public TrangThaiLenhRut TrangThai { get; set; } = TrangThaiLenhRut.ChoDuyet;
+        [Timestamp] public byte[]? RowVersion { get; set; }
         [MaxLength(250)]
         public string? GhiChu { get; set; }
     }

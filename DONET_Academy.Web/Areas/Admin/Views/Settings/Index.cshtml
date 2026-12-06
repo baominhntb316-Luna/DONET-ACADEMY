@@ -1,3 +1,4 @@
+@using DONET_Academy.Core.Contracts
 @model List<DONET_Academy.Core.Contracts.SettingDto>
 @{
     ViewData["Title"] = "Cấu Hình Hệ Thống & Chính Sách Sàn";
@@ -9,7 +10,7 @@
     };
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="mb-4">
         <h2 class="fw-bold mb-1">Cấu Hình Hệ Thống &amp; Tham Số Vận Hành</h2>
         <p class="text-muted mb-0">Quản lý cấu hình toàn sàn và điểm kết nối chính sách của các phân hệ nghiệp vụ</p>
@@ -24,7 +25,7 @@
                     <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối Backend API</span>
                 </div>
 
-                @foreach (var s in settingMeta)
+                @foreach (var s in settingMeta.Concat(Model.Where(item => !settingMeta.Any(s => s.Key == item.Khoa)).Select(item => (Key: item.Khoa, Label: item.Khoa, Placeholder: ""))))
                 {
                     var item = Model.FirstOrDefault(x => x.Khoa == s.Key);
                     <form class="p-3 bg-light rounded-3 border mb-3" method="post" action="/Admin/Settings/Save">
@@ -42,6 +43,13 @@
                         </div>
                     </form>
                 }
+                <form action="/Admin/Settings/Save" method="post" class="d-grid gap-2">
+                    @Html.AntiForgeryToken()
+                    <label>Khóa tham số mới<input class="form-control" name="Khoa" maxlength="100" required /></label>
+                    <label>Giá trị<input class="form-control" name="GiaTri" maxlength="2000" required /></label>
+                    <label>Mô tả<input class="form-control" name="MoTa" maxlength="250" /></label>
+                    <button class="btn btn-primary">Lưu tham số</button>
+                </form>
             </div>
         </div>
 
@@ -83,4 +91,36 @@
             </div>
         </div>
     </div>
+
+    <section class="card-donet p-4 mt-4">
+        <h5 class="fw-bold">Quản lý gói Premium</h5>
+        <p class="small text-muted">Chỉnh giá và thời hạn cho giao dịch mới. Gói đã mua không bị thay đổi ngày hết hạn.</p>
+        @foreach (var p in ViewBag.PremiumPackages as List<PremiumDto> ?? new List<PremiumDto>())
+        {
+            <form method="post" action="/Admin/Settings/SavePremiumPackage" class="border rounded p-3 mb-3">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@p.MaGoiPremium" />
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Tên gói</label><input class="form-control" name="TenGoi" value="@p.TenGoi" maxlength="100" required /></div>
+                    <div class="col-md-3"><label class="form-label">Giá (VNĐ)</label><input class="form-control" type="number" name="GiaVND" min="1" max="100000000" step="1" value="@p.GiaThang.ToString("0",System.Globalization.CultureInfo.InvariantCulture)" required /></div>
+                    <div class="col-md-3"><label class="form-label">Số ngày</label><input class="form-control" type="number" name="SoNgay" min="1" max="3660" value="@p.SoNgay" required /></div>
+                    <div class="col-md-6"><label class="form-label">Mô tả</label><textarea class="form-control" name="MoTa" maxlength="2000">@p.MoTa</textarea></div>
+                    <div class="col-md-6"><label class="form-label">Ưu đãi</label><textarea class="form-control" name="UuDai" maxlength="2000">@p.UuDai</textarea></div>
+                </div>
+                <button class="btn-donet mt-2">Lưu gói</button>
+            </form>
+        }
+        <h6>Thêm gói mới</h6>
+        <form action="/Admin/Settings/SavePremiumPackage" method="post" class="border rounded p-3">
+            @Html.AntiForgeryToken()
+            <div class="row g-2">
+                <div class="col-md-6"><label class="form-label">Tên gói</label><input name="TenGoi" class="form-control" maxlength="100" required /></div>
+                <div class="col-md-3"><label class="form-label">Giá (VNĐ)</label><input name="GiaVND" class="form-control" type="number" min="1" max="100000000" step="1" required /></div>
+                <div class="col-md-3"><label class="form-label">Số ngày</label><input name="SoNgay" class="form-control" type="number" min="1" max="3660" required /></div>
+                <div class="col-md-6"><label class="form-label">Mô tả</label><textarea name="MoTa" class="form-control" maxlength="2000"></textarea></div>
+                <div class="col-md-6"><label class="form-label">Ưu đãi</label><textarea name="UuDai" class="form-control" maxlength="2000"></textarea></div>
+            </div>
+            <button class="btn-donet mt-2">Thêm gói</button>
+        </form>
+    </section>
 </div>

@@ -25,7 +25,7 @@ public sealed class ScheduleController(BackendApiClient api) : Controller
     {
         var res = await api.PostAsync<SlotDto>(
             "api/tutoring/schedule",
-            new CreateSlotRequest(maMonHoc, DateTime.SpecifyKind(thoiGianBatDau, DateTimeKind.Utc), DateTime.SpecifyKind(thoiGianKetThuc, DateTimeKind.Utc), giaTien));
+            new CreateSlotRequest(maMonHoc, DateTime.SpecifyKind(thoiGianBatDau, DateTimeKind.Unspecified), DateTime.SpecifyKind(thoiGianKetThuc, DateTimeKind.Unspecified), giaTien));
 
         if (!res.Success) TempData["Error"] = res.Error;
         else TempData["Success"] = "Đã mở khung giờ rảnh dạy 1-1 thành công!";
@@ -37,7 +37,7 @@ public sealed class ScheduleController(BackendApiClient api) : Controller
     {
         var res = await api.PutAsync<SlotDto>(
             $"api/tutoring/schedule/{id}",
-            new UpdateSlotRequest(maMonHoc, DateTime.SpecifyKind(thoiGianBatDau, DateTimeKind.Utc), DateTime.SpecifyKind(thoiGianKetThuc, DateTimeKind.Utc), giaTien, rowVersionBase64));
+            new UpdateSlotRequest(maMonHoc, DateTime.SpecifyKind(thoiGianBatDau, DateTimeKind.Unspecified), DateTime.SpecifyKind(thoiGianKetThuc, DateTimeKind.Unspecified), giaTien, rowVersionBase64));
 
         if (!res.Success) TempData["Error"] = res.Error;
         else TempData["Success"] = "Đã cập nhật khung giờ rảnh.";
