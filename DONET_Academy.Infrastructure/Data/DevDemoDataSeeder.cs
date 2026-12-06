@@ -46,7 +46,7 @@ namespace DONET_Academy.Infrastructure.Data
             context.HoSoHocSinhs.Add(hsHS);
             context.SaveChanges();
 
-            var quotaAI = new QuotaAI { MaHoSoHocSinh = hsHS.MaHoSoHocSinh, SoLuotToiDaNgay = 20, SoLuotDaDung = 4 };
+            var quotaAI = new QuotaAI { MaHoSoHocSinh = hsHS.MaHoSoHocSinh, SoLuotToiDaNgay = 20, SoLuotDaDung = 4, NgayReset = DateTime.UtcNow.AddHours(7).Date };
             context.QuotaAIs.Add(quotaAI);
 
             context.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan = tkHS.MaTaiKhoan, MaVaiTro = rHocSinh.MaVaiTro });

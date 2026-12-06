@@ -1,6 +1,7 @@
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    string[] tv2Controllers = ["AcademicCatalog", "Combinations", "Courses", "AiUsage"];
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -105,6 +106,22 @@
                             <a class="nav-link fw-semibold @(currentController == "TeacherVerifications" ? "active" : "")" href="/Admin/TeacherVerifications">
                                 Duyệt GV
                             </a>
+                        </li>
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(tv2Controllers.Contains(currentController) ? "active" : "")"
+                               href="#"
+                               id="adminTrainingDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Đào tạo
+                            </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" aria-labelledby="adminTrainingDropdown">
+                                <li><a class="dropdown-item @(currentController == "AcademicCatalog" ? "active" : "")" href="/Admin/AcademicCatalog">Khối lớp &amp; Môn học</a></li>
+                                <li><a class="dropdown-item @(currentController == "Combinations" ? "active" : "")" href="/Admin/Combinations">Tổ hợp môn</a></li>
+                                <li><a class="dropdown-item @(currentController == "Courses" ? "active" : "")" href="/Admin/Courses">Khóa học &amp; Học viên</a></li>
+                                <li><a class="dropdown-item @(currentController == "AiUsage" ? "active" : "")" href="/Admin/AiUsage">Lượt hỏi AI</a></li>
+                            </ul>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Academics" ? "active" : "")" href="/Admin/Academics">

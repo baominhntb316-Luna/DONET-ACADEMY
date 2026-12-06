@@ -43,30 +43,30 @@ public sealed class AiTutorService(
         s.LaPremium,
         Tv2Shared.TodayVn);
 
-    /// <summary>Tải (hoặc tạo) quota của học sinh, reset nếu sang ngày mới, đồng bộ hạn mức theo Premium.</summary>
+    /// <summary>
+    /// Tải (hoặc tạo) dòng quota HÔM NAY của học sinh (mỗi ngày giờ VN một dòng — giữ lịch sử cho Admin),
+    /// đồng bộ hạn mức theo Premium.
+    /// </summary>
     private async Task<QuotaState?> LoadStateAsync(int maHoSoHocSinh, CancellationToken ct, bool retried = false)
     {
         var student = await db.HoSoHocSinhs
-            .Include(h => h.QuotaAI)
-            .FirstOrDefaultAsync(h => h.MaHoSoHocSinh == maHoSoHocSinh, ct);
+            .AsNoTracking()
+            .Where(h => h.MaHoSoHocSinh == maHoSoHocSinh)
+            .Select(h => new { h.MaGoiPremium, h.NgayHetHanPremium })
+            .FirstOrDefaultAsync(ct);
         if (student == null) return null;
 
         var today = Tv2Shared.TodayVn;
         var laPremium = student.MaGoiPremium.HasValue && student.NgayHetHanPremium.HasValue && student.NgayHetHanPremium.Value > DateTime.UtcNow;
         var hanMuc = Math.Max(0, laPremium ? options.QuotaPremium : options.QuotaFree);
 
-        var quota = student.QuotaAI;
+        var quota = await db.QuotaAIs
+            .FirstOrDefaultAsync(q => q.MaHoSoHocSinh == maHoSoHocSinh && q.NgayReset == today, ct);
         var changed = false;
         if (quota == null)
         {
             quota = new QuotaAI { MaHoSoHocSinh = maHoSoHocSinh, SoLuotDaDung = 0, NgayReset = today, SoLuotToiDaNgay = hanMuc };
             db.QuotaAIs.Add(quota);
-            changed = true;
-        }
-        if (quota.NgayReset.Date < today)
-        {
-            quota.SoLuotDaDung = 0;
-            quota.NgayReset = today;
             changed = true;
         }
         if (quota.SoLuotToiDaNgay != hanMuc)
@@ -83,7 +83,7 @@ public sealed class AiTutorService(
             }
             catch (DbUpdateException ex) when (!retried)
             {
-                // 2 request cùng tạo/reset quota lần đầu → tải lại bản đã được request kia lưu.
+                // 2 request cùng tạo dòng quota hôm nay (unique MaHoSoHocSinh+NgayReset) → tải lại bản request kia đã lưu.
                 logger.LogInformation(ex, "Quota AI của HS #{HocSinh} được cập nhật đồng thời, tải lại", maHoSoHocSinh);
                 db.ChangeTracker.Clear();
                 return await LoadStateAsync(maHoSoHocSinh, ct, retried: true);

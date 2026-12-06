@@ -1,0 +1,112 @@
+@using DONET_Academy.Core.Contracts
+@model List<AdminCombinationDto>
+@{
+    ViewData["Title"] = "Tổ hợp môn";
+    var tab = (string)ViewBag.Tab;
+    var laTuTao = tab == "TuTao";
+    var subjects = (List<AdminSubjectDto>)ViewBag.Subjects;
+    var activeSubjects = subjects.Where(s => s.TrangThai).ToList();
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">Tổ hợp môn</h2>
+            <p class="text-muted mb-0 small">Tổ hợp mặc định gồm đúng 3 môn; thứ tự môn theo ô Môn 1 → Môn 3. Tổ hợp học sinh tự tạo chỉ xem.</p>
+        </div>
+        <a href="/Admin/AcademicCatalog" class="btn btn-sm btn-outline-dark rounded-pill px-3">Khối lớp &amp; Môn học</a>
+    </div>
+
+    <ul class="nav nav-pills mb-3 gap-2">
+        <li class="nav-item"><a class="nav-link @(laTuTao ? "" : "active")" href="/Admin/Combinations">Tổ hợp mặc định</a></li>
+        <li class="nav-item"><a class="nav-link @(laTuTao ? "active" : "")" href="/Admin/Combinations?tab=TuTao">Học sinh tự tạo</a></li>
+    </ul>
+
+    @if (!laTuTao)
+    {
+        <div class="card-donet mb-4">
+            <h5 class="fw-bold mb-3">Thêm tổ hợp mặc định</h5>
+            <form asp-action="Create" method="post">
+                <partial name="_CombinationFields" model="(new AdminCombinationDto(0, string.Empty, null, string.Empty, true, [], null, null, null, 0, 0), activeSubjects, subjects)" />
+                <button class="btn btn-sm btn-dark mt-2">Thêm tổ hợp</button>
+            </form>
+        </div>
+    }
+
+    <div class="card-donet">
+        <h5 class="fw-bold mb-3">@(laTuTao ? "Tổ hợp học sinh tự tạo" : "Danh sách tổ hợp mặc định") <span class="badge bg-light text-dark border ms-1">@Model.Count</span></h5>
+        @if (Model.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có tổ hợp nào.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>TỔ HỢP</th>
+                            <th>MÔN (THEO THỨ TỰ)</th>
+                            @if (laTuTao) { <th>NGƯỜI TẠO</th> }
+                            <th class="text-center">HS CHỌN</th>
+                            <th class="text-center">LÀ TỔ HỢP CHÍNH</th>
+                            <th>TRẠNG THÁI</th>
+                            <th style="min-width:200px">THAO TÁC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Model)
+                        {
+                            <tr class="@(t.TrangThai ? "" : "opacity-75")">
+                                <td>
+                                    <div class="fw-semibold">@t.TenToHop</div>
+                                    @if (!string.IsNullOrWhiteSpace(t.MoTa)) { <div class="small text-muted text-truncate" style="max-width:240px">@t.MoTa</div> }
+                                </td>
+                                <td>
+                                    @for (var i = 0; i < t.MonHocs.Count; i++)
+                                    {
+                                        <span class="badge bg-light text-dark border me-1">@(i + 1). @t.MonHocs[i].TenMonHoc</span>
+                                    }
+                                </td>
+                                @if (laTuTao)
+                                {
+                                    <td class="small"><div class="fw-semibold">@(t.TenNguoiTao ?? "—")</div><div class="text-muted">@t.EmailNguoiTao</div></td>
+                                }
+                                <td class="text-center">@t.SoHocSinhChon</td>
+                                <td class="text-center">@t.SoHocSinhChonLamChinh</td>
+                                <td>
+                                    @if (t.TrangThai) { <span class="badge bg-success-subtle text-success border border-success-subtle">Hiển thị</span> }
+                                    else { <span class="badge bg-secondary-subtle text-secondary border">@(laTuTao ? "Đã xóa" : "Đã ẩn")</span> }
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <a class="btn btn-sm btn-outline-dark" href="/Admin/Combinations/Students/@t.MaToHopMon?ten=@Uri.EscapeDataString(t.TenToHop)">Học sinh (@t.SoHocSinhChon)</a>
+                                        @if (!laTuTao)
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#editCombo@(t.MaToHopMon)">Sửa</button>
+                                            <form asp-action="Status" asp-route-id="@t.MaToHopMon" method="post">
+                                                <input type="hidden" name="trangThai" value="@(t.TrangThai ? "false" : "true")" />
+                                                <button class="btn btn-sm @(t.TrangThai ? "btn-outline-secondary" : "btn-outline-success")">@(t.TrangThai ? "Ẩn" : "Hiện")</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                            @if (!laTuTao)
+                            {
+                                <tr class="collapse" id="editCombo@(t.MaToHopMon)">
+                                    <td colspan="6" class="bg-light">
+                                        <form asp-action="Update" asp-route-id="@t.MaToHopMon" method="post" class="p-2">
+                                            <partial name="_CombinationFields" model="(t, activeSubjects, subjects)" />
+                                            <button class="btn btn-sm btn-primary mt-2">Lưu tổ hợp</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

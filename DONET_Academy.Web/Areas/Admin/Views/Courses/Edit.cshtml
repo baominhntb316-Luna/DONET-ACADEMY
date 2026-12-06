@@ -1,0 +1,138 @@
+@using DONET_Academy.Core.Contracts
+@model AdminCourseDetailDto
+@{
+    ViewData["Title"] = "Nội dung khóa học";
+    var subjects = (List<AdminSubjectDto>)ViewBag.Subjects;
+    var grades = (List<AdminGradeDto>)ViewBag.Grades;
+    var soBai = Model.Chuongs.Sum(c => c.BaiHocs.Count);
+    var tongPhut = Model.Chuongs.SelectMany(c => c.BaiHocs).Sum(b => b.ThoiLuongPhut);
+    var form = new SaveCourseRequest(Model.TenKhoaHoc, Model.MoTa, Model.MaMonHoc, Model.MaKhoiLop, Model.GiaTien, Model.HinhAnh);
+}
+
+<div class="container-donet-wide py-4">
+    <a href="/Admin/Courses" class="text-muted small d-inline-block mb-2">&larr; Danh sách khóa học</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">@Model.TenKhoaHoc</h2>
+            <div class="small text-muted">
+                @Model.Chuongs.Count chương · @soBai bài · @tongPhut phút · @Model.SoHocVien học viên
+                @if (Model.DaPhatHanh) { <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Đang phát hành</span> }
+                else { <span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-1">Chưa phát hành</span> }
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-dark rounded-pill px-3" href="/Admin/Courses/Enrollments/@Model.MaKhoaHoc">Học viên (@Model.SoHocVien)</a>
+            <form asp-action="Publish" asp-route-id="@Model.MaKhoaHoc" method="post"
+                  onsubmit="@(Model.DaPhatHanh ? "return confirm('Ngừng phát hành? Học sinh chưa mua sẽ không thấy khóa này, học sinh đã mua vẫn học tiếp.');" : null)">
+                <input type="hidden" name="daPhatHanh" value="@(Model.DaPhatHanh ? "false" : "true")" />
+                <button class="btn btn-sm rounded-pill px-3 @(Model.DaPhatHanh ? "btn-outline-secondary" : "btn-success")" disabled="@(!Model.DaPhatHanh && soBai == 0)"
+                        title="@(!Model.DaPhatHanh && soBai == 0 ? "Cần ít nhất 1 bài học để phát hành" : null)">
+                    @(Model.DaPhatHanh ? "Ngừng phát hành" : "Phát hành")
+                </button>
+            </form>
+            @if (Model.SoHocVien == 0)
+            {
+                <form asp-action="Delete" asp-route-id="@Model.MaKhoaHoc" method="post" onsubmit="return confirm('Xóa hẳn khóa học này cùng toàn bộ chương và bài học?');">
+                    <button class="btn btn-sm btn-outline-danger rounded-pill px-3">Xóa khóa học</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- THÔNG TIN KHÓA HỌC -->
+        <div class="col-xl-4">
+            <div class="card-donet">
+                <h5 class="fw-bold mb-3">Thông tin khóa học</h5>
+                <form asp-action="Update" asp-route-id="@Model.MaKhoaHoc" method="post">
+                    <input type="hidden" name="giaCu" value="@Model.GiaTien.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" />
+                    <partial name="_CourseFields" model="(form, subjects, grades)" />
+                    <button class="btn btn-primary btn-sm mt-3">Lưu thông tin</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- CHƯƠNG & BÀI HỌC -->
+        <div class="col-xl-8">
+            <div class="card-donet mb-3">
+                <h5 class="fw-bold mb-3">Thêm chương</h5>
+                <form asp-action="CreateChapter" asp-route-id="@Model.MaKhoaHoc" method="post" class="d-flex gap-2">
+                    <input name="TenChuong" class="form-control form-control-sm" placeholder="Tên chương mới" required minlength="2" maxlength="200" />
+                    <input name="ThuTu" type="number" class="form-control form-control-sm" style="width:90px" min="1" max="999" placeholder="Thứ tự" title="Bỏ trống = cuối danh sách" />
+                    <button class="btn btn-sm btn-dark text-nowrap">Thêm chương</button>
+                </form>
+            </div>
+
+            @if (Model.Chuongs.Count == 0)
+            {
+                <div class="card-donet text-center text-muted small">Khóa học chưa có chương nào.</div>
+            }
+
+            @foreach (var ch in Model.Chuongs)
+            {
+                <div class="card-donet mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <form asp-action="UpdateChapter" asp-route-id="@Model.MaKhoaHoc" method="post" class="d-flex gap-2 align-items-center flex-grow-1">
+                            <input type="hidden" name="chapterId" value="@ch.MaChuongHoc" />
+                            <input name="ThuTu" type="number" class="form-control form-control-sm" style="width:70px" value="@ch.ThuTu" min="1" max="999" aria-label="Thứ tự chương" />
+                            <input name="TenChuong" class="form-control form-control-sm fw-semibold" value="@ch.TenChuong" required minlength="2" maxlength="200" aria-label="Tên chương" />
+                            <button class="btn btn-sm btn-outline-primary">Lưu</button>
+                        </form>
+                        @if (ch.BaiHocs.Count == 0)
+                        {
+                            <form asp-action="DeleteChapter" asp-route-id="@Model.MaKhoaHoc" method="post" onsubmit="return confirm('Xóa chương @ch.TenChuong?');">
+                                <input type="hidden" name="chapterId" value="@ch.MaChuongHoc" />
+                                <button class="btn btn-sm btn-outline-danger">Xóa chương</button>
+                            </form>
+                        }
+                    </div>
+
+                    <div class="list-group list-group-flush border rounded-3">
+                        @foreach (var b in ch.BaiHocs)
+                        {
+                            <div class="list-group-item">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <span class="text-muted small me-1">#@b.ThuTu</span>
+                                        <span class="fw-semibold">@b.TieuDe</span>
+                                        <span class="small text-muted"> · @b.ThoiLuongPhut phút</span>
+                                        @if (b.MienPhiXemTruoc) { <span class="badge bg-info-subtle text-dark border ms-1">Học thử</span> }
+                                        @if (string.IsNullOrWhiteSpace(b.VideoUrl)) { <span class="badge bg-light text-muted border ms-1">Chưa có video</span> }
+                                        <span class="small text-muted ms-1">· @b.SoHocSinhDaHoc HS đã học</span>
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#lesson@(b.MaBaiHoc)">Sửa</button>
+                                        @if (b.SoHocSinhDaHoc == 0)
+                                        {
+                                            <form asp-action="DeleteLesson" asp-route-id="@Model.MaKhoaHoc" method="post" onsubmit="return confirm('Xóa bài @b.TieuDe?');">
+                                                <input type="hidden" name="lessonId" value="@b.MaBaiHoc" />
+                                                <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="collapse mt-2" id="lesson@(b.MaBaiHoc)">
+                                    <form asp-action="UpdateLesson" asp-route-id="@Model.MaKhoaHoc" method="post" class="bg-light rounded-3 p-3">
+                                        <input type="hidden" name="lessonId" value="@b.MaBaiHoc" />
+                                        <partial name="_LessonFields" model="new SaveLessonRequest(b.TieuDe, b.VideoUrl, b.NoiDung, b.ThoiLuongPhut, b.ThuTu, b.MienPhiXemTruoc)" />
+                                        <button class="btn btn-sm btn-primary mt-2">Lưu bài học</button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                        <div class="list-group-item bg-light">
+                            <button class="btn btn-sm btn-link px-0" type="button" data-bs-toggle="collapse" data-bs-target="#newLesson@(ch.MaChuongHoc)">+ Thêm bài học vào chương này</button>
+                            <div class="collapse @(ch.BaiHocs.Count == 0 ? "show" : "")" id="newLesson@(ch.MaChuongHoc)">
+                                <form asp-action="CreateLesson" asp-route-id="@Model.MaKhoaHoc" method="post" class="pt-2">
+                                    <input type="hidden" name="chapterId" value="@ch.MaChuongHoc" />
+                                    <partial name="_LessonFields" model="new SaveLessonRequest(null, null, null, 15, null, false)" />
+                                    <button class="btn btn-sm btn-dark mt-2">Thêm bài học</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

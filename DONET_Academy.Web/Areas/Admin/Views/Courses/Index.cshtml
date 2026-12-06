@@ -1,0 +1,96 @@
+@using DONET_Academy.Core.Contracts
+@model List<AdminCourseListItemDto>
+@{
+    ViewData["Title"] = "Quản lý khóa học";
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Khóa học tri thức</h2>
+            <p class="text-muted mb-0 small">Khóa mới tạo ở trạng thái <b>Nháp</b>; phát hành khi đã có ít nhất 1 bài học. Khóa đã có người mua chỉ ngừng phát hành, không xóa.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">Doanh thu: @Model.Sum(c => c.DoanhThu).ToString("#,##0") đ</span>
+            <a href="/Admin/Courses/Create" class="btn-donet text-decoration-none">+ Tạo khóa học</a>
+        </div>
+    </div>
+
+    <div class="card-donet">
+        @if (Model.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có khóa học nào.</p>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <input id="courseSearch" class="form-control form-control-sm" style="width:260px" placeholder="Tìm theo tên khóa hoặc môn..." oninput="filterAdminCourses()" />
+                <select id="courseStatus" class="form-select form-select-sm" style="width:180px" onchange="filterAdminCourses()">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="published">Đang phát hành</option>
+                    <option value="draft">Nháp / ngừng phát hành</option>
+                </select>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="adminCoursesTable">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>KHÓA HỌC</th>
+                            <th class="text-end">GIÁ</th>
+                            <th class="text-center">NỘI DUNG</th>
+                            <th class="text-center">HỌC VIÊN</th>
+                            <th class="text-end">DOANH THU</th>
+                            <th>TRẠNG THÁI</th>
+                            <th style="min-width:230px">THAO TÁC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model)
+                        {
+                            <tr data-search="@($"{c.TenKhoaHoc} {c.TenMonHoc}".ToLowerInvariant())" data-status="@(c.DaPhatHanh ? "published" : "draft")">
+                                <td>
+                                    <div class="fw-semibold">@c.TenKhoaHoc</div>
+                                    <div class="small text-muted">@c.TenMonHoc@(c.TenKhoi != null ? $" · {c.TenKhoi}" : "") · tạo @c.NgayTao.AddHours(7).ToString("dd/MM/yyyy")</div>
+                                </td>
+                                <td class="text-end text-nowrap">@(c.GiaTien == 0 ? "Miễn phí" : c.GiaTien.ToString("#,##0") + " đ")</td>
+                                <td class="text-center small">@c.SoChuong chương · @c.SoBaiHoc bài</td>
+                                <td class="text-center">@c.SoHocVien</td>
+                                <td class="text-end text-nowrap">@c.DoanhThu.ToString("#,##0") đ</td>
+                                <td>
+                                    @if (c.DaPhatHanh) { <span class="badge bg-success-subtle text-success border border-success-subtle">Đang phát hành</span> }
+                                    else if (c.SoHocVien > 0) { <span class="badge bg-secondary-subtle text-secondary border">Ngừng phát hành</span> }
+                                    else { <span class="badge bg-warning-subtle text-dark border border-warning-subtle">Nháp</span> }
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <a class="btn btn-sm btn-outline-primary" href="/Admin/Courses/Edit/@c.MaKhoaHoc">Nội dung</a>
+                                        <a class="btn btn-sm btn-outline-dark" href="/Admin/Courses/Enrollments/@c.MaKhoaHoc">Học viên</a>
+                                        <form asp-action="Publish" asp-route-id="@c.MaKhoaHoc" method="post"
+                                              onsubmit="@(c.DaPhatHanh ? "return confirm('Ngừng phát hành? Học sinh chưa mua sẽ không thấy khóa này, học sinh đã mua vẫn học tiếp.');" : null)">
+                                            <input type="hidden" name="daPhatHanh" value="@(c.DaPhatHanh ? "false" : "true")" />
+                                            <input type="hidden" name="returnTo" value="list" />
+                                            <button class="btn btn-sm @(c.DaPhatHanh ? "btn-outline-secondary" : "btn-outline-success")">@(c.DaPhatHanh ? "Ngừng" : "Phát hành")</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function filterAdminCourses() {
+        const q = (document.getElementById('courseSearch').value || '').trim().toLowerCase();
+        const st = document.getElementById('courseStatus').value;
+        document.querySelectorAll('#adminCoursesTable tbody tr').forEach(tr => {
+            const ok = (!q || tr.dataset.search.includes(q)) && (!st || tr.dataset.status === st);
+            tr.style.display = ok ? '' : 'none';
+        });
+    }
+</script>
+}
