@@ -16,8 +16,8 @@ public record AssignmentInput(int SubjectId,int? TeacherId,int? ExamId,int[] Stu
 }
 public record HandIn(string? Essay,int? AttemptId);
 public record GradeInput(decimal Score,string Comment,int Revision);
-public record TemplateInput(string Name,string Condition,int Reward);
-public record DailyInput(int TemplateId,DateOnly Day,int Target);
+public record TemplateInput(string Name,string Condition,int Reward,int? DefaultTarget = null);
+public record DailyInput(int TemplateId,DateOnly Day,int? Target = null);
 public record LevelInput(string Name,int Threshold);
 public record Choice(int Id, string Text);
 public record PaperItem(int Id, string Text, Choice[] Options, int Key, string Explanation, decimal Weight, string? Image = null);

@@ -102,6 +102,14 @@ internal sealed class Tv3NopBaiTapConfiguration : IEntityTypeConfiguration<NopBa
     }
 }
 
+internal sealed class Tv3MauNhiemVuConfiguration : IEntityTypeConfiguration<MauNhiemVu>
+{
+    public void Configure(EntityTypeBuilder<MauNhiemVu> builder)
+    {
+        builder.Property(x => x.DefaultTarget).HasDefaultValue(1);
+    }
+}
+
 internal sealed class Tv3NhiemVuNgayConfiguration : IEntityTypeConfiguration<NhiemVuNgay>
 {
     public void Configure(EntityTypeBuilder<NhiemVuNgay> builder)

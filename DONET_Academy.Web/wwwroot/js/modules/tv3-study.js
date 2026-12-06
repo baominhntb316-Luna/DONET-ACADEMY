@@ -401,11 +401,14 @@ async function settings() {
     const data=await api('settings'), box=panel('Nhiệm vụ ngày');
     const template=select(box,'Mẫu nhiệm vụ',[{id:0,name:'Tạo mẫu mới'},...data.templates]);
     const name=field(box,'Tên nhiệm vụ'), condition=select(box,'Điều kiện',data.conditions);
+    const defaultTarget=field(box,'Số lần cần hoàn thành mặc định','number',1);
+    defaultTarget.min='1'; defaultTarget.max='2147483647'; defaultTarget.required=true;
     const reward=field(box,'XP thưởng','number',20);
-    template.onchange=()=>{const t=data.templates.find(t=>t.id===+template.value);name.value=t?.name??'';condition.value=t?.condition??'exam';reward.value=t?.reward??20;};
     button(box,'Lưu mẫu',async()=>{
-        const result=await api('templates'+(+template.value?'/'+template.value:''),{name:name.value,condition:condition.value,reward:+reward.value},!!+template.value);
-        const item={id:result.id,name:name.value,condition:condition.value,reward:+reward.value};
+        if(!defaultTarget.reportValidity()) return;
+        const item=await api('templates'+(+template.value?'/'+template.value:''),{
+            name:name.value,condition:condition.value,reward:+reward.value,defaultTarget:defaultTarget.valueAsNumber
+        },!!+template.value);
         const previous=data.templates.find(t=>t.id===item.id);
         if(previous) Object.assign(previous,item); else data.templates.push(item);
         let option=[...template.options].find(o=>+o.value===item.id);
@@ -413,15 +416,25 @@ async function settings() {
         option.value=item.id; option.textContent=item.name; template.value=item.id;
         template.dispatchEvent(new Event('change')); status.textContent='Đã lưu mẫu nhiệm vụ.';
     });
+    el('h3','Giao nhiệm vụ theo ngày',box).className='h6';
     const date=field(box,'Ngày áp dụng','date',new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()));
     date.min=date.value; date.required=true;
-    const target=field(box,'Số lần cần hoàn thành','number',1);
+    const target=field(box,'Số lần cần hoàn thành trong ngày','number',1);
+    target.min=defaultTarget.min; target.max=defaultTarget.max; target.required=true;
     const schedule=button(box,'Giao mẫu đang chọn cho ngày này',()=>{
-        if(date.reportValidity()) return saved('daily',{templateId:+template.value,day:date.value,target:+target.value});
+        if(date.reportValidity() && target.reportValidity()) return saved('daily',{templateId:+template.value,day:date.value,target:target.valueAsNumber});
     });
     schedule.disabled=!+template.value;
-    template.addEventListener('change',()=>schedule.disabled=!+template.value);
-    data.daily.forEach(m=>{el('h3',m.name+' · '+m.day.slice(0,10),box).className='h6';m.progress.forEach(p=>el('p',p.student+' · '+p.count+'/'+m.target+(p.claimed?' · Đã nhận':''),box));});
+    template.onchange=()=>{
+        const selected=data.templates.find(t=>t.id===+template.value);
+        name.value=selected?.name??'';
+        condition.value=selected?.condition??'exam';
+        reward.value=selected?.reward??20;
+        defaultTarget.value=selected?.defaultTarget??1;
+        target.value=defaultTarget.value;
+        schedule.disabled=!selected;
+    };
+    data.daily.forEach(m=>{el('h3',m.name+' · '+m.day.slice(0,10)+' · Mục tiêu '+m.target+' lần',box).className='h6';m.progress.forEach(p=>el('p',p.student+' · '+p.count+'/'+m.target+(p.claimed?' · Đã nhận':''),box));});
     const levels=panel('Cấp độ'), level=select(levels,'Chọn cấp',[{id:0,name:'Tạo cấp mới'},...data.levels]);
     const levelName=field(levels,'Tên cấp'), threshold=field(levels,'XP tối thiểu','number');
     level.onchange=()=>{const l=data.levels.find(l=>l.id===+level.value);levelName.value=l?.name??'';threshold.value=l?.threshold??0;};

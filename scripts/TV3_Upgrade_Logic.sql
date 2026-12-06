@@ -6,6 +6,8 @@ IF COL_LENGTH('dbo.CauHoi', 'Archived') IS NULL OR COL_LENGTH('dbo.BaiLam', 'Dra
 
 IF COL_LENGTH('dbo.CauHoi', 'Revision') IS NULL
     ALTER TABLE dbo.CauHoi ADD Revision int NOT NULL CONSTRAINT DF_TV3_CauHoi_Revision DEFAULT 0;
+IF COL_LENGTH('dbo.MauNhiemVu', 'DefaultTarget') IS NULL
+    ALTER TABLE dbo.MauNhiemVu ADD DefaultTarget int NOT NULL CONSTRAINT DF_TV3_MauNhiemVu_DefaultTarget DEFAULT 1;
 IF COL_LENGTH('dbo.NhiemVuNgay', 'ScheduledName') IS NULL
     ALTER TABLE dbo.NhiemVuNgay ADD ScheduledName nvarchar(150) NULL;
 EXEC(N'UPDATE d SET ScheduledName = t.TenNhiemVu

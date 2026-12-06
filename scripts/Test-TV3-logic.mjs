@@ -7,6 +7,24 @@ export async function checkLogic({api, teacher, student, admin, subjectId, me, t
     const revised=(await missions()).missions.find(m=>m.id===warmDay.id);
     assert.deepEqual(revised,original);
     assert.equal((await api(admin,'settings')).daily.find(d=>d.id===warmDay.id).name,original.name);
+    const templateInput={name:'Mục tiêu của mẫu',condition:'exam',reward:10};
+    const {id:templateId}=await api(admin,'templates',{...templateInput,defaultTarget:3});
+    const templatePath='templates/'+templateId;
+    await api(admin,templatePath,templateInput,'PUT');
+    for(const invalid of [0,-1,1.5]) {
+        await api(admin,templatePath,{...templateInput,defaultTarget:invalid},'PUT',400);
+        await api(admin,'daily',{templateId,day:today,target:invalid},'POST',400);
+    }
+    const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    const inherited=await api(admin,'daily',{templateId,day:today});
+    const overridden=await api(admin,'daily',{templateId,day:tomorrow,target:5});
+    await api(admin,templatePath,{...templateInput,defaultTarget:7},'PUT');
+    const updatedSettings=await api(admin,'settings');
+    assert.equal(updatedSettings.templates.find(t=>t.id===warmup.id).defaultTarget,1);
+    assert.equal(updatedSettings.templates.find(t=>t.id===templateId).defaultTarget,7);
+    assert.equal(updatedSettings.daily.find(d=>d.id===inherited.id).target,3);
+    assert.equal(updatedSettings.daily.find(d=>d.id===overridden.id).target,5);
+    if(browserLogin) await checkTemplateInBrowser(browserLogin);
     const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
     await api(admin,'daily',{templateId:warmup.id,target:1,day:yesterday},'POST',400);
     await api(admin,'levels/'+level.id,{name:'Cấp kiểm thử',threshold:10000},'PUT');
@@ -92,5 +110,39 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
         const saved=page.waitForResponse(r=>r.url().includes('/assignments/'+taskId+'?update=true'));
         await page.getByRole('button',{name:'Lưu bài giao'}).click();
         assert.equal((await saved).status(),200);
+    } finally {await browser.close();}
+}
+
+async function checkTemplateInBrowser({base,password}) {
+    const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
+    const browser=await chromium.launch({channel:'chrome',args:['--no-proxy-server']});
+    try {
+        const page=await browser.newPage();
+        await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+        const login=base+'/Admin/Account/Login';
+        const csrf=(await (await page.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
+        const response=await page.request.post(login,{form:{username:'admin@donet.academy',password,role:'Admin',
+            __RequestVerificationToken:csrf},maxRedirects:0});
+        assert.equal(response.status(),302);
+        await page.goto(base+'/Admin/Academics',{waitUntil:'commit'});
+        const template=page.getByLabel('Mẫu nhiệm vụ',{exact:true});
+        const defaultTarget=page.getByLabel('Số lần cần hoàn thành mặc định');
+        const dailyTarget=page.getByLabel('Số lần cần hoàn thành trong ngày');
+        const name='Kiểm thử mục tiêu trên giao diện';
+        await page.getByLabel('Tên nhiệm vụ').fill(name);
+        await defaultTarget.fill('3');
+        await page.getByRole('button',{name:'Lưu mẫu',exact:true}).click();
+        await page.getByText('Đã lưu mẫu nhiệm vụ.',{exact:true}).waitFor();
+        await page.reload({waitUntil:'commit'});
+        await template.selectOption({label:name});
+        assert.equal(await defaultTarget.inputValue(),'3');
+        assert.equal(await dailyTarget.inputValue(),'3');
+        await dailyTarget.fill('5');
+        await page.getByRole('button',{name:'Giao mẫu đang chọn cho ngày này'}).click();
+        await page.getByRole('heading',{name:new RegExp(name+'.*Mục tiêu 5 lần')}).waitFor();
+        await template.selectOption({label:name});
+        assert.equal(await defaultTarget.inputValue(),'3');
+        assert.equal(await dailyTarget.inputValue(),'3');
+        console.log('PASS admin template reload, daily override and independent default');
     } finally {await browser.close();}
 }

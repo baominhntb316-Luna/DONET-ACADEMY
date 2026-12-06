@@ -15,6 +15,7 @@ namespace DONET_Academy.Core.Entities
         public string TenNhiemVu { get; set; } = string.Empty;
         public string? MoTa { get; set; }
         public string? Condition { get; set; }
+        public int DefaultTarget { get; set; } = 1;
         public int PhanThuongXP { get; set; } = 50;
         [MaxLength(100)]
         public string? IconName { get; set; }
