@@ -57,7 +57,8 @@
                                 <td class="text-center">@c.SoHocVien</td>
                                 <td class="text-end text-nowrap">@c.DoanhThu.ToString("#,##0") đ</td>
                                 <td>
-                                    @if (c.DaPhatHanh) { <span class="badge bg-success-subtle text-success border border-success-subtle">Đang phát hành</span> }
+                                    @if (c.DaPhatHanh && c.SoBaiHoc == 0) { <span class="badge bg-danger-subtle text-danger border border-danger-subtle" title="Khóa chưa có bài học nên học sinh không thấy và không mua được">Phát hành nhưng chưa có bài</span> }
+                                    else if (c.DaPhatHanh) { <span class="badge bg-success-subtle text-success border border-success-subtle">Đang phát hành</span> }
                                     else if (c.SoHocVien > 0) { <span class="badge bg-secondary-subtle text-secondary border">Ngừng phát hành</span> }
                                     else { <span class="badge bg-warning-subtle text-dark border border-warning-subtle">Nháp</span> }
                                 </td>

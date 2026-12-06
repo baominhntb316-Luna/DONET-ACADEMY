@@ -88,6 +88,12 @@
                                                 <input type="hidden" name="trangThai" value="@(t.TrangThai ? "false" : "true")" />
                                                 <button class="btn btn-sm @(t.TrangThai ? "btn-outline-secondary" : "btn-outline-success")">@(t.TrangThai ? "Ẩn" : "Hiện")</button>
                                             </form>
+                                            @if (t.SoHocSinhChon == 0)
+                                            {
+                                                <form asp-action="Delete" asp-route-id="@t.MaToHopMon" method="post" onsubmit="return confirm('Xóa hẳn tổ hợp @t.TenToHop?');">
+                                                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                                                </form>
+                                            }
                                         }
                                     </div>
                                 </td>

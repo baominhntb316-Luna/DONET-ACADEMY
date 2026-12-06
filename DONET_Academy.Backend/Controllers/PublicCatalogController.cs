@@ -15,7 +15,8 @@ public sealed class PublicCatalogController(ApplicationDbContext db) : Controlle
     {
         // Chỉ các trường công khai, tuyệt đối không trả tài khoản, ví, địa chỉ hoặc điện thoại.
         var subjects = await db.MonHocs.Where(x => x.TrangThai).Select(x => new MonHoc { MaMonHoc=x.MaMonHoc, TenMonHoc=x.TenMonHoc, MoTa=x.MoTa, IconName=x.IconName }).ToListAsync();
-        var courses = await db.KhoaHocTriThucs.Where(x=>x.DaPhatHanh).Take(3).Select(x=>new KhoaHocTriThuc {
+        // TV2: chỉ khóa đang bán được (đã phát hành + có bài học), mới nhất trước — khớp danh mục khóa học.
+        var courses = await db.KhoaHocTriThucs.Where(x=>x.DaPhatHanh && x.ChuongHocs.Any(c=>c.BaiHocs.Any())).OrderByDescending(x=>x.NgayTao).Take(3).Select(x=>new KhoaHocTriThuc {
             MaKhoaHoc=x.MaKhoaHoc, TenKhoaHoc=x.TenKhoaHoc, MoTa=x.MoTa, GiaTien=x.GiaTien,HinhAnh=x.HinhAnh,
             MonHoc=new MonHoc { MaMonHoc=x.MaMonHoc, TenMonHoc=x.MonHoc!.TenMonHoc, IconName=x.MonHoc.IconName }
         }).ToListAsync();

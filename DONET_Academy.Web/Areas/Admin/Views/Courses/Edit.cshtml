@@ -6,6 +6,7 @@
     var grades = (List<AdminGradeDto>)ViewBag.Grades;
     var soBai = Model.Chuongs.Sum(c => c.BaiHocs.Count);
     var tongPhut = Model.Chuongs.SelectMany(c => c.BaiHocs).Sum(b => b.ThoiLuongPhut);
+    ViewData["CompactCourseForm"] = true;
     var form = new SaveCourseRequest(Model.TenKhoaHoc, Model.MoTa, Model.MaMonHoc, Model.MaKhoiLop, Model.GiaTien, Model.HinhAnh);
 }
 

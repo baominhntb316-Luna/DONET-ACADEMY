@@ -20,6 +20,7 @@ public interface IAdminAcademicService
     Task<Tv2ServiceResult<AdminCombinationDto>> CreateDefaultCombinationAsync(SaveDefaultCombinationRequest request, CancellationToken ct = default);
     Task<Tv2ServiceResult<AdminCombinationDto>> UpdateDefaultCombinationAsync(int maToHopMon, SaveDefaultCombinationRequest request, CancellationToken ct = default);
     Task<Tv2ServiceResult<bool>> SetDefaultCombinationStatusAsync(int maToHopMon, bool trangThai, CancellationToken ct = default);
+    Task<Tv2ServiceResult<bool>> DeleteDefaultCombinationAsync(int maToHopMon, CancellationToken ct = default);
     Task<Tv2ServiceResult<List<AdminCombinationStudentDto>>> GetCombinationStudentsAsync(int maToHopMon, CancellationToken ct = default);
 
     Task<List<AdminCourseListItemDto>> GetCoursesAsync(CancellationToken ct = default);

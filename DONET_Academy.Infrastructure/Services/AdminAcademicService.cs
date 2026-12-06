@@ -336,6 +336,20 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => Task.FromResult(true), message, 200, ct);
     }
 
+    public async Task<Tv2ServiceResult<bool>> DeleteDefaultCombinationAsync(int maToHopMon, CancellationToken ct = default)
+    {
+        var t = await db.ToHopMons.Include(x => x.ToHop_MonHocs).FirstOrDefaultAsync(x => x.MaToHopMon == maToHopMon, ct);
+        if (t == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy tổ hợp.", 404);
+        if (t.Loai != LoaiToHop.MacDinh)
+            return Tv2ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không xóa.", 403);
+        var soHs = await db.HocSinh_ToHops.CountAsync(x => x.MaToHopMon == maToHopMon, ct);
+        if (soHs > 0)
+            return Tv2ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã chọn tổ hợp này. Hãy dùng chức năng Ẩn.", 409);
+        db.ToHop_MonHocs.RemoveRange(t.ToHop_MonHocs);
+        db.ToHopMons.Remove(t);
+        return await SaveAsync(() => Task.FromResult(true), "Đã xóa tổ hợp.", 200, ct);
+    }
+
     public async Task<Tv2ServiceResult<List<AdminCombinationStudentDto>>> GetCombinationStudentsAsync(int maToHopMon, CancellationToken ct = default)
     {
         if (!await db.ToHopMons.AnyAsync(t => t.MaToHopMon == maToHopMon, ct))

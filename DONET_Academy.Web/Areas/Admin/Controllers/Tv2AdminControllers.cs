@@ -138,6 +138,13 @@ public sealed class CombinationsController(Tv1ApiClient api) : Tv2AdminControlle
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(int id)
+    {
+        await RunMessageAsync(Api.SendAsync<ApiMessageDto>(HttpMethod.Delete, $"api/admin/academic/combinations/{id}"), "Đã xóa tổ hợp.");
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Status(int id, bool trangThai)
     {
         await RunMessageAsync(Api.PutAsync<ApiMessageDto>($"api/admin/academic/combinations/{id}/status", new SetStatusRequest(trangThai)), "Đã cập nhật trạng thái tổ hợp.");
@@ -156,6 +163,21 @@ public sealed class CoursesController(Tv1ApiClient api) : Tv2AdminControllerBase
         return View(r.Value ?? []);
     }
 
+    /// <summary>
+    /// Ô giá (input type=number) luôn gửi dạng 150000 hoặc 1500.5 (dấu chấm thập phân). Model binding dùng văn hóa vi-VN
+    /// sẽ hiểu dấu chấm là phân cách hàng nghìn (1500.5 → 15005), nên đọc lại giá trị gốc theo InvariantCulture.
+    /// </summary>
+    private bool TryReadPrice(SaveCourseRequest request, out SaveCourseRequest fixedRequest)
+    {
+        fixedRequest = request;
+        var raw = Request.Form["GiaTien"].ToString().Trim();
+        if (!decimal.TryParse(raw, System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out var gia))
+            return false;
+        fixedRequest = request with { GiaTien = gia };
+        return true;
+    }
+
     private async Task LoadFormListsAsync()
     {
         ViewBag.Subjects = await LoadSubjectsAsync();
@@ -172,6 +194,13 @@ public sealed class CoursesController(Tv1ApiClient api) : Tv2AdminControllerBase
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(SaveCourseRequest request)
     {
+        if (!TryReadPrice(request, out request))
+        {
+            ViewData["Error"] = "Giá phải là số nguyên VND, chỉ gồm chữ số (ví dụ 150000).";
+            await LoadFormListsAsync();
+            ViewBag.Draft = request;
+            return View();
+        }
         var r = await Api.PostAsync<AdminCourseDetailDto>("api/admin/academic/courses", request);
         if (r.Success && r.Value != null)
         {
@@ -198,9 +227,15 @@ public sealed class CoursesController(Tv1ApiClient api) : Tv2AdminControllerBase
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Update(int id, SaveCourseRequest request, decimal? giaCu)
+    public async Task<IActionResult> Update(int id, SaveCourseRequest request, string? giaCu)
     {
-        var doiGia = giaCu.HasValue && giaCu.Value != request.GiaTien;
+        if (!TryReadPrice(request, out request))
+        {
+            TempData["Error"] = "Giá phải là số nguyên VND, chỉ gồm chữ số (ví dụ 150000).";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+        var doiGia = decimal.TryParse(giaCu, System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var cu) && cu != request.GiaTien;
         await RunAsync(Api.PutAsync<AdminCourseDetailDto>($"api/admin/academic/courses/{id}", request),
             doiGia ? "Đã lưu khóa học. Giá mới chỉ áp dụng cho lượt mua sau; học sinh đã mua giữ nguyên giá đã chốt." : "Đã lưu thông tin khóa học.");
         return RedirectToAction(nameof(Edit), new { id });

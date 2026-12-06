@@ -2,20 +2,23 @@
 @model (SaveCourseRequest Course, List<AdminSubjectDto> Subjects, List<AdminGradeDto> Grades)
 @{
     var c = Model.Course;
+    // Trang Sửa đặt form trong cột hẹp → xếp mỗi ô một hàng.
+    var compact = ViewData["CompactCourseForm"] is true;
+    string Col(string wide) => compact ? "col-12" : wide;
     var subjects = Model.Subjects.Where(s => s.TrangThai || s.MaMonHoc == c.MaMonHoc)
         .OrderBy(s => s.TenMonHoc).ThenBy(s => s.TenKhoi).ToList();
 }
 <div class="row g-3">
-    <div class="col-md-8">
+    <div class="@Col("col-md-8")">
         <label class="form-label small fw-semibold mb-1">Tên khóa học *</label>
         <input name="TenKhoaHoc" class="form-control" value="@c.TenKhoaHoc" required minlength="3" maxlength="200" />
     </div>
-    <div class="col-md-4">
+    <div class="@Col("col-md-4")">
         <label class="form-label small fw-semibold mb-1">Giá (VND, số nguyên) *</label>
         <input name="GiaTien" type="number" class="form-control" value="@c.GiaTien.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" min="0" max="100000000" step="1000" required />
         <div class="form-text">0 = miễn phí. Đổi giá không ảnh hưởng học sinh đã mua.</div>
     </div>
-    <div class="col-md-6">
+    <div class="@Col("col-md-6")">
         <label class="form-label small fw-semibold mb-1">Môn học *</label>
         <select name="MaMonHoc" class="form-select" required>
             <option value="">— Chọn môn —</option>
@@ -25,7 +28,7 @@
             }
         </select>
     </div>
-    <div class="col-md-6">
+    <div class="@Col("col-md-6")">
         <label class="form-label small fw-semibold mb-1">Khối lớp</label>
         <select name="MaKhoiLop" class="form-select">
             <option value="">Không giới hạn khối</option>

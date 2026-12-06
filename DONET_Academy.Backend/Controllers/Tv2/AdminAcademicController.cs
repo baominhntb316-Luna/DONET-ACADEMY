@@ -71,6 +71,9 @@ public sealed class AdminAcademicController(IAdminAcademicService admin) : Tv2Co
     public async Task<IActionResult> SetCombinationStatus(int id, [FromBody] SetStatusRequest request, CancellationToken ct) =>
         FromMessage(await admin.SetDefaultCombinationStatusAsync(id, request.TrangThai, ct));
 
+    [HttpDelete("combinations/{id:int}")]
+    public async Task<IActionResult> DeleteCombination(int id, CancellationToken ct) => FromMessage(await admin.DeleteDefaultCombinationAsync(id, ct));
+
     [HttpGet("combinations/{id:int}/students")]
     public async Task<IActionResult> GetCombinationStudents(int id, CancellationToken ct) =>
         FromResult(await admin.GetCombinationStudentsAsync(id, ct));
