@@ -64,7 +64,10 @@ try {
         soDienThoai:'0901234568',maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
-    await call(admin,'admin/teachers/'+secondProfile.maHoSoGiaoVien+'/review',{approve:true},'PUT',204);
+    const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
+    const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
+    await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
+    await call(admin,reviewPath+'/subjects/'+subjectId+'/review',{approve:true},'PUT',204);
     const otherEmail='tv3-'+salt+'@example.test';
     await call(null,'auth/register',{role:'HocSinh',email:otherEmail,password,confirmPassword:password,hoTen:'HS kiểm thử',
         soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
@@ -212,6 +215,9 @@ try {
     await api(student,path+'/submit',{answers:[answers[0]]},'POST',409);
     await save(change(first,0,first.options[1].id));
     await Promise.all([1,2].map(()=>api(student,path+'/submit',{answers:[],expectedDraft:[...confirmed].reverse()})));
+    const study=await call(student,'profiles/study');
+    assert.equal(study.streak,1);
+    assert.deepEqual(study.days,[today]);
     const concurrentResult=await api(student,path+'/result');
     assert.equal(concurrentResult.score,7);
     assert.deepEqual(concurrentResult.questions.map(q=>q.isCorrect),[true,true,false]);

@@ -1957,6 +1957,9 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Property<DateTime>("NgayCapNhat")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("NgayHoanThanhLanDau")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("ThoiGianHocGiay")
                         .HasColumnType("int");
 

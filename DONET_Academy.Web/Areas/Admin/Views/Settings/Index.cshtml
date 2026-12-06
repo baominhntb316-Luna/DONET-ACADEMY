@@ -25,7 +25,7 @@
                     <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối Backend API</span>
                 </div>
 
-                @foreach (var s in settingMeta)
+                @foreach (var s in settingMeta.Concat(Model.Where(item => !settingMeta.Any(s => s.Key == item.Khoa)).Select(item => (Key: item.Khoa, Label: item.Khoa, Placeholder: ""))))
                 {
                     var item = Model.FirstOrDefault(x => x.Khoa == s.Key);
                     <form class="p-3 bg-light rounded-3 border mb-3" method="post" action="/Admin/Settings/Save">
@@ -43,6 +43,13 @@
                         </div>
                     </form>
                 }
+                <form action="/Admin/Settings/Save" method="post" class="d-grid gap-2">
+                    @Html.AntiForgeryToken()
+                    <label>Khóa tham số mới<input class="form-control" name="Khoa" maxlength="100" required /></label>
+                    <label>Giá trị<input class="form-control" name="GiaTri" maxlength="2000" required /></label>
+                    <label>Mô tả<input class="form-control" name="MoTa" maxlength="250" /></label>
+                    <button class="btn btn-primary">Lưu tham số</button>
+                </form>
             </div>
         </div>
 

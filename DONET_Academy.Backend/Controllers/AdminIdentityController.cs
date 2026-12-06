@@ -119,6 +119,7 @@ public sealed class AdminIdentityController(
             .Select(x => new { x.MaTaiKhoan, x.TenDangNhap, x.Email, x.TrangThai, x.LyDoKhoa }).ToListAsync();
         // Dùng khóa ngoại thật, không dựa vào collection navigation chưa được nạp.
         var people = await db.NguoiDungs.AsNoTracking().Select(x => new { x.MaNguoiDung, x.MaTaiKhoan, x.HoTen }).ToListAsync();
+        var emailStates = await db.Users.Where(u => u.MaNguoiDung != null).ToDictionaryAsync(u => u.MaNguoiDung!.Value, u => (bool?)u.EmailConfirmed);
         var identityRoles = await (from user in db.Users.AsNoTracking()
                                    join link in db.UserRoles.AsNoTracking() on user.Id equals link.UserId
                                    join role in db.Roles.AsNoTracking() on link.RoleId equals role.Id
@@ -133,8 +134,9 @@ public sealed class AdminIdentityController(
                 .Select(x => x.Role).OfType<string>().Distinct().ToArray();
             var legacy = domainRoles.Where(x => x.MaTaiKhoan == account.MaTaiKhoan).Select(x => x.Role).Distinct().ToArray();
             var roles = actual.Length > 0 ? actual : legacy;
-            var role = roles.Contains(Tv1Roles.Admin) ? Tv1Roles.Admin : roles.Length == 1 ? roles[0] : "";
-            return new AdminUserDto(account.MaTaiKhoan, person?.HoTen ?? account.TenDangNhap, account.Email, role, account.TrangThai, account.LyDoKhoa);
+            var role = roles.Contains(Tv1Roles.Admin) ? Tv1Roles.Admin :
+                roles.FirstOrDefault(r => r is Tv1Roles.Student or Tv1Roles.Teacher) ?? roles.FirstOrDefault() ?? "";
+            return new AdminUserDto(account.MaTaiKhoan, person?.HoTen ?? account.TenDangNhap, account.Email, role, account.TrangThai, account.LyDoKhoa, roles, person == null ? null : emailStates.GetValueOrDefault(person.MaNguoiDung));
         }).ToList());
     }
     [HttpPut("users/{id:int}/lock")]
@@ -190,19 +192,26 @@ public sealed class AdminIdentityController(
         await SendRefundNotificationsAsync(refunds, cleanupReason);
         return NoContent();
     }
+    private IQueryable<HoSoGiaoVien> TeachersWithRole() => db.HoSoGiaoViens.Where(teacher =>
+        db.TaiKhoan_VaiTros.Any(link => link.MaTaiKhoan == teacher.NguoiDung!.MaTaiKhoan && link.VaiTro!.TenVaiTro == Tv1Roles.Teacher));
+
     [HttpGet("teachers")]
-    public async Task<IActionResult> Teachers() => Ok(await db.HoSoGiaoViens.Include(x => x.GiaoVien_MonHocs).ThenInclude(x => x.MonHoc)
+    public async Task<IActionResult> Teachers() => Ok(await TeachersWithRole().Include(x => x.GiaoVien_MonHocs).ThenInclude(x => x.MonHoc)
         .Select(x => new TeacherReviewDto(x.MaHoSoGiaoVien, x.NguoiDung!.HoTen, x.BangCapChungChi, x.UrlHoSo,
-            x.TrangThaiDuyet.ToString(), x.LyDoTuChoi, x.NgayDuocThiLai, x.GiaoVien_MonHocs.Select(m => m.MonHoc!.TenMonHoc).ToArray(), x.GiaoVien_MonHocs.Select(m=>new SubjectReviewDto(m.MaMonHoc,m.MonHoc!.TenMonHoc,m.TrangThaiDuyet.ToString())).ToArray())).ToListAsync());
+            x.TrangThaiDuyet.ToString(), x.LyDoTuChoi, x.NgayDuocThiLai, x.GiaoVien_MonHocs.Select(m => m.MonHoc!.TenMonHoc).ToArray(), x.GiaoVien_MonHocs.Select(m=>new SubjectReviewDto(m.MaMonHoc,m.MonHoc!.TenMonHoc,m.TrangThaiDuyet.ToString(),m.TrinhDo)).ToArray(),x.RowVersion)).ToListAsync());
     [HttpPut("teachers/{id:int}/review")]
     public async Task<IActionResult> Review(int id, ReviewTeacherRequest request, CancellationToken ct = default)
     {
-        var teacher = await db.HoSoGiaoViens.Include(x => x.GiaoVien_MonHocs).SingleOrDefaultAsync(x => x.MaHoSoGiaoVien == id, ct);
+        var teacher = await TeachersWithRole().SingleOrDefaultAsync(x => x.MaHoSoGiaoVien == id, ct);
         if (teacher == null) return NotFound();
+        var version = teacher.RowVersion == null ? "initial" : Convert.ToBase64String(teacher.RowVersion);
+        if (request.Version != version) return Conflict("Tải lại hồ sơ để duyệt phiên bản hiện tại.");
         var expected = request.Revoke ? TrangThaiHoSoGiaoVien.DaDuyet : TrangThaiHoSoGiaoVien.ChoDuyet;
         if (teacher.TrangThaiDuyet != expected || (request.Revoke && request.Approve)) return Conflict("Trạng thái hồ sơ đã thay đổi.");
         if (!request.Approve && (string.IsNullOrWhiteSpace(request.Reason) || request.RetryAfter == null || request.RetryAfter <= DateTime.UtcNow)) return BadRequest("Cần lý do và thời điểm được nộp lại.");
 
+        if (request.Approve && string.IsNullOrWhiteSpace(teacher.BangCapChungChi))
+            return BadRequest("Giáo viên chưa nộp thông tin chuyên môn.");
         var adminUserId = current.GetCurrentUserId();
         var refunds = new List<(int StudentUserId, int MaDatLich, decimal GiaTien)>();
         var cleanupReason = request.Revoke ? $"thu hồi quyền dạy: {request.Reason}" : $"hồ sơ giáo viên bị từ chối: {request.Reason}";
@@ -214,32 +223,20 @@ public sealed class AdminIdentityController(
         teacher.TrangThaiDuyet = request.Approve ? TrangThaiHoSoGiaoVien.DaDuyet : TrangThaiHoSoGiaoVien.TuChoi;
         teacher.NguoiDuyet = adminUserId;
         teacher.LyDoTuChoi = request.Approve ? null : request.Reason; teacher.NgayDuocThiLai = request.Approve ? null : request.RetryAfter;
-        var subjects = await db.GiaoVien_MonHocs.Where(x => x.MaHoSoGiaoVien == id).ToListAsync(ct);
-        foreach (var subject in subjects)
-        {
-            if (request.Approve)
-            {
-                if (subject.TrangThaiDuyet == TrangThaiHoSoGiaoVien.ChoDuyet)
-                    subject.TrangThaiDuyet = TrangThaiHoSoGiaoVien.DaDuyet;
-            }
-            else
-            {
-                subject.TrangThaiDuyet = TrangThaiHoSoGiaoVien.TuChoi;
-            }
-        }
+        if (!db.Database.IsRelational()) teacher.RowVersion = Guid.NewGuid().ToByteArray();
 
-        if (!request.Approve)
+        try
         {
-            var cleanup = await CleanupTeacherSlotsAndRefundBookingsAsync(id, null, adminUserId, cleanupReason, ct);
-            if (!cleanup.Success)
+            // Claim the reviewed version before changing bookings or issuing refunds.
+            if (tx != null) await db.SaveChangesAsync(ct);
+            if (!request.Approve)
             {
-                if (tx != null) await tx.RollbackAsync(ct);
-                return Conflict(cleanup.ErrorMessage ?? "Không thể hoàn tiền cho các lịch đặt của giáo viên.");
+                var cleanup = await CleanupTeacherSlotsAndRefundBookingsAsync(id, null, adminUserId, cleanupReason, ct);
+                if (!cleanup.Success) return Conflict(cleanup.ErrorMessage ?? "Không thể hoàn tiền cho các lịch đặt của giáo viên.");
+                refunds = cleanup.Refunds;
             }
-            refunds = cleanup.Refunds;
+            await db.SaveChangesAsync(ct);
         }
-
-        try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException)
         {
             if (tx != null) await tx.RollbackAsync(ct);
@@ -304,13 +301,16 @@ public sealed class AdminIdentityController(
     public async Task<IActionResult> SaveSetting(SettingDto request)
     {
         // Chỉ lưu cấu hình nghiệp vụ công khai; không lưu khóa API/mật khẩu ở đây.
-        var allowed = new[] { "SiteName", "SupportEmail", "Announcement" };
-        if (!allowed.Contains(request.Khoa) || string.IsNullOrWhiteSpace(request.GiaTri) || request.GiaTri.Length > 2000 || request.MoTa?.Length > 250) return BadRequest("Cấu hình không hợp lệ.");
-        if (request.Khoa == "SupportEmail" && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(request.GiaTri.Trim())) return BadRequest(new { message = "Email hỗ trợ không hợp lệ." });
-        var row = await db.CauHinhHeThongs.SingleOrDefaultAsync(x => x.Khoa == request.Khoa);
-        if (row == null) { row = new CauHinhHeThong { Khoa = request.Khoa }; db.CauHinhHeThongs.Add(row); }
+        var key = request.Khoa?.Trim();
+        if (string.IsNullOrEmpty(key) || key.Length > 100 || !System.Text.RegularExpressions.Regex.IsMatch(key, @"^[\p{L}\p{N}_.-]+$") || string.IsNullOrWhiteSpace(request.GiaTri) || request.GiaTri.Length > 2000 || request.MoTa?.Length > 250) return BadRequest("Cấu hình không hợp lệ.");
+        if (string.Equals(key, "SupportEmail", StringComparison.OrdinalIgnoreCase) && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(request.GiaTri.Trim())) return BadRequest(new { message = "Email hỗ trợ không hợp lệ." });
+        var row = await db.CauHinhHeThongs.SingleOrDefaultAsync(x => x.Khoa == key);
+        if (row == null) { row = new CauHinhHeThong { Khoa = key }; db.CauHinhHeThongs.Add(row); }
         row.GiaTri = request.GiaTri; row.MoTa = request.MoTa;
-        await db.SaveChangesAsync(); return NoContent();
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException) when (db.Entry(row).State == EntityState.Added)
+        { return Conflict("Khóa đã được tạo hoặc không thể lưu. Tải lại danh sách."); }
+        return NoContent();
     }
     [HttpGet("overview")]
     public async Task<IActionResult> Overview() => Ok(new { totalUsers = await db.TaiKhoans.CountAsync(), totalStudents = await db.HoSoHocSinhs.CountAsync(), totalTeachers = await db.HoSoGiaoViens.CountAsync() });

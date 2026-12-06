@@ -105,9 +105,16 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         if (!check.Succeeded) return null;
         var principal = await signIn.CreateUserPrincipalAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
+        // A multi-role account signs in to one portal at a time.
+        var assignedClaims = identity.FindAll(identity.RoleClaimType).ToArray();
+        foreach (var claim in assignedClaims)
+            identity.RemoveClaim(claim);
+        identity.AddClaim(new Claim(identity.RoleClaimType, input.Role));
+        foreach (var claim in assignedClaims.Where(c => c.Value is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)))
+            identity.AddClaim(claim);
         identity.AddClaim(new Claim("donet:user", person.MaNguoiDung.ToString()));
-        if (person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
-        if (person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
+        if (input.Role == Tv1Roles.Student && person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
+        if (input.Role == Tv1Roles.Teacher && person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
         return principal;
     }
 

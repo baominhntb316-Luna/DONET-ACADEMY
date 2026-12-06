@@ -1,0 +1,29 @@
+@using DONET_Academy.Core.Contracts
+@model List<AdminRoleDto>
+@{ ViewData["Title"] = "Danh mục vai trò"; }
+<div class="container py-4">
+    <a href="/Admin/Users">Danh sách tài khoản</a>
+    <h2 class="mt-3">Danh mục vai trò</h2>
+    @foreach (var role in Model)
+    {
+        <form asp-action="Description" method="post" class="card p-3 mb-3">
+            <input type="hidden" name="name" value="@role.Name" />
+            <label>@role.Name · Mô tả
+                <input class="form-control" name="Description" maxlength="250" value="@role.Description" />
+            </label>
+            <button class="btn btn-outline-primary mt-2 align-self-start">Lưu mô tả</button>
+        </form>
+        @if (role.Name is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin))
+        {
+            <form asp-action="DeleteRole" method="post" class="mb-3">
+                <input type="hidden" name="name" value="@role.Name" />
+                <button class="btn btn-sm btn-outline-danger">Xóa @role.Name</button>
+            </form>
+        }
+    }
+    <form asp-action="CreateRole" method="post" class="d-grid gap-2">
+        <label>Tên vai trò mới<input class="form-control" name="Name" required maxlength="50" /></label>
+        <label>Mô tả<input class="form-control" name="Description" maxlength="250" /></label>
+        <button class="btn btn-primary">Tạo vai trò</button>
+    </form>
+</div>

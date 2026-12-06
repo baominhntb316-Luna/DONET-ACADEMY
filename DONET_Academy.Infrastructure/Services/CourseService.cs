@@ -388,6 +388,7 @@ public sealed class CourseService(
         var giay = Math.Clamp(thoiGianHocGiay ?? 0, 0, 86400);
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == maBaiHoc, ct);
         var lanDauHoanThanh = tienDo?.DaHoanThanh != true;
+        var now = DateTime.UtcNow;
         if (tienDo == null)
         {
             db.TienDoBaiHocs.Add(new TienDoBaiHoc
@@ -396,14 +397,16 @@ public sealed class CourseService(
                 MaBaiHoc = maBaiHoc,
                 DaHoanThanh = true,
                 ThoiGianHocGiay = giay,
-                NgayCapNhat = DateTime.UtcNow
+                NgayHoanThanhLanDau = now,
+                NgayCapNhat = now
             });
         }
         else
         {
+            tienDo.NgayHoanThanhLanDau ??= lanDauHoanThanh ? now : tienDo.NgayCapNhat;
             tienDo.DaHoanThanh = true;
             tienDo.ThoiGianHocGiay = Math.Max(tienDo.ThoiGianHocGiay, giay);
-            tienDo.NgayCapNhat = DateTime.UtcNow;
+            tienDo.NgayCapNhat = now;
         }
 
         // Nhiệm vụ "Học bài" (TV3): chỉ tính lần đầu hoàn thành mỗi bài; lưu cùng lúc với tiến độ bài.
