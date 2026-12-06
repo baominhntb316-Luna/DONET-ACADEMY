@@ -2,6 +2,8 @@
 // DONET ACADEMY — TV2 AI TUTOR (giao diện chat kiểu trợ lý AI)
 // - Hỏi bằng chữ và/hoặc tối đa 3 ảnh (đính kèm, dán Ctrl+V, kéo thả). Ảnh được thu nhỏ trong trình duyệt trước khi gửi.
 // - Nhiều cuộc trò chuyện, lưu trong localStorage của trình duyệt (tách theo tài khoản), tối đa 30 cuộc.
+// - Mỗi cuộc trò chuyện là MỘT môn: AI tự nhận môn; ô "Ưu tiên môn" chỉ để định hướng câu hỏi dễ nhầm.
+//   Hỏi sang môn khác giữa chừng → câu đó được chuyển sang cuộc trò chuyện mới của môn đó (lịch sử từng môn tách riêng).
 // - AI nhớ 6 lượt hỏi–đáp gần nhất của cuộc trò chuyện đang mở (chỉ gửi lại chữ, không gửi lại ảnh cũ).
 // - Mỗi tin nhắn (kể cả kèm ảnh) tính 1 lượt QuotaAI. Câu trả lời dự phòng (AI bận) không bị trừ lượt, không lưu vào ngữ cảnh.
 // - Nội dung AI chỉ được chèn bằng text node / <strong> / <em> (không innerHTML) để tránh XSS.
@@ -67,6 +69,8 @@
       const raw = localStorage.getItem(storageKey);
       const data = raw ? JSON.parse(raw) : null;
       if (data && Array.isArray(data.convs)) state = { currentId: data.currentId || null, convs: data.convs };
+      // Dữ liệu bản cũ chưa có "preferred" (môn ưu tiên) → lấy theo môn của cuộc trò chuyện.
+      state.convs.forEach(function (c) { if (c.preferred === undefined) c.preferred = c.subject || ''; });
     } catch { state = { currentId: null, convs: [] }; }
   }
 
@@ -92,8 +96,9 @@
     return state.convs.find(function (c) { return c.id === state.currentId; }) || null;
   }
 
-  function createConversation(subject) {
-    const conv = { id: newId(), title: 'Cuộc trò chuyện mới', subject: subject || '', updatedAt: Date.now(), messages: [] };
+  // subject = môn của cuộc trò chuyện (chốt theo ưu tiên hoặc môn AI nhận ra ở câu đầu); preferred = lựa chọn ở ô "Ưu tiên môn".
+  function createConversation(preferred, subject) {
+    const conv = { id: newId(), title: 'Cuộc trò chuyện mới', subject: subject || preferred || '', preferred: preferred || '', updatedAt: Date.now(), messages: [] };
     state.convs.unshift(conv);
     state.currentId = conv.id;
     save();
@@ -222,7 +227,7 @@
   }
 
   function welcome(conv) {
-    const mon = conv && conv.subject ? 'môn ' + conv.subject : 'mọi môn';
+    const mon = conv && conv.subject ? 'môn ' + conv.subject : 'tự nhận môn';
     appendAi('Chào bạn! Mình là Bé Chim Hoàng Anh, gia sư AI của DONET Academy (' + mon + '). ' +
       'Bạn có thể gõ câu hỏi, hoặc bấm 📎 / dán ảnh để gửi ảnh đề bài hay bài làm — mình sẽ đọc và hướng dẫn từng bước nhé!', false, false);
   }
@@ -257,7 +262,7 @@
       title.textContent = c.title;
       const tag = document.createElement('span');
       tag.className = 'badge bg-light text-secondary border fw-normal';
-      tag.textContent = c.subject || 'Mọi môn';
+      tag.textContent = c.subject || 'Tự nhận môn';
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'del';
@@ -301,12 +306,17 @@
     });
   }
 
+  function hasOption(value) {
+    return [...subjectSel.options].some(function (o) { return o.value === value; });
+  }
+
   function syncSubject() {
     const conv = current();
-    const value = conv ? conv.subject || '' : subjectSel.value;
-    if ([...subjectSel.options].some(function (o) { return o.value === value; })) subjectSel.value = value;
-    renderSuggestions(subjectSel.value);
-    input.placeholder = (subjectSel.value ? 'Hỏi về môn ' + subjectSel.value : 'Nhập câu hỏi') +
+    const value = conv ? conv.preferred || '' : subjectSel.value;
+    subjectSel.value = hasOption(value) ? value : '';
+    const mon = conv && conv.subject ? conv.subject : subjectSel.value;
+    renderSuggestions(mon);
+    input.placeholder = (mon ? 'Hỏi về môn ' + mon : 'Nhập câu hỏi bất kỳ môn nào') +
       ', dán (Ctrl+V) hoặc kéo thả ảnh đề bài vào đây...';
   }
 
@@ -423,7 +433,7 @@
     const token = window.DonetApi.getAntiForgeryToken(document.getElementById('tv2AiAntiforgeryForm') || document);
     const res = await window.DonetApi.post('/Student/AiTutor/Ask', {
       cauHoi: question || null,
-      monHoc: conv.subject || null,
+      monHoc: conv.subject || conv.preferred || null,
       lichSu: history,
       hinhAnh: images.map(function (p) { return { mimeType: p.mime, duLieuBase64: p.base64 }; })
     }, { token: token, toastOnError: false });
@@ -443,29 +453,42 @@
       return;
     }
 
-    // AI tự nhận ra môn: chọn nhầm môn → tự chuyển môn của cuộc trò chuyện (không mở cuộc mới).
-    const monAi = res.data.monHoc || '';
-    let chuyenMon = '';
-    if (target && monAi && !res.data.laTraLoiDuPhong && target.subject && monAi !== target.subject &&
-        [...subjectSel.options].some(function (o) { return o.value === monAi; })) {
-      chuyenMon = 'AI nhận thấy câu này thuộc môn ' + monAi + ' (bạn đang chọn ' + target.subject + ') nên đã tự chuyển sang môn ' + monAi + '.';
-      target.subject = monAi;
+    // Mỗi cuộc trò chuyện một môn: câu trả lời thuộc môn khác → chuyển cặp hỏi–đáp này sang cuộc trò chuyện mới của môn đó.
+    const monAi = res.data.laTraLoiDuPhong ? '' : (res.data.monHoc || '');
+    const userMsg = { role: 'user', text: question, thumbs: images.map(function (p) { return p.thumb; }), imageCount: images.length, fallback: !!res.data.laTraLoiDuPhong };
+    const aiMsg = { role: 'model', text: res.data.traLoi, fallback: !!res.data.laTraLoiDuPhong, subject: monAi };
+    let dest = target;
+    let moved = false;
+    if (target && monAi && hasOption(monAi)) {
+      if (!target.subject) {
+        target.subject = monAi;                          // câu đầu tiên quyết định môn của cuộc trò chuyện
+      } else if (monAi !== target.subject) {
+        const tuMon = target.subject;
+        const dangXem = state.currentId;
+        dest = createConversation('', monAi);            // createConversation tự mở cuộc mới…
+        state.currentId = dangXem === convId ? dest.id : dangXem; // …chỉ giữ nếu học sinh vẫn đang xem cuộc vừa hỏi
+        dest.messages.push({ role: 'notice', text: 'Câu hỏi này thuộc môn ' + monAi + ' nên được tách khỏi cuộc trò chuyện ' + tuMon + ' sang cuộc mới.' });
+        target.messages.push({ role: 'notice', text: 'Một câu hỏi môn ' + monAi + ' đã được chuyển sang cuộc trò chuyện riêng.' });
+        target.updatedAt = Date.now();
+        moved = true;
+      }
     }
 
-    if (target) {
+    if (dest) {
       // Câu trả lời dự phòng: vẫn hiện trong khung chat nhưng cả cặp hỏi–đáp không đưa vào ngữ cảnh gửi AI.
-      target.messages.push({ role: 'user', text: question, thumbs: images.map(function (p) { return p.thumb; }), imageCount: images.length, fallback: !!res.data.laTraLoiDuPhong });
-      target.messages.push({ role: 'model', text: res.data.traLoi, fallback: !!res.data.laTraLoiDuPhong, subject: monAi });
-      if (chuyenMon) target.messages.push({ role: 'notice', text: chuyenMon });
-      if (target.title === 'Cuộc trò chuyện mới') target.title = (question || 'Ảnh đề bài').slice(0, 60);
-      if (target.messages.length > MAX_MESSAGES) target.messages = target.messages.slice(-MAX_MESSAGES);
-      target.updatedAt = Date.now();
+      dest.messages.push(userMsg, aiMsg);
+      if (dest.title === 'Cuộc trò chuyện mới') dest.title = (question || 'Ảnh đề bài').slice(0, 60);
+      if (dest.messages.length > MAX_MESSAGES) dest.messages = dest.messages.slice(-MAX_MESSAGES);
+      dest.updatedAt = Date.now() + 1;
       save();
       renderList();
     }
-    if (state.currentId === convId) {
+    if (moved && state.currentId === dest.id) {
+      syncSubject();
+      renderChat();
+    } else if (state.currentId === convId) {
       appendAi(res.data.traLoi, res.data.laTraLoiDuPhong, !res.data.laTraLoiDuPhong, monAi);
-      if (chuyenMon) { appendNotice(chuyenMon); syncSubject(); }
+      syncSubject();
     }
     updateQuota(res.data.quota);
   }
@@ -519,11 +542,14 @@
     subjectSel.addEventListener('change', function () {
       const conv = current();
       if (conv && conv.messages.length > 0) {
-        // Đổi môn giữa chừng → mở cuộc trò chuyện mới theo môn mới (AI không trộn ngữ cảnh 2 môn).
+        // Đổi môn ưu tiên giữa chừng → mở cuộc trò chuyện mới (mỗi cuộc trò chuyện một môn).
         const next = createConversation(subjectSel.value);
-        next.messages.push({ role: 'notice', text: 'Đã chuyển sang ' + (subjectSel.value ? 'môn ' + subjectSel.value : 'Mọi môn') + ' — bắt đầu cuộc trò chuyện mới.' });
+        next.messages.push({ role: 'notice', text: subjectSel.value
+          ? 'Cuộc trò chuyện mới, ưu tiên môn ' + subjectSel.value + '.'
+          : 'Cuộc trò chuyện mới, AI tự nhận môn.' });
         save();
       } else if (conv) {
+        conv.preferred = subjectSel.value;
         conv.subject = subjectSel.value;
         save();
       }

@@ -57,7 +57,7 @@ public sealed class AiTutorService(
         var cachTungMon = string.Join(" ", danhSachMon.Select(m => $"Môn {m}: {SubjectStyle(m)}"));
         var chon = string.IsNullOrWhiteSpace(monHoc)
             ? " Học sinh chưa chọn môn."
-            : $" Học sinh đang chọn môn {monHoc.Trim()}, nhưng có thể chọn nhầm.";
+            : $" Cuộc trò chuyện đang ở môn {monHoc.Trim()} (hoặc học sinh ưu tiên môn này): câu hỏi mơ hồ giữa nhiều môn thì hiểu theo môn {monHoc.Trim()}.";
         return chon +
                " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn, không từ chối hay bắt đổi môn)." +
                $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; nếu không thuộc môn nào ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +

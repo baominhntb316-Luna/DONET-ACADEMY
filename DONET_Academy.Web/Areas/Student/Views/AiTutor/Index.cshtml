@@ -84,7 +84,7 @@
         <aside class="tv2-ai-side">
             <button type="button" id="aiNewChat" class="btn-donet w-100 py-2">+ Cuộc trò chuyện mới</button>
             <div class="tv2-ai-convs" id="aiConvList" aria-label="Các cuộc trò chuyện"></div>
-            <div class="small text-muted border-top pt-2 mt-2">Lịch sử lưu trên trình duyệt này, tối đa 30 cuộc trò chuyện.</div>
+            <div class="small text-muted border-top pt-2 mt-2">Mỗi cuộc trò chuyện một môn; hỏi sang môn khác sẽ tự tách cuộc mới. Lịch sử lưu trên trình duyệt này, tối đa 30 cuộc.</div>
         </aside>
 
         <section class="tv2-ai-main">
@@ -97,11 +97,12 @@
                               placeholder="Nhập câu hỏi, dán (Ctrl+V) hoặc kéo thả ảnh đề bài vào đây..."
                               disabled="@(hetLuot ? "disabled" : null)"></textarea>
                     <div class="d-flex align-items-center gap-2 mt-1">
-                        <select id="aiSubject" class="form-select form-select-sm rounded-pill border" style="max-width: 160px;" aria-label="Môn học">
-                            <option value="">Mọi môn</option>
+                        <select id="aiSubject" class="form-select form-select-sm rounded-pill border" style="max-width: 200px;" aria-label="Ưu tiên môn"
+                                title="AI tự nhận môn của câu hỏi. Chỉ cần chọn khi câu hỏi dễ nhầm giữa các môn.">
+                            <option value="">Tự nhận môn</option>
                             @foreach (var s in subjects)
                             {
-                                <option value="@s.Name">@s.Name</option>
+                                <option value="@s.Name">Ưu tiên: @s.Name</option>
                             }
                         </select>
                         <input type="file" id="aiFile" accept="image/jpeg,image/png,image/webp" multiple class="d-none" />
