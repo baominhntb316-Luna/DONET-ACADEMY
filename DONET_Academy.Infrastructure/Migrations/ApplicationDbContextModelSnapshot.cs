@@ -710,6 +710,9 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Property<bool>("HieuLuc")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("HieuLucDen")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("NgayApDung")
                         .HasColumnType("datetime2");
 
@@ -1362,6 +1365,9 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MaLenhRut"));
 
+                    b.Property<int?>("AdminXuLy")
+                        .HasColumnType("int");
+
                     b.Property<string>("GhiChu")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
@@ -1391,6 +1397,8 @@ namespace DONET_Academy.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("MaLenhRut");
+
+                    b.HasIndex("AdminXuLy");
 
                     b.HasIndex("MaTaiKhoanNhanTien");
 
@@ -1844,6 +1852,10 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     b.Property<bool>("MacDinh")
                         .HasColumnType("bit");
+
+                    b.Property<string>("ProviderToken")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<string>("SoTaiKhoan")
                         .IsRequired()
@@ -2744,6 +2756,11 @@ namespace DONET_Academy.Infrastructure.Migrations
 
             modelBuilder.Entity("DONET_Academy.Core.Entities.LenhRutTien", b =>
                 {
+                    b.HasOne("DONET_Academy.Core.Entities.NguoiDung", null)
+                        .WithMany()
+                        .HasForeignKey("AdminXuLy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("DONET_Academy.Core.Entities.HoSoGiaoVien", "HoSoGiaoVien")
                         .WithMany("LenhRutTiens")
                         .HasForeignKey("MaHoSoGiaoVien")
