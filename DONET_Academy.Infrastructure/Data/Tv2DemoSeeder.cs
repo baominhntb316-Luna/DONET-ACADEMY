@@ -14,9 +14,47 @@ namespace DONET_Academy.Infrastructure.Data
     public static class Tv2DemoSeeder
     {
 
+        /// <summary>
+        /// Video bài giảng gắn sẵn cho các bài học demo (khóa Hình học 12, Nhập môn, Nghị luận 200 chữ).
+        /// YouTube dùng link /embed/ (trang học chỉ nhúng dạng này); MP4 lấy từ wwwroot/videos/practice.
+        /// </summary>
+        private static readonly (string TieuDe, string VideoUrl)[] VideoDemo =
+        {
+            ("Bài 1: Khái niệm về khối đa diện & tính chất", "https://www.youtube.com/embed/Kn62v28KkbI"),
+            ("Bài 2: Kỹ thuật tính thể tích khối lăng trụ & chóp", "https://www.youtube.com/embed/hDDAMSwCWKo"),
+            ("Bài 1: Hệ trục tọa độ và tích có hướng", "https://www.youtube.com/embed/uzN97cFH1II"),
+            ("Bài 1: Chọn tổ hợp xét tuyển phù hợp", "https://www.youtube.com/embed/7M29hGbgxuI"),
+            ("Bài 2: Lộ trình ôn thi lớp 10 - 11 - 12", "https://www.youtube.com/embed/vPvIHgFYZYE"),
+            ("Bài 1: Kỹ thuật ghi chép Cornell & Mindmap", "https://www.youtube.com/embed/uIy2aSfC0Ys"),
+            ("Bài 1: Cấu trúc 3 phần của đoạn văn", "https://www.youtube.com/embed/tKW4Jb7hERg"),
+            ("Bài 2: Dẫn chứng đắt giá & cách đưa vào bài", "/videos/practice/lap-luan.mp4"),
+        };
+
         public static void Seed(ApplicationDbContext context)
         {
             if (!context.KhoiLops.Any()) return;
+            SeedKhoaHoc(context);
+            GanVideoDemo(context);
+        }
+
+        /// <summary>
+        /// Gắn video cho bài demo còn trống. Chỉ điền khi VideoUrl đang rỗng → không ghi đè video Admin đã sửa;
+        /// chạy mỗi lần khởi động nên DB cũ cũng được bổ sung.
+        /// </summary>
+        private static void GanVideoDemo(ApplicationDbContext context)
+        {
+            var tieuDes = VideoDemo.Select(v => v.TieuDe).ToList();
+            var baiHocs = context.BaiHocs
+                .Where(b => (b.VideoUrl == null || b.VideoUrl == "") && tieuDes.Contains(b.TieuDe))
+                .ToList();
+            if (baiHocs.Count == 0) return;
+            foreach (var b in baiHocs)
+                b.VideoUrl = VideoDemo.First(v => v.TieuDe == b.TieuDe).VideoUrl;
+            context.SaveChanges();
+        }
+
+        private static void SeedKhoaHoc(ApplicationDbContext context)
+        {
             if (context.KhoaHocTriThucs.Any(x => x.TenKhoaHoc == "Nhập môn Luyện thi THPT: Phương pháp học & Lộ trình 3 năm")) return;
             var k10 = context.KhoiLops.FirstOrDefault(k => k.ThuTu == 10);
             var k12 = context.KhoiLops.FirstOrDefault(k => k.ThuTu == 12);
