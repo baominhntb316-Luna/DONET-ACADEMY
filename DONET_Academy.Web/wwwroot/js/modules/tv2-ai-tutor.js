@@ -165,7 +165,7 @@
     scrollToBottom();
   }
 
-  function appendAi(text, isFallback, withTools) {
+  function appendAi(text, isFallback, withTools, subject) {
     const row = document.createElement('div');
     row.className = 'd-flex gap-3 align-items-start tv2-chat-row';
     const img = document.createElement('img');
@@ -177,6 +177,12 @@
     const name = document.createElement('div');
     name.className = 'fw-bold small mb-1 ' + (isFallback ? 'text-muted' : 'text-warning');
     name.textContent = isFallback ? 'Bé Chim Hoàng Anh AI (tạm thời bận)' : 'Bé Chim Hoàng Anh AI';
+    if (subject && !isFallback) {
+      const tag = document.createElement('span');
+      tag.className = 'badge bg-light text-secondary border fw-normal ms-2';
+      tag.textContent = subject;
+      name.appendChild(tag);
+    }
     const body = document.createElement('div');
     body.className = 'small text-dark';
     body.style.whiteSpace = 'pre-line';
@@ -229,7 +235,7 @@
     conv.messages.forEach(function (m) {
       if (m.role === 'user') appendStudent(m.text, m.thumbs);
       else if (m.role === 'notice') appendNotice(m.text);
-      else appendAi(m.text, !!m.fallback, !m.fallback);
+      else appendAi(m.text, !!m.fallback, !m.fallback, m.subject);
     });
   }
 
@@ -437,17 +443,30 @@
       return;
     }
 
+    // AI tự nhận ra môn: chọn nhầm môn → tự chuyển môn của cuộc trò chuyện (không mở cuộc mới).
+    const monAi = res.data.monHoc || '';
+    let chuyenMon = '';
+    if (target && monAi && !res.data.laTraLoiDuPhong && target.subject && monAi !== target.subject &&
+        [...subjectSel.options].some(function (o) { return o.value === monAi; })) {
+      chuyenMon = 'AI nhận thấy câu này thuộc môn ' + monAi + ' (bạn đang chọn ' + target.subject + ') nên đã tự chuyển sang môn ' + monAi + '.';
+      target.subject = monAi;
+    }
+
     if (target) {
       // Câu trả lời dự phòng: vẫn hiện trong khung chat nhưng cả cặp hỏi–đáp không đưa vào ngữ cảnh gửi AI.
       target.messages.push({ role: 'user', text: question, thumbs: images.map(function (p) { return p.thumb; }), imageCount: images.length, fallback: !!res.data.laTraLoiDuPhong });
-      target.messages.push({ role: 'model', text: res.data.traLoi, fallback: !!res.data.laTraLoiDuPhong });
+      target.messages.push({ role: 'model', text: res.data.traLoi, fallback: !!res.data.laTraLoiDuPhong, subject: monAi });
+      if (chuyenMon) target.messages.push({ role: 'notice', text: chuyenMon });
       if (target.title === 'Cuộc trò chuyện mới') target.title = (question || 'Ảnh đề bài').slice(0, 60);
       if (target.messages.length > MAX_MESSAGES) target.messages = target.messages.slice(-MAX_MESSAGES);
       target.updatedAt = Date.now();
       save();
       renderList();
     }
-    if (state.currentId === convId) appendAi(res.data.traLoi, res.data.laTraLoiDuPhong, !res.data.laTraLoiDuPhong);
+    if (state.currentId === convId) {
+      appendAi(res.data.traLoi, res.data.laTraLoiDuPhong, !res.data.laTraLoiDuPhong, monAi);
+      if (chuyenMon) { appendNotice(chuyenMon); syncSubject(); }
+    }
     updateQuota(res.data.quota);
   }
 

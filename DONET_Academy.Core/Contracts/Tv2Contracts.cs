@@ -198,7 +198,10 @@ public sealed record AiImageDto(string? MimeType, string? DuLieuBase64);
 /// </summary>
 public sealed record AiChatTurnDto(string? VaiTro, string? NoiDung);
 
+/// <param name="MonHoc">Môn AI xác định cho câu hỏi (khớp danh sách môn đang hoạt động); null nếu không xác định được.
+/// Web dùng để tự chuyển môn khi học sinh chọn nhầm.</param>
 public sealed record AiTutorAnswerDto(
     string TraLoi,
     bool LaTraLoiDuPhong,
-    AiQuotaDto Quota);
+    AiQuotaDto Quota,
+    string? MonHoc = null);

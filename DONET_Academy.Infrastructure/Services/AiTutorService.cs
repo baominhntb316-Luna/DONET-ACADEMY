@@ -33,15 +33,11 @@ public sealed class AiTutorService(
         "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, không dùng tiêu đề #, " +
         "viết công thức bằng ký tự Unicode (x², x³, √, π, ≤, ≥, ∫, Δ); có thể dùng gạch đầu dòng và **in đậm** cho ý chính.";
 
-    /// <summary>Hướng dẫn riêng theo môn học sinh đã chọn — để môn được chọn thật sự định hướng cách trả lời.</summary>
-    internal static string SubjectInstruction(string? monHoc)
+    /// <summary>Cách trình bày riêng của từng môn (dùng cho môn học sinh chọn hoặc môn AI tự nhận ra).</summary>
+    internal static string SubjectStyle(string ten)
     {
-        if (string.IsNullOrWhiteSpace(monHoc))
-            return " Học sinh chưa chọn môn: tự xác định môn của câu hỏi và nêu tên môn ở đầu câu trả lời.";
-
-        var ten = monHoc.Trim();
         var key = ten.ToLowerInvariant();
-        var cachTraLoi =
+        return
             key.Contains("toán") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
             key.Contains("lí") || key.Contains("lý") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
             key.Contains("hóa") || key.Contains("hoá") ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
@@ -49,9 +45,50 @@ public sealed class AiTutorService(
             key.Contains("văn") ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
             key.Contains("anh") ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
             $"Trả lời bám sát kiến thức môn {ten} THPT.";
-        return $" Học sinh đang hỏi trong môn {ten}. {cachTraLoi} " +
-               $"Chỉ hướng dẫn trong phạm vi môn {ten}. Nếu câu hỏi rõ ràng thuộc môn khác, trả lời ngắn gọn rằng câu này thuộc môn đó " +
-               "và đề nghị học sinh đổi môn ở ô chọn môn bên dưới khung chat để được hướng dẫn kỹ, không giải chi tiết.";
+    }
+
+    /// <summary>
+    /// Hướng dẫn theo môn + yêu cầu AI tự xác định môn thật của câu hỏi. Dòng đầu câu trả lời phải là thẻ [MÔN: ...]
+    /// (server bóc thẻ này ra để tự chuyển môn trên giao diện khi học sinh chọn nhầm).
+    /// </summary>
+    internal static string SubjectInstruction(string? monHoc, IReadOnlyList<string> danhSachMon)
+    {
+        var dsMon = string.Join(", ", danhSachMon);
+        var cachTungMon = string.Join(" ", danhSachMon.Select(m => $"Môn {m}: {SubjectStyle(m)}"));
+        var chon = string.IsNullOrWhiteSpace(monHoc)
+            ? " Học sinh chưa chọn môn."
+            : $" Học sinh đang chọn môn {monHoc.Trim()}, nhưng có thể chọn nhầm.";
+        return chon +
+               " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn, không từ chối hay bắt đổi môn)." +
+               $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; nếu không thuộc môn nào ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +
+               " Với câu hỏi tiếp nối trong cùng cuộc trò chuyện thì giữ môn của câu trước, trừ khi nội dung rõ ràng đã sang môn khác." +
+               " Cách trình bày theo môn: " + cachTungMon;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex TheMon = new(
+        @"^\s*[*_]*\s*\[\s*m[ôo]n\s*:\s*([^\]\r\n]{1,60})\][*_]*\s*",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Bóc thẻ [MÔN: ...] ở đầu câu trả lời; trả về câu trả lời sạch và tên môn khớp danh sách (null nếu không khớp).</summary>
+    internal static (string TraLoi, string? MonHoc) ExtractSubject(string traLoi, IReadOnlyList<string> danhSachMon)
+    {
+        var m = TheMon.Match(traLoi);
+        if (!m.Success) return (traLoi.Trim(), null);
+        var ten = KhongDau(m.Groups[1].Value.Trim().Trim('*', '"', '\'', ' '));
+        // So khớp không dấu để chấp nhận "Vật lý"/"Vật lí", "Hoá"/"Hóa", "Toán"/"Toán học".
+        var khop = ten.Length < 3 ? null :
+            danhSachMon.FirstOrDefault(x => KhongDau(x) == ten)
+            ?? danhSachMon.FirstOrDefault(x => KhongDau(x).StartsWith(ten) || ten.StartsWith(KhongDau(x)));
+        return (traLoi[m.Length..].Trim(), khop);
+    }
+
+    private static string KhongDau(string s)
+    {
+        var d = s.Trim().ToLowerInvariant().Replace('đ', 'd').Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(d.Length);
+        foreach (var c in d)
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(c);
+        return sb.ToString().Replace('y', 'i');
     }
 
     private const string CauHoiMacDinhKhiChiCoAnh = "Em gửi ảnh. Hãy đọc nội dung trong ảnh và hướng dẫn em.";
@@ -263,14 +300,17 @@ public sealed class AiTutorService(
         if (cauHoi.Length == 0) cauHoi = CauHoiMacDinhKhiChiCoAnh;
 
         // Môn phải là môn đang hoạt động (đúng danh sách ô chọn môn) — kiểm tra TRƯỚC khi giữ lượt.
+        var danhSachMon = (await db.MonHocs.AsNoTracking()
+                .Where(m => m.TrangThai)
+                .OrderBy(m => m.MaMonHoc)
+                .Select(m => m.TenMonHoc)
+                .ToListAsync(ct))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? monHoc = null;
         if (!string.IsNullOrWhiteSpace(request.MonHoc))
         {
             var ten = request.MonHoc.Trim();
-            monHoc = await db.MonHocs.AsNoTracking()
-                .Where(m => m.TrangThai && m.TenMonHoc.ToLower() == ten.ToLower())
-                .Select(m => m.TenMonHoc)
-                .FirstOrDefaultAsync(ct);
+            monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
             if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
         }
         var lichSu = SanitizeHistory(request.LichSu);
@@ -290,7 +330,7 @@ public sealed class AiTutorService(
         {
             if (aiTextGenerator.IsConfigured)
                 traLoi = await aiTextGenerator.GenerateChatAsync(
-                    SystemPrompt + SubjectInstruction(monHoc) + (anh.Count > 0 ? HuongDanAnh : string.Empty), lichSu, cauHoi, anh, ct);
+                    SystemPrompt + SubjectInstruction(monHoc, danhSachMon) + (anh.Count > 0 ? HuongDanAnh : string.Empty), lichSu, cauHoi, anh, ct);
         }
         catch (OperationCanceledException)
         {
@@ -324,6 +364,8 @@ public sealed class AiTutorService(
             db.ChangeTracker.Clear();
         }
 
-        return Tv2ServiceResult<AiTutorAnswerDto>.Ok(new AiTutorAnswerDto(traLoi.Trim(), false, Map(state)));
+        var (traLoiSach, monPhatHien) = ExtractSubject(traLoi, danhSachMon);
+        if (traLoiSach.Length == 0) traLoiSach = traLoi.Trim();
+        return Tv2ServiceResult<AiTutorAnswerDto>.Ok(new AiTutorAnswerDto(traLoiSach, false, Map(state), monPhatHien));
     }
 }
