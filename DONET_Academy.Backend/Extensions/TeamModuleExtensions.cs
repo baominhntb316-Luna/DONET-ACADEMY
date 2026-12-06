@@ -54,6 +54,7 @@ public static class TeamModuleExtensions
 
     public static IServiceCollection AddTv3Module(this IServiceCollection services)
     {
+        services.AddScoped<IExamActivityService, ExamActivityService>();
         services.AddScoped<MissionProgressService>();
         services.AddScoped<AttemptCompletion>();
         services.AddScoped<Tv3Transaction>();
