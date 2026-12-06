@@ -288,6 +288,48 @@ public sealed class AiTutorService(
         "(2) đăng câu hỏi lên Diễn đàn cộng đồng để thầy cô và bạn bè hỗ trợ, " +
         "hoặc (3) thử hỏi lại sau ít phút.";
 
+    private sealed record LessonContext(AiLessonContextDto Dto, string? NoiDung);
+
+    /// <summary>Bài học học sinh đang hỏi: chỉ nhận bài học sinh được xem (đã mua khóa, hoặc bài Học thử của khóa đang phát hành).</summary>
+    private async Task<(LessonContext? Ctx, string? Loi)> LoadLessonContextAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct)
+    {
+        var row = await db.BaiHocs.AsNoTracking()
+            .Where(b => b.MaBaiHoc == maBaiHoc)
+            .Select(b => new
+            {
+                b.MaBaiHoc, b.TieuDe, b.NoiDung, b.MienPhiXemTruoc,
+                b.ChuongHoc!.MaKhoaHoc,
+                b.ChuongHoc.KhoaHoc!.TenKhoaHoc,
+                b.ChuongHoc.KhoaHoc.DaPhatHanh,
+                MonHoc = b.ChuongHoc.KhoaHoc.MonHoc!.TenMonHoc
+            })
+            .FirstOrDefaultAsync(ct);
+        if (row == null) return (null, "Không tìm thấy bài học.");
+        var daMua = await db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == row.MaKhoaHoc && d.TrangThai, ct);
+        if (!daMua && !(row.MienPhiXemTruoc && row.DaPhatHanh))
+            return (null, "Bạn cần đăng ký khóa học để hỏi AI về bài này.");
+        return (new LessonContext(new AiLessonContextDto(row.MaBaiHoc, row.TieuDe, row.MaKhoaHoc, row.TenKhoaHoc, row.MonHoc), row.NoiDung), null);
+    }
+
+    public async Task<Tv2ServiceResult<AiLessonContextDto>> GetLessonContextAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
+    {
+        var (ctx, loi) = await LoadLessonContextAsync(maHoSoHocSinh, maBaiHoc, ct);
+        return ctx == null
+            ? Tv2ServiceResult<AiLessonContextDto>.Fail(loi!, loi == "Không tìm thấy bài học." ? 404 : 403)
+            : Tv2ServiceResult<AiLessonContextDto>.Ok(ctx.Dto);
+    }
+
+    /// <summary>Hướng dẫn thêm cho AI khi học sinh hỏi từ trang học: bám nội dung bài đang học.</summary>
+    private static string LessonInstruction(LessonContext ctx)
+    {
+        var noiDung = (ctx.NoiDung ?? string.Empty).Trim();
+        if (noiDung.Length > Tv2Rules.DoDaiNoiDungBaiChoAiToiDa) noiDung = noiDung[..Tv2Rules.DoDaiNoiDungBaiChoAiToiDa] + "…";
+        return $"\n\nNGỮ CẢNH BÀI HỌC: Học sinh đang học bài \"{ctx.Dto.TieuDe}\" thuộc khóa \"{ctx.Dto.TenKhoaHoc}\" (môn {ctx.Dto.MonHoc})." +
+               (noiDung.Length > 0 ? $" Tóm tắt nội dung bài: {noiDung}" : string.Empty) +
+               " Khi câu hỏi liên quan, hãy giải thích bám sát bài này và dùng đúng thuật ngữ của bài; " +
+               "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi không liên quan bài thì vẫn trả lời bình thường.";
+    }
+
     public async Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
     {
         var cauHoi = request.CauHoi?.Trim() ?? string.Empty;
@@ -313,6 +355,15 @@ public sealed class AiTutorService(
             monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
             if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
         }
+        // Hỏi từ trang học ("Hỏi AI về bài này"): kiểm tra quyền xem bài TRƯỚC khi giữ lượt; chưa chọn môn thì lấy môn của bài.
+        LessonContext? baiHoc = null;
+        if (request.MaBaiHoc is int maBai)
+        {
+            var (ctxBai, loiBai) = await LoadLessonContextAsync(maHoSoHocSinh, maBai, ct);
+            if (ctxBai == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail(loiBai!, 403);
+            baiHoc = ctxBai;
+            monHoc ??= danhSachMon.FirstOrDefault(m => string.Equals(m, ctxBai.Dto.MonHoc, StringComparison.OrdinalIgnoreCase));
+        }
         var lichSu = SanitizeHistory(request.LichSu);
 
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
@@ -330,7 +381,8 @@ public sealed class AiTutorService(
         {
             if (aiTextGenerator.IsConfigured)
                 traLoi = await aiTextGenerator.GenerateChatAsync(
-                    SystemPrompt + SubjectInstruction(monHoc, danhSachMon) + (anh.Count > 0 ? HuongDanAnh : string.Empty), lichSu, cauHoi, anh, ct);
+                    SystemPrompt + SubjectInstruction(monHoc, danhSachMon) + (baiHoc != null ? LessonInstruction(baiHoc) : string.Empty) +
+                    (anh.Count > 0 ? HuongDanAnh : string.Empty), lichSu, cauHoi, anh, ct);
         }
         catch (OperationCanceledException)
         {

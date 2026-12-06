@@ -3,6 +3,7 @@
 // • Chống bấm đúp nút Mua/Ghi danh khóa học (Backend vẫn chặn trùng bằng unique index).
 // • Đánh dấu hoàn thành bài học qua AJAX (Frontend BFF), cập nhật thanh tiến độ không tải lại trang.
 // • Đo thời gian học trên trang để lưu ThoiGianHocGiay.
+// • Đếm ngược thời gian học tối thiểu (Backend tính từ lúc mở bài) rồi mới mở nút "Đánh dấu hoàn thành".
 // ========================================================
 (function () {
   const startedAt = Date.now();
@@ -22,6 +23,22 @@
   function initCompleteButton() {
     const btn = document.getElementById('tv2CompleteBtn');
     if (!btn || !window.DonetApi) return;
+
+    // Đếm ngược: hết giờ mới bật nút (Backend vẫn kiểm tra lại, đây chỉ là hiển thị).
+    let wait = parseInt(btn.getAttribute('data-wait-seconds') || '0', 10);
+    if (wait > 0) {
+      const timer = setInterval(function () {
+        wait -= 1;
+        if (wait <= 0) {
+          clearInterval(timer);
+          btn.disabled = false;
+          btn.removeAttribute('title');
+          btn.textContent = 'Đánh dấu hoàn thành';
+          return;
+        }
+        btn.textContent = 'Hoàn thành sau ' + Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0');
+      }, 1000);
+    }
 
     btn.addEventListener('click', async function () {
       const lessonId = btn.getAttribute('data-lesson-id');

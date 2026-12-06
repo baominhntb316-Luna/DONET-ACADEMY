@@ -227,6 +227,11 @@
   }
 
   function welcome(conv) {
+    if (conv && conv.lessonId) {
+      appendAi('Chào bạn! Mình là Bé Chim Hoàng Anh. Cuộc trò chuyện này gắn với bài "' + conv.lessonTitle + '" — ' +
+        'mình sẽ giải thích bám sát nội dung bài. Bạn có thể nhờ tóm tắt bài, hỏi chỗ chưa hiểu hoặc xin câu hỏi tự kiểm tra nhé!', false, false);
+      return;
+    }
     const mon = conv && conv.subject ? 'môn ' + conv.subject : 'tự nhận môn';
     appendAi('Chào bạn! Mình là Bé Chim Hoàng Anh, gia sư AI của DONET Academy (' + mon + '). ' +
       'Bạn có thể gõ câu hỏi, hoặc bấm 📎 / dán ảnh để gửi ảnh đề bài hay bài làm — mình sẽ đọc và hướng dẫn từng bước nhé!', false, false);
@@ -262,7 +267,7 @@
       title.textContent = c.title;
       const tag = document.createElement('span');
       tag.className = 'badge bg-light text-secondary border fw-normal';
-      tag.textContent = c.subject || 'Tự nhận môn';
+      tag.textContent = c.lessonId ? 'Bài học' : (c.subject || 'Tự nhận môn');
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'del';
@@ -287,11 +292,19 @@
     });
   }
 
+  // Gợi ý riêng cho cuộc trò chuyện gắn với bài học.
+  const LESSON_SUGGESTIONS = [
+    ['Tóm tắt bài này', 'Tóm tắt ngắn gọn các ý chính của bài này'],
+    ['Giải thích dễ hiểu', 'Giải thích lại kiến thức trọng tâm của bài này thật dễ hiểu, có ví dụ'],
+    ['Câu hỏi tự kiểm tra', 'Cho mình 3 câu hỏi trắc nghiệm tự kiểm tra kiến thức bài này, kèm đáp án ở cuối']
+  ];
+
   function renderSuggestions(subjectName) {
     const box = document.getElementById('aiSuggestList');
     if (!box) return;
     box.replaceChildren();
-    (SUGGESTIONS[subjectName] || SUGGESTIONS['']).forEach(function (item) {
+    const conv = current();
+    (conv && conv.lessonId ? LESSON_SUGGESTIONS : (SUGGESTIONS[subjectName] || SUGGESTIONS[''])).forEach(function (item) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn-outline-donet py-1 px-3 small';
@@ -435,7 +448,8 @@
       cauHoi: question || null,
       monHoc: conv.subject || conv.preferred || null,
       lichSu: history,
-      hinhAnh: images.map(function (p) { return { mimeType: p.mime, duLieuBase64: p.base64 }; })
+      hinhAnh: images.map(function (p) { return { mimeType: p.mime, duLieuBase64: p.base64 }; }),
+      maBaiHoc: conv.lessonId || null
     }, { token: token, toastOnError: false });
 
     typing.remove();
@@ -509,6 +523,22 @@
     storageKey = 'donet.aiTutor.v1:' + (app.dataset.storageOwner || 'hocsinh').toLowerCase();
     load();
     if (!current() && state.convs.length) state.currentId = state.convs[0].id;
+
+    // Mở từ nút "Hỏi AI về bài này": dùng lại cuộc trò chuyện của bài đó, chưa có thì tạo mới.
+    const lessonId = parseInt(app.dataset.lessonId || '', 10);
+    if (lessonId > 0) {
+      let lc = state.convs.find(function (c) { return c.lessonId === lessonId; });
+      if (!lc) {
+        const mon = app.dataset.lessonSubject || '';
+        lc = createConversation(mon, mon);
+        lc.lessonId = lessonId;
+        lc.lessonTitle = app.dataset.lessonTitle || 'bài học';
+        lc.title = 'Bài: ' + lc.lessonTitle.slice(0, 54);
+      }
+      state.currentId = lc.id;
+      save();
+      if (window.history && history.replaceState) history.replaceState(null, '', location.pathname); // tải lại trang không tạo thêm cuộc mới
+    }
     quotaExhausted = !!sendBtn.disabled;
 
     syncSubject();

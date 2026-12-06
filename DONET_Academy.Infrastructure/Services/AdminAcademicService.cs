@@ -695,7 +695,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         if (b == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy bài học.", 404);
         var soHs = await db.TienDoBaiHocs.CountAsync(t => t.MaBaiHoc == maBaiHoc, ct);
         if (soHs > 0)
-            return Tv2ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã học bài này (mất tiến độ). Hãy sửa nội dung bài thay vì xóa.", 409);
+            return Tv2ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã vào học bài này (mất tiến độ). Hãy sửa nội dung bài thay vì xóa.", 409);
         db.BaiHocs.Remove(b);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa bài học.", 200, ct);
     }

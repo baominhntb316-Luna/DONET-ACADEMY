@@ -13,6 +13,10 @@ public sealed class AcademicAiTutorController(IAiTutorService aiTutor, ICurrentU
     public async Task<ActionResult<AiQuotaDto>> GetQuota(CancellationToken ct) =>
         Ok(await aiTutor.GetQuotaAsync(currentUser.GetCurrentStudentId(), ct));
 
+    [HttpGet("lesson/{maBaiHoc:int}")]
+    public async Task<IActionResult> GetLessonContext(int maBaiHoc, CancellationToken ct) =>
+        FromResult(await aiTutor.GetLessonContextAsync(currentUser.GetCurrentStudentId(), maBaiHoc, ct));
+
     [HttpPost("ask")]
     public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest request, CancellationToken ct)
     {

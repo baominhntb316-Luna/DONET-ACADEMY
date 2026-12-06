@@ -11,6 +11,8 @@
         if (my) parts.Add("mine=true");
         if (fv) parts.Add("fav=true");
         if (t.HasValue) parts.Add($"toHopId={t.Value}");
+        if (!string.IsNullOrEmpty(Model.TuKhoa)) parts.Add("q=" + Uri.EscapeDataString(Model.TuKhoa));
+        if (!string.IsNullOrEmpty(Model.SapXep)) parts.Add("sort=" + Model.SapXep);
         return "/Student/Courses" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
     }
     var mon = Model.MaMonHocDangLoc;
@@ -19,11 +21,15 @@
     var fav = Model.ChiYeuThich;
     var toHops = Model.ToHopCuaToi ?? new List<DONET_Academy.Core.Contracts.CatalogCombinationDto>();
     var toHopChinh = toHops.FirstOrDefault(t => t.LaToHopChinh) ?? toHops.FirstOrDefault();
-    // Gợi ý theo tổ hợp chính: chỉ hiện ở trang kho chưa lọc gì, lấy khóa chưa sở hữu thuộc các môn trong tổ hợp.
-    var khongLoc = !mon.HasValue && !khoi.HasValue && !mine && !fav && !toHop.HasValue;
+    // Gợi ý theo tổ hợp chính: chỉ hiện ở trang kho chưa lọc gì, lấy khóa chưa sở hữu thuộc các môn trong tổ hợp;
+    // ưu tiên khóa đúng khối của học sinh hoặc khóa dùng cho mọi khối, rồi mới tới khóa khối khác.
+    var khongLoc = !mon.HasValue && !khoi.HasValue && !mine && !fav && !toHop.HasValue && string.IsNullOrEmpty(Model.TuKhoa);
+    var sapXepOptions = new[] { ("", "Mới nhất"), ("gia-tang", "Giá thấp → cao"), ("gia-giam", "Giá cao → thấp"), ("ten", "Tên A → Z") };
     var monToHopChinh = toHopChinh?.MonHocs.Select(m => m.MaMonHoc).ToHashSet() ?? new HashSet<int>();
     var goiY = khongLoc && toHopChinh != null
-        ? Model.KhoaHocs.Where(c => monToHopChinh.Contains(c.MaMonHoc) && !c.DaDangKy).Take(3).ToList()
+        ? Model.KhoaHocs.Where(c => monToHopChinh.Contains(c.MaMonHoc) && !c.DaDangKy)
+            .OrderBy(c => c.MaKhoiLop == null || c.MaKhoiLop == Model.MaKhoiLopCuaToi ? 0 : 1)
+            .Take(3).ToList()
         : new List<DONET_Academy.Core.Contracts.CourseListItemDto>();
     string TenMon(DONET_Academy.Core.Contracts.CatalogCombinationDto t) => string.Join(" · ", t.MonHocs.Select(m => m.TenMonHoc));
 }
@@ -73,7 +79,7 @@
                             <a href="/Student/Courses/Details/@c.MaKhoaHoc" class="d-block h-100 p-3 rounded-3 bg-light text-decoration-none text-dark">
                                 <span class="badge bg-warning text-dark mb-1">@c.TenMonHoc</span>
                                 <div class="fw-semibold">@c.TenKhoaHoc</div>
-                                <div class="small text-muted">@c.SoBaiHoc bài · @(c.GiaTien > 0 ? c.GiaTien.ToString("N0") + " đ" : "Miễn phí")</div>
+                                <div class="small text-muted">@(c.TenKhoi ?? "Mọi khối") · @c.SoBaiHoc bài · @(c.GiaTien > 0 ? c.GiaTien.ToString("N0") + " đ" : "Miễn phí")</div>
                             </a>
                         </div>
                     }
@@ -83,6 +89,27 @@
     }
 
     <div class="card-donet mb-4 p-3">
+        <form method="get" action="/Student/Courses" class="d-flex flex-wrap gap-2 align-items-center mb-3" role="search">
+            @if (mon.HasValue) { <input type="hidden" name="monHocId" value="@mon" /> }
+            @if (khoi.HasValue) { <input type="hidden" name="khoiLopId" value="@khoi" /> }
+            @if (mine) { <input type="hidden" name="mine" value="true" /> }
+            @if (fav) { <input type="hidden" name="fav" value="true" /> }
+            @if (toHop.HasValue) { <input type="hidden" name="toHopId" value="@toHop" /> }
+            <input type="search" name="q" value="@Model.TuKhoa" maxlength="@DONET_Academy.Core.Contracts.Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa"
+                   class="form-control form-control-sm" style="max-width: 320px;" placeholder="Tìm khóa học theo tên hoặc mô tả..." aria-label="Tìm khóa học" />
+            <select name="sort" class="form-select form-select-sm" style="max-width: 190px;" aria-label="Sắp xếp" onchange="this.form.submit()">
+                @foreach (var (value, label) in sapXepOptions)
+                {
+                    <option value="@value" selected="@((Model.SapXep ?? "") == value)">@label</option>
+                }
+            </select>
+            <button class="btn-donet py-1 px-3 small" type="submit">Tìm</button>
+            @if (!string.IsNullOrEmpty(Model.TuKhoa))
+            {
+                <span class="small text-muted">Kết quả cho "<strong>@Model.TuKhoa</strong>": @Model.KhoaHocs.Count khóa ·
+                    <a href="/Student/Courses?@(Model.SapXep != null ? "sort=" + Model.SapXep : "")">Xóa tìm kiếm</a></span>
+            }
+        </form>
         @if (toHops.Count > 0)
         {
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

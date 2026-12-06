@@ -10,6 +10,7 @@
     // Lịch sử trò chuyện lưu trong trình duyệt, tách riêng theo MÃ người dùng (không theo họ tên — 2 học sinh trùng tên
     // dùng chung máy sẽ không thấy lịch sử của nhau).
     var storageOwner = "u" + (User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
+    var lesson = ViewBag.Lesson as AiLessonContextDto;
 }
 
 <style>
@@ -80,7 +81,16 @@
         }
     </div>
 
-    <div class="tv2-ai-shell" id="tv2AiApp" data-storage-owner="@storageOwner">
+    @if (lesson != null)
+    {
+        <div class="alert alert-light border rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+            <span class="small">Đang hỏi về bài <strong>@lesson.TieuDe</strong> · @lesson.TenKhoaHoc (@lesson.MonHoc) — AI trả lời dựa trên nội dung bài này.</span>
+            <a href="/Student/Courses/Learn/@lesson.MaBaiHoc?khoaHoc=@lesson.MaKhoaHoc" class="small fw-semibold">&larr; Quay lại bài học</a>
+        </div>
+    }
+
+    <div class="tv2-ai-shell" id="tv2AiApp" data-storage-owner="@storageOwner"
+         data-lesson-id="@(lesson?.MaBaiHoc)" data-lesson-title="@(lesson?.TieuDe)" data-lesson-subject="@(lesson?.MonHoc)">
         <!-- Danh sách cuộc trò chuyện (lưu trong trình duyệt) -->
         <aside class="tv2-ai-side">
             <button type="button" id="aiNewChat" class="btn-donet w-100 py-2">+ Cuộc trò chuyện mới</button>

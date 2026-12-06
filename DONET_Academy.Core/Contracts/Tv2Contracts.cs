@@ -35,6 +35,20 @@ public static class Tv2Rules
     /// <summary>Loại nhiệm vụ ngày (NhiemVuNgay.Condition) mà TV2 báo tiến độ cho TV3. Phải khớp hằng số bên MissionProgressService.</summary>
     public const string NhiemVuHocBai = "lesson";
 
+    /// <summary>
+    /// Thời gian tối thiểu (giây) phải ở trong bài, tính từ lúc mở bài, mới được đánh dấu hoàn thành:
+    /// một nửa thời lượng bài, không dưới 20 giây và không quá 2 phút. Chặn bấm "hoàn thành" liền tay để lấy tiến độ/XP.
+    /// </summary>
+    public static int ThoiGianHocToiThieuGiay(int thoiLuongPhut) => Math.Clamp(thoiLuongPhut * 30, 20, 120);
+
+    /// <summary>Mở lại bài sau khoảng này (chưa hoàn thành) thì tính lại thời gian học từ đầu.</summary>
+    public static readonly TimeSpan HieuLucLanMoBai = TimeSpan.FromHours(6);
+
+    /// <summary>Độ dài tối đa phần nội dung bài học gửi kèm cho AI Tutor khi hỏi về bài đó.</summary>
+    public const int DoDaiNoiDungBaiChoAiToiDa = 1500;
+
+    public const int DoDaiTuKhoaTimKhoaHocToiDa = 100;
+
     public const int DoDaiTenToHopToiThieu = 2;
     public const int DoDaiTenToHopToiDa = 50;
     public const int DoDaiMoTaToHopToiDa = 250;
@@ -106,7 +120,9 @@ public sealed record CourseCatalogDto(
     bool ChiKhoaCuaToi,
     bool ChiYeuThich = false,
     List<CatalogCombinationDto>? ToHopCuaToi = null,
-    int? MaToHopDangLoc = null);
+    int? MaToHopDangLoc = null,
+    string? TuKhoa = null,
+    string? SapXep = null);
 
 /// <summary>Tổ hợp học sinh đã chọn — dùng để gợi ý và lọc khóa học theo các môn trong tổ hợp.</summary>
 public sealed record CatalogCombinationDto(int MaToHopMon, string TenToHop, bool LaToHopChinh, List<SubjectDto> MonHocs);
@@ -157,7 +173,9 @@ public sealed record LessonDto(
     int? MaBaiTruoc,
     int? MaBaiSau,
     int PhanTramHoanThanh,
-    List<ChapterDto> Chuongs);
+    List<ChapterDto> Chuongs,
+    int GiayConLaiDeHoanThanh = 0,
+    string? TenMonHoc = null);
 
 public sealed record PurchaseCourseResultDto(
     int MaDangKy,
@@ -192,7 +210,11 @@ public sealed record AskAiTutorRequest(
     [StringLength(Tv2Rules.DoDaiCauHoiAiToiDa, ErrorMessage = "Câu hỏi tối đa 1000 ký tự.")] string? CauHoi,
     [StringLength(100, ErrorMessage = "Tên môn học quá dài.")] string? MonHoc,
     List<AiChatTurnDto>? LichSu = null,
-    [MaxLength(Tv2Rules.SoAnhAiToiDa, ErrorMessage = "Mỗi tin nhắn gửi tối đa 3 ảnh.")] List<AiImageDto>? HinhAnh = null);
+    [MaxLength(Tv2Rules.SoAnhAiToiDa, ErrorMessage = "Mỗi tin nhắn gửi tối đa 3 ảnh.")] List<AiImageDto>? HinhAnh = null,
+    int? MaBaiHoc = null);
+
+/// <summary>Bài học đang được hỏi trong AI Tutor (nút "Hỏi AI về bài này" ở trang học).</summary>
+public sealed record AiLessonContextDto(int MaBaiHoc, string TieuDe, int MaKhoaHoc, string TenKhoaHoc, string MonHoc);
 
 /// <summary>Ảnh đính kèm câu hỏi AI: MimeType (image/jpeg, image/png, image/webp) + dữ liệu base64 (không kèm tiền tố data:).</summary>
 public sealed record AiImageDto(string? MimeType, string? DuLieuBase64);

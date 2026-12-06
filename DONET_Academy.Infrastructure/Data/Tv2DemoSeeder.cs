@@ -18,16 +18,16 @@ namespace DONET_Academy.Infrastructure.Data
         /// Video bài giảng gắn sẵn cho các bài học demo (khóa Hình học 12, Nhập môn, Nghị luận 200 chữ).
         /// YouTube dùng link /embed/ (trang học chỉ nhúng dạng này).
         /// </summary>
-        private static readonly (string TieuDe, string VideoUrl)[] VideoDemo =
+        private static readonly (string TieuDe, string VideoUrl, int PhutCu, int PhutVideo)[] VideoDemo =
         {
-            ("Bài 1: Khái niệm về khối đa diện & tính chất", "https://www.youtube.com/embed/Kn62v28KkbI"),
-            ("Bài 2: Kỹ thuật tính thể tích khối lăng trụ & chóp", "https://www.youtube.com/embed/hDDAMSwCWKo"),
-            ("Bài 1: Hệ trục tọa độ và tích có hướng", "https://www.youtube.com/embed/uzN97cFH1II"),
-            ("Bài 1: Chọn tổ hợp xét tuyển phù hợp", "https://www.youtube.com/embed/7M29hGbgxuI"),
-            ("Bài 2: Lộ trình ôn thi lớp 10 - 11 - 12", "https://www.youtube.com/embed/vPvIHgFYZYE"),
-            ("Bài 1: Kỹ thuật ghi chép Cornell & Mindmap", "https://www.youtube.com/embed/uIy2aSfC0Ys"),
-            ("Bài 1: Cấu trúc 3 phần của đoạn văn", "https://www.youtube.com/embed/tKW4Jb7hERg"),
-            ("Bài 2: Dẫn chứng đắt giá & cách đưa vào bài", "https://www.youtube.com/embed/RMvdt7eT5vg"),
+            ("Bài 1: Khái niệm về khối đa diện & tính chất", "https://www.youtube.com/embed/Kn62v28KkbI", 18, 24),
+            ("Bài 2: Kỹ thuật tính thể tích khối lăng trụ & chóp", "https://www.youtube.com/embed/hDDAMSwCWKo", 25, 110),
+            ("Bài 1: Hệ trục tọa độ và tích có hướng", "https://www.youtube.com/embed/uzN97cFH1II", 20, 64),
+            ("Bài 1: Chọn tổ hợp xét tuyển phù hợp", "https://www.youtube.com/embed/7M29hGbgxuI", 12, 3),
+            ("Bài 2: Lộ trình ôn thi lớp 10 - 11 - 12", "https://www.youtube.com/embed/vPvIHgFYZYE", 15, 9),
+            ("Bài 1: Kỹ thuật ghi chép Cornell & Mindmap", "https://www.youtube.com/embed/uIy2aSfC0Ys", 10, 15),
+            ("Bài 1: Cấu trúc 3 phần của đoạn văn", "https://www.youtube.com/embed/tKW4Jb7hERg", 14, 47),
+            ("Bài 2: Dẫn chứng đắt giá & cách đưa vào bài", "https://www.youtube.com/embed/RMvdt7eT5vg", 18, 18),
         };
 
         public static void Seed(ApplicationDbContext context)
@@ -38,19 +38,22 @@ namespace DONET_Academy.Infrastructure.Data
         }
 
         /// <summary>
-        /// Gắn video cho bài demo còn trống. Chỉ điền khi VideoUrl đang rỗng → không ghi đè video Admin đã sửa;
+        /// Gắn video cho bài demo còn trống (và cập nhật thời lượng theo độ dài video). Chỉ điền khi VideoUrl đang rỗng → không ghi đè video Admin đã sửa;
         /// chạy mỗi lần khởi động nên DB cũ cũng được bổ sung.
         /// </summary>
         private static void GanVideoDemo(ApplicationDbContext context)
         {
             var tieuDes = VideoDemo.Select(v => v.TieuDe).ToList();
-            var baiHocs = context.BaiHocs
-                .Where(b => (b.VideoUrl == null || b.VideoUrl == "") && tieuDes.Contains(b.TieuDe))
-                .ToList();
-            if (baiHocs.Count == 0) return;
+            var baiHocs = context.BaiHocs.Where(b => tieuDes.Contains(b.TieuDe)).ToList();
+            var doi = false;
             foreach (var b in baiHocs)
-                b.VideoUrl = VideoDemo.First(v => v.TieuDe == b.TieuDe).VideoUrl;
-            context.SaveChanges();
+            {
+                var v = VideoDemo.First(x => x.TieuDe == b.TieuDe);
+                if (string.IsNullOrEmpty(b.VideoUrl)) { b.VideoUrl = v.VideoUrl; doi = true; }
+                // Thời lượng bài = độ dài video; chỉ sửa khi còn giữ số liệu mẫu cũ (không ghi đè chỉnh sửa của Admin).
+                if (b.VideoUrl == v.VideoUrl && b.ThoiLuongPhut == v.PhutCu && v.PhutCu != v.PhutVideo) { b.ThoiLuongPhut = v.PhutVideo; doi = true; }
+            }
+            if (doi) context.SaveChanges();
         }
 
         private static void SeedKhoaHoc(ApplicationDbContext context)

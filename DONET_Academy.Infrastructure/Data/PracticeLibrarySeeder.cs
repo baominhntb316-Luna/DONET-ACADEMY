@@ -9,7 +9,7 @@ internal static class PracticeLibrarySeeder
 {
     private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
         string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task,
-        string? Video = null);
+        string? Video = null, int? Phut = null);
 
     public static void Seed(ApplicationDbContext db)
     {
@@ -28,6 +28,13 @@ internal static class PracticeLibrarySeeder
             b.VideoUrl = doiVideo.TryGetValue(b.VideoUrl!, out var yt) ? yt : null;
         if (baiCu.Count > 0) db.SaveChanges();
 
+        // Thời lượng bài = độ dài video YouTube (trường "phut"); DB cũ còn để mặc định 5 phút → cập nhật.
+        var doiPhut = units.Where(u => u.Video != null && u.Phut is > 0).ToDictionary(u => u.Video!, u => u.Phut!.Value);
+        var videos = doiPhut.Keys.ToList();
+        var baiSaiPhut = db.BaiHocs.Where(b => b.ThoiLuongPhut == 5 && b.VideoUrl != null && videos.Contains(b.VideoUrl)).ToList();
+        foreach (var b in baiSaiPhut) b.ThoiLuongPhut = doiPhut[b.VideoUrl!];
+        if (baiSaiPhut.Count > 0) db.SaveChanges();
+
         foreach (var group in units.GroupBy(u => u.Subject))
         {
             var subject = db.MonHocs.Single(s => s.TenMonHoc == group.Key);
@@ -37,7 +44,7 @@ internal static class PracticeLibrarySeeder
                 var chapter = new ChuongHoc { TenChuong = "Kiến thức và bài tập vận dụng", ThuTu = 1 };
                 foreach (var u in group)
                     chapter.BaiHocs.Add(new BaiHoc { TieuDe = u.Title, ThuTu = chapter.BaiHocs.Count + 1,
-                        MienPhiXemTruoc = true, ThoiLuongPhut = 5, VideoUrl = u.Video,
+                        MienPhiXemTruoc = true, ThoiLuongPhut = u.Phut ?? 5, VideoUrl = u.Video,
                         NoiDung = $"{u.Concept}\n\nVí dụ: {u.Example}\n\nTự luyện: {u.Task}" });
                 db.KhoaHocTriThucs.Add(new KhoaHocTriThuc { TenKhoaHoc = courseName, MaMonHoc = subject.MaMonHoc,
                     MaKhoiLop = grades, MoTa = string.Join(" · ", group.Select(u => u.Title)), ChuongHocs = [chapter] });

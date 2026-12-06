@@ -10,8 +10,9 @@ namespace DONET_Academy.Backend.Controllers.Tv2;
 public sealed class AcademicCoursesController(ICourseService courses, ICurrentUserService currentUser) : Tv2ControllerBase
 {
     [HttpGet("courses")]
-    public async Task<ActionResult<CourseCatalogDto>> GetCatalog(int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null, CancellationToken ct = default) =>
-        Ok(await courses.GetCatalogAsync(currentUser.GetCurrentStudentId(), maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich, maToHop, ct));
+    public async Task<ActionResult<CourseCatalogDto>> GetCatalog(int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null,
+        string? tuKhoa = null, string? sapXep = null, CancellationToken ct = default) =>
+        Ok(await courses.GetCatalogAsync(currentUser.GetCurrentStudentId(), maMonHoc, maKhoiLop, chiKhoaCuaToi, chiYeuThich, maToHop, tuKhoa, sapXep, ct));
 
     [HttpGet("courses/{id:int}")]
     public async Task<IActionResult> GetDetail(int id, CancellationToken ct) =>

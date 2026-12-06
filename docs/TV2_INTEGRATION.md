@@ -32,17 +32,18 @@ Gemini báo 429 (quá nhiều yêu cầu/phút) hoặc 503 (quá tải) ⇒ Back
 ## 3. API Backend — Học sinh (Bearer, Role = HocSinh)
 | Method | Route | Mô tả |
 |---|---|---|
-| GET | `api/academic/courses?maMonHoc=&maKhoiLop=&chiKhoaCuaToi=&chiYeuThich=&maToHop=` | Danh sách khóa đang bán (đã phát hành và có bài) + đã mua, % tiến độ, yêu thích. Trả kèm `toHopCuaToi` (tổ hợp đã chọn, tổ hợp chính lên đầu); `maToHop` lọc khóa thuộc các môn của tổ hợp đó (chỉ nhận tổ hợp học sinh đã chọn). Trang Kho khóa học dùng để hiện mục "Dành cho tổ hợp … của bạn" |
+| GET | `api/academic/courses?maMonHoc=&maKhoiLop=&chiKhoaCuaToi=&chiYeuThich=&maToHop=&tuKhoa=&sapXep=` | Danh sách khóa đang bán (đã phát hành và có bài) + đã mua, % tiến độ, yêu thích. Trả kèm `toHopCuaToi` (tổ hợp đã chọn, tổ hợp chính lên đầu); `maToHop` lọc khóa thuộc các môn của tổ hợp đó (chỉ nhận tổ hợp học sinh đã chọn). Trang Kho khóa học dùng để hiện mục "Dành cho tổ hợp … của bạn". `tuKhoa` tìm theo tên/mô tả (≤ 100 ký tự); `sapXep` = `gia-tang` / `gia-giam` / `ten`, bỏ trống = mới nhất |
 | GET | `api/academic/courses/{id}` | Chi tiết khóa, cây Chương → Bài, bài nào được xem |
 | POST | `api/academic/courses/{id}/purchase` | Mua/ghi danh (chốt giá, trừ ví qua `IWalletService`; chống mua trùng khi bấm nhiều lần) |
 | POST | `api/academic/courses/{id}/favorite` | Bật/tắt yêu thích |
-| GET | `api/academic/lessons/{id}` | Xem bài (chỉ bài Học thử hoặc đã mua) |
-| POST | `api/academic/lessons/{id}/complete` | Đánh dấu hoàn thành (chỉ khóa đã mua; gọi lại không đếm trùng) |
+| GET | `api/academic/lessons/{id}` | Xem bài (chỉ bài Học thử hoặc đã mua). Học sinh đã mua: ghi mốc mở bài và trả `giayConLaiDeHoanThanh` (số giây còn phải học) |
+| POST | `api/academic/lessons/{id}/complete` | Đánh dấu hoàn thành (chỉ khóa đã mua; gọi lại không đếm trùng). Phải mở bài trước và học đủ `Tv2Rules.ThoiGianHocToiThieuGiay` = ½ thời lượng bài, từ 20 giây đến 2 phút, tính theo giờ máy chủ từ lúc mở bài → chưa đủ trả 400 |
 | GET | `api/academic/combinations` | Tổ hợp của tôi + danh sách môn |
 | POST/DELETE | `api/academic/combinations/{id}/select` | Chọn / bỏ chọn tổ hợp |
 | POST | `api/academic/combinations/{id}/primary` | Đặt tổ hợp chính (luôn chỉ 1 tổ hợp chính) |
 | POST / PUT / DELETE | `api/academic/combinations[/{id}]` | Tạo / sửa / xóa tổ hợp tự tạo (đúng 3 môn khác nhau, tối đa 5, **không trùng bộ môn** với tổ hợp mặc định hoặc tổ hợp mình đã tạo) |
 | GET | `api/academic/ai-tutor/quota` | Quota hôm nay |
+| GET | `api/academic/ai-tutor/lesson/{maBaiHoc}` | Thông tin bài cho nút "Hỏi AI về bài này" (chỉ bài học sinh được xem, ngược lại 403) |
 | POST | `api/academic/ai-tutor/ask` | Hỏi AI Tutor (xem mục 4) |
 
 ## 4. AI Tutor — cách hoạt động
@@ -52,13 +53,15 @@ Body `POST api/academic/ai-tutor/ask`:
   "cauHoi": "Câu hỏi (≤ 1000 ký tự; được bỏ trống nếu có ảnh)",
   "monHoc": "Toán học (tùy chọn — môn của cuộc trò chuyện / môn ưu tiên)",
   "lichSu": [ { "vaiTro": "user", "noiDung": "..." }, { "vaiTro": "model", "noiDung": "..." } ],
-  "hinhAnh": [ { "mimeType": "image/jpeg", "duLieuBase64": "..." } ]
+  "hinhAnh": [ { "mimeType": "image/jpeg", "duLieuBase64": "..." } ],
+  "maBaiHoc": 12
 }
 ```
 Kết quả: `{ traLoi, laTraLoiDuPhong, quota, monHoc }` — `monHoc` là môn AI tự nhận ra (null nếu không xác định).
 - **Ảnh:** tối đa 3 ảnh/tin, JPG/PNG/WEBP, ≤ 4MB/ảnh. Backend kiểm tra chữ ký file (không tin `mimeType`) **trước khi** trừ lượt.
   Trang web tự thu nhỏ ảnh (≤ 1600px, JPEG) trước khi gửi; nhận ảnh bằng nút 📎, dán Ctrl+V hoặc kéo thả.
 - **Nhớ ngữ cảnh:** web gửi kèm tối đa 6 lượt hỏi–đáp gần nhất (`Tv2Rules.SoLuotNhoAiToiDa`); server làm sạch, cắt độ dài, xen kẽ vai trò rồi gửi Gemini dạng hội thoại nhiều lượt.
+- **Hỏi theo bài học:** có `maBaiHoc` (nút "Hỏi AI về bài này" ở trang học) → server kiểm tra quyền xem bài trước khi trừ lượt, gửi kèm tên bài, khóa, môn và tóm tắt nội dung bài (≤ 1500 ký tự) để AI trả lời bám sát bài; chưa chọn môn thì lấy môn của bài.
 - **Tự nhận môn:** prompt bắt AI ghi thẻ `[MÔN: ...]` ở dòng đầu; server bóc thẻ (so khớp không dấu: "Vật lý" → Vật lí) và trả về `monHoc`.
   AI luôn trả lời theo cách trình bày của môn thật (Toán giải từng bước, Hóa viết phương trình cân bằng, Văn lập dàn ý...).
 - **Giao diện:** nhiều cuộc trò chuyện ở cột trái, lưu `localStorage` theo mã người dùng (`donet.aiTutor.v1:u<MaNguoiDung>`), tối đa 30 cuộc.

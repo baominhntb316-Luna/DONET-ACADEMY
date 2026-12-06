@@ -23,7 +23,7 @@ public interface ICombinationService
 /// </summary>
 public interface ICourseService
 {
-    Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null, CancellationToken ct = default);
+    Task<CourseCatalogDto> GetCatalogAsync(int maHoSoHocSinh, int? maMonHoc, int? maKhoiLop, bool chiKhoaCuaToi, bool chiYeuThich = false, int? maToHop = null, string? tuKhoa = null, string? sapXep = null, CancellationToken ct = default);
     Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default);
     Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default);
     Task<Tv2ServiceResult<LessonDto>> GetLessonAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default);
@@ -38,6 +38,8 @@ public interface IAiTutorService
 {
     Task<AiQuotaDto> GetQuotaAsync(int maHoSoHocSinh, CancellationToken ct = default);
     Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default);
+    /// <summary>Thông tin bài học để AI Tutor trả lời theo ngữ cảnh bài; chỉ trả khi học sinh được xem bài đó.</summary>
+    Task<Tv2ServiceResult<AiLessonContextDto>> GetLessonContextAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default);
 }
 
 /// <summary>
