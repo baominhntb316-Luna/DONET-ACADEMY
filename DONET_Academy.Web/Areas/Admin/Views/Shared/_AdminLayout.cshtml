@@ -1,5 +1,6 @@
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -39,6 +40,29 @@
             font-weight: 700;
             box-shadow: 0 4px 14px rgba(250, 126, 10, 0.4);
         }
+        .admin-dropdown-menu {
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 6px;
+            min-width: 210px;
+        }
+        .admin-dropdown-menu .dropdown-item {
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 0.86rem;
+            color: var(--text-main);
+            transition: background-color 0.18s ease, color 0.18s ease;
+        }
+        .admin-dropdown-menu .dropdown-item:hover {
+            background: #FFFBF0;
+            color: #B45309;
+        }
+        .admin-dropdown-menu .dropdown-item.active,
+        .admin-dropdown-menu .dropdown-item:active {
+            background: #FEF3C7;
+            color: #92400E;
+            font-weight: 700;
+        }
         .admin-footer {
             background: #1C1917;
             border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -69,12 +93,12 @@
                     <ul class="navbar-nav me-auto align-items-xl-center gap-1">
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Dashboard" ? "active" : "")" href="/Admin/Dashboard">
-                                Tổng Quan
+                                Tổng quan
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Users" ? "active" : "")" href="/Admin/Users">
-                                Người Dùng
+                                Người dùng
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
@@ -82,28 +106,85 @@
                                 Duyệt GV
                             </a>
                         </li>
-                        <li class="nav-item admin-nav-item"><a class="nav-link fw-semibold" href="/Admin/Finance">Ví tiền</a></li>
-                        <li class="nav-item admin-nav-item"><a class="nav-link fw-semibold" href="/Admin/Finance/Payments">Thanh toán</a></li>
-                        <li class="nav-item admin-nav-item"><a class="nav-link fw-semibold" href="/Admin/Finance/Commission">Hoa hồng</a></li>
-                        <li class="nav-item admin-nav-item"><a class="nav-link fw-semibold" href="/Admin/Finance/Revenue">Doanh thu</a></li>
-                        <li class="nav-item admin-nav-item">
-                            <a class="nav-link fw-semibold @(currentController == "Payouts" ? "active" : "")" href="/Admin/Payouts">
-                                Rút Tiền
-                            </a>
-                        </li>
-                        <li class="nav-item admin-nav-item">
-                            <a class="nav-link fw-semibold @(currentController == "Moderation" ? "active" : "")" href="/Admin/Moderation">
-                                Kiểm Duyệt
-                            </a>
-                        </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Academics" ? "active" : "")" href="/Admin/Academics">
-                                Khảo Thí &amp; XP
+                                Học thuật
                             </a>
+                        </li>
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(currentController is "Tutoring" or "Moderation" ? "active" : "")"
+                               href="#"
+                               id="adminTutoringDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Gia sư 1-1
+                            </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" aria-labelledby="adminTutoringDropdown">
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Slots" ? "active" : "")" href="/Admin/Tutoring/Slots">
+                                        Lịch rảnh &amp; Đặt lịch
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Sessions" ? "active" : "")" href="/Admin/Tutoring/Sessions">
+                                        Phiên học 1-1
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Reviews" ? "active" : "")" href="/Admin/Tutoring/Reviews">
+                                        Đánh giá buổi học
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider my-1" /></li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Moderation" ? "active" : "")" href="/Admin/Moderation">
+                                        Kiểm duyệt &amp; Hủy buổi
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(currentController is "Finance" or "Payouts" ? "active" : "")"
+                               href="#"
+                               id="adminFinanceDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Tài chính
+                            </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" aria-labelledby="adminFinanceDropdown">
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction is "Index" or "Wallet" or "Transaction" ? "active" : "")" href="/Admin/Finance">
+                                        Ví tiền
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Payments" ? "active" : "")" href="/Admin/Finance/Payments">
+                                        Thanh toán
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Commission" ? "active" : "")" href="/Admin/Finance/Commission">
+                                        Hoa hồng
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Revenue" ? "active" : "")" href="/Admin/Finance/Revenue">
+                                        Doanh thu
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider my-1" /></li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Payouts" ? "active" : "")" href="/Admin/Payouts">
+                                        Rút tiền
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Settings" ? "active" : "")" href="/Admin/Settings">
-                                Cấu Hình
+                                Cấu hình
                             </a>
                         </li>
                     </ul>

@@ -27,7 +27,7 @@
                     @if (active)
                     {
                         <span class="badge bg-success">Premium đang hoạt động</span>
-                        <span class="small ms-2">Hết hạn: @premium.NgayHetHanPremium?.ToString("dd/MM/yyyy") (UTC)</span>
+                        <span class="small ms-2">Hết hạn: @(premium.NgayHetHanPremium.HasValue ? DisplayFormatHelper.FormatVnDate(premium.NgayHetHanPremium.Value) : "—")</span>
                     }
                     else
                     {
@@ -100,7 +100,7 @@
             <div class="col-md-6 col-xl-4">
                 <div class="card-donet p-4 text-center h-100">
                     <h5>Chưa có danh sách gói Premium</h5>
-                    <p class="small text-muted">Kiểm tra Backend hoặc tải lại trang.</p>
+                    <p class="small text-muted">Không thể tải dữ liệu lúc này, vui lòng tải lại trang.</p>
                 </div>
             </div>
         }

@@ -1,13 +1,13 @@
 @model List<DONET_Academy.Core.Contracts.SessionDto>
 @{
-    ViewData["Title"] = "Phòng Học Trực Tuyến 1-1 & Nghiệm Thu";
+    ViewData["Title"] = "Phòng Học Trực Tuyến 1-1";
 }
 
 <div class="container-donet-wide py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Phòng Học Trực Tuyến 1-1 &amp; Nghiệm Thu</h2>
-            <p class="text-muted mb-0">Điểm danh mở lớp và xác nhận hoàn thành buổi dạy để tự động quyết toán thu nhập vào ví.</p>
+            <h2 class="fw-bold mb-1">Phòng Học Trực Tuyến 1-1</h2>
+            <p class="text-muted mb-0">Vào lớp điểm danh và xác nhận hoàn thành buổi dạy để nhận học phí vào ví.</p>
         </div>
         <a href="/Teacher/Schedule" class="btn-outline-donet text-decoration-none">Quản lý lịch rảnh</a>
     </div>
@@ -39,12 +39,12 @@
                                 <div class="small text-muted">Mã phòng: <code>@p.MaPhong</code> · Lịch #@p.MaDatLich</div>
                                 <h5 class="fw-bold mb-0 mt-1">@p.TenMonHoc</h5>
                             </div>
-                            <span class="badge @statusBadge">@(p.DaHoanThanhNghiemThu ? "Đã nghiệm thu" : p.TrangThai)</span>
+                            <span class="badge @statusBadge">@DisplayFormatHelper.StatusText(p.DaHoanThanhNghiemThu ? "HoanThanh" : p.TrangThai)</span>
                         </div>
 
                         <div class="small text-muted d-flex flex-column gap-1 mb-3">
                             <div>Học sinh: <strong class="text-dark">@p.TenHocSinh</strong></div>
-                            <div>Lịch học: <strong class="text-dark">@p.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm") – @p.ThoiGianKetThuc.AddHours(7).ToString("HH:mm") (giờ VN)</strong></div>
+                            <div>Lịch học: <strong class="text-dark">@DisplayFormatHelper.FormatSessionRange(p.ThoiGianBatDau, p.ThoiGianKetThuc)</strong></div>
                             <div>Học phí buổi: <strong class="text-dark">@p.GiaTien.ToString("N0") đ</strong></div>
                             <div>
                                 Phòng trực tuyến:
@@ -53,9 +53,9 @@
                             @if (p.GioVaoGiaoVien.HasValue || p.GioVaoHocSinh.HasValue)
                             {
                                 <div>
-                                    Điểm danh (giờ VN):
-                                    GV @(p.GioVaoGiaoVien.HasValue ? p.GioVaoGiaoVien.Value.AddHours(7).ToString("HH:mm") : "Chưa vào") ·
-                                    HS @(p.GioVaoHocSinh.HasValue ? p.GioVaoHocSinh.Value.AddHours(7).ToString("HH:mm") : "Chưa vào")
+                                    Điểm danh:
+                                    GV @(p.GioVaoGiaoVien.HasValue ? DisplayFormatHelper.FormatVnTimePeriodSeconds(p.GioVaoGiaoVien.Value) : "Chưa vào") ·
+                                    HS @(p.GioVaoHocSinh.HasValue ? DisplayFormatHelper.FormatVnTimePeriodSeconds(p.GioVaoHocSinh.Value) : "Chưa vào")
                                 </div>
                             }
                             @if (!string.IsNullOrWhiteSpace(p.GhiChuBuoiHoc))
@@ -68,44 +68,60 @@
                             @if (!p.DaHoanThanhNghiemThu)
                             {
                                 var duration = p.ThoiGianKetThuc - p.ThoiGianBatDau;
-                                var unlockUtc = DateTime.SpecifyKind(p.ThoiGianBatDau, DateTimeKind.Utc) + TimeSpan.FromTicks(duration.Ticks / 2);
-                                var canComplete = DateTime.UtcNow >= unlockUtc && p.GioVaoGiaoVien.HasValue;
+                                var unlockUtc = DateTime.SpecifyKind(p.ThoiGianBatDau, DateTimeKind.Utc) + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96));
+                                var hasPendingCancel = p.DaCoYeuCauHuy && p.TrangThaiYeuCauHuy == "ChoDuyet";
+                                var canComplete = DateTime.UtcNow >= unlockUtc && p.GioVaoGiaoVien.HasValue && !p.GiaoVienDaRoiPhong && !hasPendingCancel;
 
                                 <a href="/Classroom/Room/@p.MaPhienHoc" class="btn-outline-donet py-1 px-3 small text-decoration-none">Mở phòng học 1-1</a>
 
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-danger rounded-pill px-3"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#cancelTeacherModal"
-                                        data-booking-id="@p.MaDatLich"
-                                        data-subject="@p.TenMonHoc"
-                                        data-student="@p.TenHocSinh">
-                                    Hủy buổi dạy (Hoàn 100%)
-                                </button>
-
-                                @if (canComplete)
+                                @if (hasPendingCancel)
                                 {
-                                    <button type="button"
-                                            class="btn-donet py-1 px-3 small"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#completeSessionModal"
-                                            data-session-id="@p.MaPhienHoc"
-                                            data-subject="@p.TenMonHoc"
-                                            data-student="@p.TenHocSinh">
-                                        Hoàn thành &amp; Quyết toán
-                                    </button>
+                                    <span class="badge bg-warning-subtle text-dark border border-warning py-2 px-3">
+                                        Đang chờ duyệt hủy
+                                    </span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-light text-muted border py-2 px-3"
-                                          title="Mở khóa sau @unlockUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN) khi giáo viên đã vào phòng">
-                                        Mở khóa quyết toán sau 50% thời lượng
-                                    </span>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#cancelTeacherModal"
+                                            data-booking-id="@p.MaDatLich"
+                                            data-subject="@p.TenMonHoc"
+                                            data-student="@p.TenHocSinh">
+                                        Hủy buổi dạy (Hoàn 100%)
+                                    </button>
+
+                                    @if (canComplete)
+                                    {
+                                        <button type="button"
+                                                class="btn-donet py-1 px-3 small"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#completeSessionModal"
+                                                data-session-id="@p.MaPhienHoc"
+                                                data-subject="@p.TenMonHoc"
+                                                data-student="@p.TenHocSinh">
+                                            Hoàn thành &amp; Nhận tiền
+                                        </button>
+                                    }
+                                    else if (p.GiaoVienDaRoiPhong)
+                                    {
+                                        <span class="badge bg-warning-subtle text-dark border border-warning py-2 px-3">
+                                            Đang tạm rời phòng
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-muted border py-2 px-3"
+                                              title="Mở khóa từ @DisplayFormatHelper.FormatVnDateTime(unlockUtc) khi giáo viên đã vào phòng">
+                                            Mở khóa kết thúc ca sau 96% thời lượng
+                                        </span>
+                                    }
                                 }
                             }
                             else
                             {
-                                <span class="small text-success fw-semibold">Đã quyết toán học phí thành công</span>
+                                <span class="small text-success fw-semibold">Đã chuyển học phí vào ví thành công</span>
                             }
                         </div>
                     </div>
@@ -115,12 +131,12 @@
     }
 </div>
 
-<!-- Modal Nghiệm thu buổi dạy -->
+<!-- Modal Hoàn thành buổi dạy -->
 <div class="modal fade modal-apple-blur" id="completeSessionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="fw-bold mb-0">Xác Nhận Nghiệm Thu Buổi Dạy</h5>
+                <h5 class="fw-bold mb-0">Xác Nhận Hoàn Thành Buổi Dạy</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <p class="small text-muted mb-3" data-complete-summary></p>
@@ -133,7 +149,7 @@
                 </div>
                 <div class="d-flex gap-2 justify-content-end">
                     <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Quay lại</button>
-                    <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang quyết toán...">Xác nhận hoàn thành</button>
+                    <button type="submit" class="btn-donet px-4 fw-bold" data-loading-text="Đang xử lý...">Xác nhận hoàn thành</button>
                 </div>
             </form>
         </div>
@@ -150,7 +166,7 @@
             </div>
             <p class="small text-muted mb-3" data-teacher-cancel-summary></p>
             <div class="alert alert-light border rounded-4 small mb-3">
-                Khi giáo viên hủy buổi dạy, hệ thống sẽ ghi nhận yêu cầu hoàn <strong>100%</strong> học phí ký quỹ cho học sinh.
+                Khi giáo viên hủy buổi dạy, hệ thống sẽ ghi nhận yêu cầu hoàn <strong>100%</strong> học phí cho học sinh.
             </div>
             <form method="post" action="/Teacher/Classrooms/RequestCancel" data-donet-submit-once="true">
                 @Html.AntiForgeryToken()

@@ -3,6 +3,8 @@
 @{
     ViewData["Title"] = "Bảng Điều Khiển Quản Trị Hệ Thống";
     var revenue = ViewBag.Revenue as AdminRevenueSummaryDto;
+    var platformPct = revenue != null ? Math.Round(revenue.TiLeSanHienTai * 100, 2) : 20.0;
+    var teacherPct = Math.Round(100 - platformPct, 2);
 }
 
 <div class="container-donet-wide py-4">
@@ -25,7 +27,7 @@
             <div class="card-donet card-donet-interactive h-100">
                 <span class="text-muted small fw-semibold">TỔNG TÀI KHOẢN HỆ THỐNG</span>
                 <div class="h2 fw-bold text-dark mt-2 mb-1">@Model.TotalUsers</div>
-                <div class="small text-muted">Đồng bộ trực tiếp từ Backend Identity</div>
+                <div class="small text-muted">Tổng hợp từ tài khoản trên hệ thống</div>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
@@ -44,9 +46,9 @@
         </div>
         <div class="col-sm-6 col-xl-3">
             <div class="card-donet card-donet-interactive h-100" style="background: linear-gradient(135deg, rgba(252, 183, 18, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
-                <span class="text-muted small fw-semibold">TỶ LỆ PHÂN CHIA CHUẨN UML</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">80 / 20</div>
-                <div class="small text-muted">80% Giáo viên • 20% Nền tảng (TV5)</div>
+                <span class="text-muted small fw-semibold">TỶ LỆ CHIA DOANH THU</span>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@teacherPct.ToString("0.##") / @platformPct.ToString("0.##")</div>
+                <div class="small text-muted">@teacherPct.ToString("0.##")% Giáo viên • @platformPct.ToString("0.##")% Nền tảng</div>
             </div>
         </div>
     </div>
@@ -63,45 +65,60 @@
                             <span class="text-muted fw-normal small ms-1">(Tháng @revenue.Thang/@revenue.Nam)</span>
                         }
                     </h5>
-                    <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quản lý Rút tiền &amp; Hoa hồng</a>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="/Admin/Finance/Revenue" class="btn-outline-donet py-1 px-3 small text-decoration-none">Chi tiết Doanh thu</a>
+                        <a href="/Admin/Finance/Commission" class="btn-outline-donet py-1 px-3 small text-decoration-none">Chính sách Hoa hồng</a>
+                        <a href="/Admin/Payouts" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quản lý Rút tiền</a>
+                    </div>
                 </div>
                 @if (revenue != null)
                 {
                     <div class="row g-3">
                         <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                            <div class="p-3 rounded-4 border h-100" style="background: #FAF8F5;">
                                 <div class="small text-muted">Tổng nạp VietQR</div>
                                 <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongNapTien.ToString("N0") đ</div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
-                                <div class="small text-muted">Tổng quyết toán &amp; bán hàng</div>
+                            <div class="p-3 rounded-4 border h-100" style="background: #FAF8F5;">
+                                <div class="small text-muted">Tổng doanh thu khóa học, gói Premium &amp; buổi dạy 1-1</div>
                                 <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongDoanhThuQuyetToan.ToString("N0") đ</div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FFFBEB; border-color: #FDE68A !important;">
+                            <div class="p-3 rounded-4 border h-100" style="background: #FFFBEB; border-color: #FDE68A !important;">
                                 <div class="small fw-semibold" style="color: #92400E;">Phí nền tảng DONET</div>
                                 <div class="h5 fw-bold text-dark mb-0 mt-1">@revenue.TongPhiNenTang.ToString("N0") đ</div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
-                                <div class="small text-muted">Chi trả giáo viên (80%)</div>
-                                <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongChiTraGiaoVien.ToString("N0") đ</div>
+                            <div class="p-3 rounded-4 border h-100" style="background: #FAF8F5;">
+                                <div class="small text-muted">Thu nhập chia cho giáo viên (@teacherPct.ToString("0.##")%)</div>
+                                <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongThuNhapGiaoVien.ToString("N0") đ</div>
+                                <div class="text-muted mt-1" style="font-size: 0.78rem;">Phần thu nhập giáo viên nhận từ buổi dạy 1-1</div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
+                            <div class="p-3 rounded-4 border h-100" style="background: #FAF8F5;">
+                                <div class="small text-muted">Đã giải ngân rút tiền</div>
+                                <div class="h5 fw-bold text-primary mb-0 mt-1">@revenue.TongChiTraGiaoVien.ToString("N0") đ</div>
+                                <div class="text-muted mt-1" style="font-size: 0.78rem;">Tổng tiền đã chuyển khoản rút về ngân hàng</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-3 rounded-4 border h-100" style="background: #FAF8F5;">
                                 <div class="small text-muted">Tổng hoàn tiền hủy lịch</div>
                                 <div class="h5 fw-bold text-secondary mb-0 mt-1">@revenue.TongHoanTien.ToString("N0") đ</div>
                             </div>
                         </div>
-                        <div class="col-sm-6 col-md-4">
-                            <div class="p-3 rounded-4 border" style="background: #FEF2F2; border-color: #FECACA !important;">
-                                <div class="small text-danger fw-semibold">Lệnh rút chờ duyệt (@revenue.SoLenhRutChoDuyet)</div>
-                                <div class="h5 fw-bold text-danger mb-0 mt-1">@revenue.TongTienChoDuyetRut.ToString("N0") đ</div>
+                        <div class="col-12">
+                            <div class="p-3 rounded-4 border d-flex flex-wrap justify-content-between align-items-center gap-2" style="background: #FEF2F2; border-color: #FECACA !important;">
+                                <div>
+                                    <div class="small text-danger fw-semibold">Lệnh rút chờ duyệt (@revenue.SoLenhRutChoDuyet)</div>
+                                    <div class="h5 fw-bold text-danger mb-0 mt-1">@revenue.TongTienChoDuyetRut.ToString("N0") đ</div>
+                                </div>
+                                <a href="/Admin/Payouts?status=0" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-decoration-none">Xem &amp; duyệt lệnh rút &rarr;</a>
                             </div>
                         </div>
                     </div>
@@ -130,6 +147,18 @@
                     </a>
                     <a href="/Admin/Payouts" class="btn-outline-donet justify-content-between text-decoration-none">
                         <span>Duyệt Lệnh rút tiền Giáo viên</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Finance/Commission" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Chính sách Hoa hồng Sàn</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Finance/Revenue" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Báo cáo Doanh thu Hệ thống</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <a href="/Admin/Tutoring/Sessions" class="btn-outline-donet justify-content-between text-decoration-none">
+                        <span>Giám sát Phiên học 1-1</span>
                         <span>&rarr;</span>
                     </a>
                     <a href="/Admin/Moderation" class="btn-outline-donet justify-content-between text-decoration-none">

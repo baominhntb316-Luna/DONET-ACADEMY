@@ -1,7 +1,74 @@
 @model List<DONET_Academy.Core.Contracts.PaymentDetailDto>
 @{ ViewData["Title"] = "Thanh toán"; }
-<div class="container-fluid px-4"><h1>Thanh toán</h1>
-<form method="get" asp-action="Payments" class="mb-3"><div asp-validation-summary="All" class="text-danger"></div><label for="amount">Số tiền chính xác</label> <input id="amount" name="amount" type="number" min="0" step="any" value="@Context.Request.Query["amount"]" /> <label for="status">Trạng thái</label> <select id="status" name="status"><option value="">Tất cả</option>@foreach (var s in Enum.GetValues<TrangThaiGiaoDich>()) { <option value="@((int)s)" selected="@(Context.Request.Query["status"] == ((int)s).ToString())">@s</option> }</select> <button class="btn btn-primary">Lọc</button></form>
-<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã</th><th>Ví</th><th>Người dùng</th><th>Mã ngoài</th><th>Phương thức</th><th>Số tiền</th><th>Ngày</th><th>Trạng thái</th></tr></thead><tbody>
-@foreach (var x in Model) { <tr><td>@x.MaGiaoDichThanhToan</td><td><a asp-action="Wallet" asp-route-id="@x.MaViTien">@x.MaViTien</a></td><td>@x.HoTen (#@x.MaNguoiDung)</td><td>@x.MaGiaoDichNgoai</td><td>@x.PhuongThuc</td><td>@x.SoTien.ToString("N0")</td><td>@x.NgayTao</td><td>@x.TrangThai</td></tr> }
-</tbody></table></div></div>
+<div class="container-donet-wide py-4">
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1">Giao Dịch Thanh Toán Cổng Nạp</h2>
+        <p class="text-muted mb-0">Tra cứu giao dịch nạp tiền theo số tiền hoặc trạng thái xử lý</p>
+    </div>
+
+    <div class="card-donet mb-4">
+        <form method="get" asp-action="Payments" class="row g-2 align-items-end">
+            <div asp-validation-summary="All" class="text-danger col-12"></div>
+            <div class="col-sm-4">
+                <label class="form-label small fw-bold" for="amount">Số tiền chính xác</label>
+                <input class="form-control form-control-sm input-apple" id="amount" name="amount" type="number" min="0" step="any" value="@Context.Request.Query["amount"]" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label small fw-bold" for="status">Trạng thái</label>
+                <select class="form-select form-select-sm input-apple" id="status" name="status">
+                    <option value="">Tất cả</option>
+                    @foreach (var s in Enum.GetValues<TrangThaiGiaoDich>())
+                    {
+                        <option value="@((int)s)" selected="@(Context.Request.Query["status"] == ((int)s).ToString())">@DisplayFormatHelper.StatusText(s.ToString())</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-4">
+                <button class="btn-donet py-1 px-4 small" type="submit">Lọc</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card-donet">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="text-muted small">
+                        <th>MÃ</th>
+                        <th>VÍ</th>
+                        <th>NGƯỜI DÙNG</th>
+                        <th>MÃ GIAO DỊCH</th>
+                        <th>PHƯƠNG THỨC</th>
+                        <th>SỐ TIỀN</th>
+                        <th>NGÀY TẠO</th>
+                        <th>TRẠNG THÁI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in Model)
+                    {
+                        var badgeClass = x.TrangThai == TrangThaiGiaoDich.ThanhCong
+                            ? "bg-success"
+                            : x.TrangThai == TrangThaiGiaoDich.DangXuLy
+                                ? "bg-warning text-dark"
+                                : "bg-danger";
+                        <tr>
+                            <td>#@x.MaGiaoDichThanhToan</td>
+                            <td><a asp-action="Wallet" asp-route-id="@x.MaViTien" class="fw-semibold text-decoration-none">#@x.MaViTien</a></td>
+                            <td><strong>@x.HoTen</strong> <span class="text-muted small">(#@x.MaNguoiDung)</span></td>
+                            <td class="small">@x.MaGiaoDichNgoai</td>
+                            <td>@DisplayFormatHelper.PaymentMethodText(x.PhuongThuc)</td>
+                            <td class="fw-semibold">@x.SoTien.ToString("N0") đ</td>
+                            <td class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(x.NgayTao)</td>
+                            <td><span class="badge @badgeClass">@DisplayFormatHelper.StatusText(x.TrangThai.ToString())</span></td>
+                        </tr>
+                    }
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="8" class="text-center text-muted py-4">Không có giao dịch thanh toán phù hợp.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

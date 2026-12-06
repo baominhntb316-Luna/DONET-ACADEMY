@@ -8,18 +8,25 @@
     var payouts = ViewBag.Payouts as List<DONET_Academy.Core.Entities.LenhRutTien> ?? new();
     var splits = ViewBag.Splits as List<DONET_Academy.Core.Entities.PhanChiaDoanhThu> ?? new();
     double commissionRate = ViewBag.CommissionRate is double r ? r : 0.20;
-    double platformPct = Math.Round(commissionRate * 100, 0);
-    double teacherPct = 100 - platformPct;
+    double platformPct = Math.Round(commissionRate * 100, 2);
+    double teacherPct = Math.Round(100 - platformPct, 2);
     var revenue = ViewBag.Revenue as DONET_Academy.Core.Interfaces.TeacherRevenueSummaryDto;
+    decimal pendingPayoutTotal = ViewBag.PendingPayoutTotal is decimal pending ? pending : 0m;
+    decimal withdrawableBalance = Math.Max(0, (Model?.SoDuKhaDung ?? 0) - pendingPayoutTotal);
+    var filterThang = ViewBag.Thang ?? revenue?.Thang;
+    var filterNam = ViewBag.Nam ?? revenue?.Nam;
 }
 
 <div class="container-donet-wide py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h2 class="fw-bold mb-1">Ví Giảng Viên & Quyết Toán Doanh Thu</h2>
+            <h2 class="fw-bold mb-1">Ví Giảng Viên &amp; Doanh Thu</h2>
             <p class="text-muted mb-0">Theo dõi dòng tiền dạy học 1-1, tỷ lệ hoa hồng sàn và rút tiền về tài khoản ngân hàng</p>
         </div>
-        @if (ViewBag.DemoEnabled == true) { <button onclick="openModal('payoutModal')" class="btn-donet">Tạo Lệnh Rút Tiền</button> }
+        @if (ViewBag.DemoEnabled == true)
+        {
+            <button onclick="openModal('payoutModal')" class="btn-donet">Tạo Lệnh Rút Tiền</button>
+        }
     </div>
 
     <!-- Balance & Commission Card -->
@@ -27,15 +34,22 @@
         <div class="col-md-6">
             <div class="card-donet" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(250, 126, 10, 0.05) 100%);">
                 <span class="text-muted small fw-semibold">SỐ DƯ KHẢ DỤNG ĐỂ RÚT</span>
-                <div class="h1 fw-bold text-success mt-2 mb-1">@(Math.Max(0, (Model?.SoDuKhaDung ?? 0) - (ViewBag.PendingPayoutTotal is decimal pending ? pending : 0)).ToString("N0")) <span class="fs-4 text-dark">VNĐ</span></div>
-                <div class="small text-muted">Đã tự động quyết toán sau các buổi học hoàn thành nghiệm thu.</div>
+                <div class="h1 fw-bold text-success mt-2 mb-1">@withdrawableBalance.ToString("N0") <span class="fs-4 text-dark">VNĐ</span></div>
+                @if (pendingPayoutTotal > 0)
+                {
+                    <div class="small text-muted">Đã trừ @pendingPayoutTotal.ToString("N0") đ đang chờ duyệt rút (Tổng ví: @((Model?.SoDuKhaDung ?? 0).ToString("N0")) đ).</div>
+                }
+                else
+                {
+                    <div class="small text-muted">Tổng thu nhập đã nhận sau các buổi dạy hoàn thành.</div>
+                }
             </div>
         </div>
         <div class="col-md-6">
             <div class="card-donet">
                 <span class="text-muted small fw-semibold">CHÍNH SÁCH HOA HỒNG NỀN TẢNG</span>
-                <div class="h2 fw-bold text-dark mt-2 mb-1">@platformPct% <span class="fs-5 text-muted fw-normal">(Phí duy trì sàn DONET)</span></div>
-                <div class="small text-muted">Giáo viên thực nhận <strong>@teacherPct%</strong> trên mỗi buổi học 1-1 thành công.</div>
+                <div class="h2 fw-bold text-dark mt-2 mb-1">@platformPct.ToString("0.##")% <span class="fs-5 text-muted fw-normal">(Phí duy trì sàn DONET)</span></div>
+                <div class="small text-muted">Giáo viên thực nhận <strong>@teacherPct.ToString("0.##")%</strong> trên mỗi buổi học 1-1 thành công.</div>
             </div>
         </div>
     </div>
@@ -45,12 +59,12 @@
         <div class="card-donet mb-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Tổng Hợp Doanh Thu Tháng @revenue.Thang/@revenue.Nam</h5>
-                <span class="badge bg-light text-dark border">Cập nhật theo giờ VN</span>
+                <span class="badge bg-light text-dark border">Thống kê hàng tháng</span>
             </div>
             <div class="row g-3">
                 <div class="col-sm-4">
                     <div class="p-3 rounded-4 border" style="background: #FAF8F5;">
-                        <div class="small text-muted">Thu nhập tháng đã chọn</div>
+                        <div class="small text-muted">Thu nhập tháng này</div>
                         <div class="h5 fw-bold text-success mb-0 mt-1">@revenue.TongThuNhapThang.ToString("N0") đ</div>
                     </div>
                 </div>
@@ -73,7 +87,7 @@
     <!-- Bank Accounts Section -->
     <div class="card-donet mb-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h5 class="fw-bold mb-0">Tài Khoản Ngân Hàng Nhận Tiền (TaiKhoanNhanTien)</h5>
+            <h5 class="fw-bold mb-0">Tài Khoản Ngân Hàng Nhận Tiền</h5>
             <button onclick="openModal('bankAccountModal')" class="btn-outline-donet py-1 px-3 small">+ Thêm TK</button>
         </div>
         <div class="row g-3">
@@ -102,34 +116,109 @@
         </div>
     </div>
 
+    <!-- Khoản tạm giữ theo buổi học -->
+    @{
+        var activeEscrow = (ViewBag.Escrow as List<DONET_Academy.Core.Entities.KhoanTamGiu> ?? new()).Where(x => !x.DaGiaiPhong).ToList();
+    }
     <div class="card-donet mb-4">
-        <h5>Khoản tạm giữ theo buổi học</h5>
-        @foreach (var item in (ViewBag.Escrow as List<DONET_Academy.Core.Entities.KhoanTamGiu> ?? new()).Where(x => !x.DaGiaiPhong))
+        <h5 class="fw-bold mb-3">Khoản tạm giữ theo buổi học</h5>
+        @if (activeEscrow.Any())
         {
-            <div>Buổi #@item.MaDatLich — @item.SoTien.ToString("N0") đ — @item.NgayGiu.ToString("dd/MM/yyyy")</div>
+            <div class="d-flex flex-column gap-2">
+                @foreach (var item in activeEscrow)
+                {
+                    <div class="p-2 bg-light rounded-3 border d-flex justify-content-between align-items-center">
+                        <span>Buổi #@item.MaDatLich — <strong>@item.SoTien.ToString("N0") đ</strong></span>
+                        <span class="small text-muted">@DisplayFormatHelper.FormatVnDate(item.NgayGiu)</span>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="text-muted small">Không có khoản tạm giữ nào đang chờ hoàn thành buổi dạy.</div>
         }
     </div>
-    <form method="get" class="d-flex gap-2 align-items-end mb-3">
-        <div><label for="thang">Tháng</label><input class="form-control" id="thang" name="thang" type="number" min="1" max="12" value="@ViewBag.Thang" /></div>
-        <div><label for="nam">Năm</label><input class="form-control" id="nam" name="nam" type="number" min="1" max="9998" value="@ViewBag.Nam" /></div>
-        <button type="submit" class="btn btn-outline-secondary">Xem doanh thu</button>
-    </form>
-<form method="get" class="d-flex gap-2 align-items-end mb-3">
-    <div><label class="form-label" for="status">Trạng thái lệnh rút</label>
-        <select class="form-select" name="status" id="status">
-            <option value="">Tất cả</option>
-            @foreach (var state in Enum.GetValues<DONET_Academy.Core.Enums.TrangThaiLenhRut>())
-            {
-                <option value="@((int)state)" selected="@(ViewBag.Status != null && (int)ViewBag.Status == (int)state)">@state</option>
-            }
-        </select>
+
+    <!-- Bộ lọc doanh thu & trạng thái lệnh rút -->
+    <div class="card-donet mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-7">
+                <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+                    <div>
+                        <label class="form-label small fw-bold mb-1" for="thang">Tháng</label>
+                        <input class="form-control form-control-sm input-apple" id="thang" name="thang" type="number" min="1" max="12" value="@filterThang" style="width: 90px;" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-bold mb-1" for="nam">Năm</label>
+                        <input class="form-control form-control-sm input-apple" id="nam" name="nam" type="number" min="1" max="9998" value="@filterNam" style="width: 110px;" />
+                    </div>
+                    @if (ViewBag.Status != null)
+                    {
+                        <input type="hidden" name="status" value="@ViewBag.Status" />
+                    }
+                    <button type="submit" class="btn-outline-donet py-1 px-3 small">Xem doanh thu</button>
+                </form>
+            </div>
+            <div class="col-md-5">
+                <form method="get" class="d-flex flex-wrap gap-2 align-items-end justify-content-md-end">
+                    <div>
+                        <label class="form-label small fw-bold mb-1" for="status">Trạng thái lệnh rút</label>
+                        <select class="form-select form-select-sm input-apple" name="status" id="status" style="width: 180px;">
+                            <option value="">Tất cả</option>
+                            @foreach (var state in Enum.GetValues<DONET_Academy.Core.Enums.TrangThaiLenhRut>())
+                            {
+                                <option value="@((int)state)" selected="@(ViewBag.Status != null && (int)ViewBag.Status == (int)state)">@DisplayFormatHelper.StatusText(state.ToString())</option>
+                            }
+                        </select>
+                    </div>
+                    <input type="hidden" name="thang" value="@filterThang" />
+                    <input type="hidden" name="nam" value="@filterNam" />
+                    <button class="btn-outline-donet py-1 px-3 small" type="submit">Lọc</button>
+                </form>
+            </div>
+        </div>
     </div>
-    <input type="hidden" name="thang" value="@ViewBag.Thang" /><input type="hidden" name="nam" value="@ViewBag.Nam" />
-    <button class="btn btn-outline-secondary" type="submit">Lọc</button>
-</form>
+
+    <!-- Revenue Splits History -->
+    <div class="card-donet mb-4">
+        <h5 class="fw-bold mb-3">Lịch Sử Chia Doanh Thu Buổi Dạy</h5>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr class="text-muted small">
+                        <th>MÃ BUỔI</th>
+                        <th>TỔNG HỌC PHÍ</th>
+                        <th>TỶ LỆ PHÍ SÀN</th>
+                        <th>PHÍ NỀN TẢNG</th>
+                        <th>THỰC NHẬN CỦA GV</th>
+                        <th>THỜI GIAN</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in splits)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@(s.KhoanTamGiu != null ? $"Buổi #{s.KhoanTamGiu.MaDatLich}" : $"Khoản #{s.MaKhoanTamGiu}")</td>
+                            <td>@s.TongTien.ToString("N0") đ</td>
+                            <td>@((s.TiLeHoaHong * 100).ToString("0.##"))%</td>
+                            <td>@s.TienSanNhan.ToString("N0") đ</td>
+                            <td class="text-success fw-bold">+@s.TienGiaoVienNhan.ToString("N0") đ</td>
+                            <td class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(s.NgayQuyetToan)</td>
+                        </tr>
+                    }
+                    @if (!splits.Any())
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có lịch sử chia doanh thu buổi dạy nào.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Payout Requests History -->
     <div class="card-donet">
-        <h5 class="fw-bold mb-3">Lịch Sử Lệnh Rút Tiền (LenhRutTien)</h5>
+        <h5 class="fw-bold mb-3">Lịch Sử Lệnh Rút Tiền</h5>
         <div class="table-responsive">
             <table class="table align-middle">
                 <thead>
@@ -149,7 +238,7 @@
                             <td>#RT-@p.MaLenhRut</td>
                             <td class="fw-bold text-danger">-@p.SoTien.ToString("N0") đ</td>
                             <td>@p.TaiKhoanNhanTien?.TenNganHang (@p.TaiKhoanNhanTien?.SoTaiKhoanAn)</td>
-                            <td class="small text-muted">@p.NgayYeuCau.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(p.NgayYeuCau)</td>
                             <td>
                                 @if (p.TrangThai == DONET_Academy.Core.Enums.TrangThaiLenhRut.ChoDuyet)
                                 {
@@ -190,7 +279,7 @@
             <div class="mb-3">
                 <label class="form-label small fw-bold">Số tiền muốn rút (VNĐ):</label>
                 <input type="number" id="payoutAmount" class="form-control" value="500000" min="50000" step="10000" />
-                <div class="form-text small text-muted">Số dư khả dụng hiện tại: @((Model?.SoDuKhaDung ?? 0).ToString("N0")) đ</div>
+                <div class="form-text small text-muted">Số dư khả dụng có thể rút: @withdrawableBalance.ToString("N0") đ</div>
             </div>
 
             <div class="mb-3">

@@ -11,11 +11,25 @@ public sealed class TutoringSessionsController(
     ITutoringService tutoringService,
     ICurrentUserService currentUser) : ControllerBase
 {
-    private string CurrentRole => User.FindFirstValue(ClaimTypes.Role) ?? Tv1Roles.Student;
+    private string CurrentRole =>
+        User.IsInRole(Tv1Roles.Admin) ? Tv1Roles.Admin :
+        User.IsInRole(Tv1Roles.Teacher) ? Tv1Roles.Teacher :
+        Tv1Roles.Student;
 
     [HttpGet("my")]
     public async Task<IActionResult> GetMySessions(CancellationToken ct) =>
         Ok(await tutoringService.GetMySessionsAsync(currentUser.GetCurrentUserId(), CurrentRole, ct));
+
+    [HttpGet("admin"), Authorize(Roles = Tv1Roles.Admin)]
+    public async Task<IActionResult> GetAdminSessions(
+        [FromQuery] int? maDatLich,
+        [FromQuery] int? teacherId,
+        [FromQuery] int? studentId,
+        [FromQuery] string? status,
+        [FromQuery] DateTime? fromUtc,
+        [FromQuery] DateTime? toUtc,
+        CancellationToken ct) =>
+        Ok(await tutoringService.GetAdminSessionsAsync(maDatLich, teacherId, studentId, status, fromUtc, toUtc, ct));
 
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetSession(int id, CancellationToken ct)
@@ -32,9 +46,17 @@ public sealed class TutoringSessionsController(
     }
 
     [HttpPost("{id:int}/leave")]
-    public async Task<IActionResult> LeaveSession(int id, CancellationToken ct)
+    public async Task<IActionResult> LeaveSession(int id, [FromQuery] string? mode, CancellationToken ct)
     {
-        var res = await tutoringService.LeaveSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, ct);
+        var isExplicitExit = !string.Equals(mode, "unload", StringComparison.OrdinalIgnoreCase);
+        var res = await tutoringService.LeaveSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, isExplicitExit, ct);
+        return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
+    }
+
+    [HttpPost("{id:int}/keep-alive")]
+    public async Task<IActionResult> KeepAliveSession(int id, CancellationToken ct)
+    {
+        var res = await tutoringService.KeepAliveSessionAsync(currentUser.GetCurrentUserId(), CurrentRole, id, ct);
         return res.Success ? Ok(res.Data) : StatusCode(res.StatusCode, new ApiErrorDto(res.Message));
     }
 

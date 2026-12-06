@@ -51,6 +51,8 @@ namespace DONET_Academy.Infrastructure.Services
                 .ToListAsync(ct);
 
             var splitsInMonth = await _db.PhanChiaDoanhThus
+                .Include(p => p.KhoanTamGiu)
+                .ThenInclude(k => k!.DatLich)
                 .Where(p => teacherEscrowIds.Contains(p.MaKhoanTamGiu)
                             && p.NgayQuyetToan >= monthStartUtc
                             && p.NgayQuyetToan < monthEndUtc)
@@ -66,13 +68,15 @@ namespace DONET_Academy.Infrastructure.Services
                 .Where(l => l.MaHoSoGiaoVien == maHoSoGiaoVien)
                 .ToListAsync(ct);
 
+            var nowUtc = DateTime.UtcNow;
             var activePolicy = await _db.ChinhSachHoaHongs
-                .Where(c => c.HieuLuc && c.NgayApDung <= DateTime.UtcNow && (c.HieuLucDen == null || c.HieuLucDen > DateTime.UtcNow))
+                .Where(c => c.HieuLuc && c.NgayApDung <= nowUtc && (c.HieuLucDen == null || c.HieuLucDen > nowUtc))
                 .OrderByDescending(c => c.NgayApDung)
+                .ThenByDescending(c => c.MaChinhSachHoaHong)
                 .FirstOrDefaultAsync(ct);
 
             decimal liveMonthIncome = splitsInMonth.Sum(s => s.TienGiaoVienNhan);
-            int liveMonthSessions = splitsInMonth.Count;
+            int liveMonthSessions = splitsInMonth.Count(s => s.KhoanTamGiu?.DatLich == null || s.KhoanTamGiu.DatLich.TrangThai == TrangThaiDatLich.HoanThanh);
 
             // Nếu tháng mục tiêu chưa có dữ liệu quyết toán live nhưng có bản ghi BaoCaoDoanhThuGiaoVien (từ seed)
             var matchedHistory = history.FirstOrDefault(h => h.Thang == targetMonth && h.Nam == targetYear);
@@ -131,6 +135,13 @@ namespace DONET_Academy.Infrastructure.Services
                 .ThenByDescending(b => b.Thang)
                 .ToListAsync(ct);
 
+            var nowUtc = DateTime.UtcNow;
+            var activePolicy = await _db.ChinhSachHoaHongs
+                .Where(c => c.HieuLuc && c.NgayApDung <= nowUtc && (c.HieuLucDen == null || c.HieuLucDen > nowUtc))
+                .OrderByDescending(c => c.NgayApDung)
+                .ThenByDescending(c => c.MaChinhSachHoaHong)
+                .FirstOrDefaultAsync(ct);
+
             var courseAndPremiumRevenue = ledgersInMonth
                 .Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanKhoaHoc || g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanPremium)
                 .Sum(g => Math.Abs(g.SoTien));
@@ -145,7 +156,9 @@ namespace DONET_Academy.Infrastructure.Services
                     entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => Math.Abs(g.SoTien)),
                     splits.Sum(s => s.TienSanNhan) + sales,
                     entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => Math.Abs(g.SoTien)),
-                    entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.RutTien).Sum(g => Math.Abs(g.SoTien)));
+                    entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.RutTien).Sum(g => Math.Abs(g.SoTien)),
+                    splits.Sum(s => s.TongTien) + sales,
+                    splits.Sum(s => s.TienGiaoVienNhan));
             }).ToList();
 
             return new AdminRevenueSummaryDto
@@ -155,8 +168,10 @@ namespace DONET_Academy.Infrastructure.Services
                 TongNapTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => Math.Abs(g.SoTien)),
                 TongDoanhThuQuyetToan = splitsInMonth.Sum(s => s.TongTien) + courseAndPremiumRevenue,
                 TongPhiNenTang = splitsInMonth.Sum(s => s.TienSanNhan) + courseAndPremiumRevenue,
+                TongThuNhapGiaoVien = splitsInMonth.Sum(s => s.TienGiaoVienNhan),
                 TongChiTraGiaoVien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.RutTien).Sum(g => Math.Abs(g.SoTien)),
                 TongHoanTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => Math.Abs(g.SoTien)),
+                TiLeSanHienTai = activePolicy?.TiLeSanNhan ?? 0.20,
                 SoLenhRutChoDuyet = pendingPayouts.Count,
                 TongTienChoDuyetRut = pendingPayouts.Sum(p => p.SoTien),
                 BaoCaoTheoNgay = daily,

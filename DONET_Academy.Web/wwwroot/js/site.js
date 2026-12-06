@@ -133,14 +133,14 @@ document.addEventListener('DOMContentLoaded', function () {
     authOptionsLoading = true;
     try {
       const res = await fetch('/Account/RegistrationOptions', { cache: 'no-store' });
-      if (!res.ok) throw new Error('Backend unavailable');
+      if (!res.ok) throw new Error('Không tải được dữ liệu');
       const data = await res.json();
       fillSelectOptions('regStudentGrade', data.grades ?? data.Grades, 'Chọn khối lớp');
       fillSelectOptions('regStudentCombination', data.combinations ?? data.Combinations, 'Chọn tổ hợp môn');
       fillSelectOptions('regTeacherSubject', data.subjects ?? data.Subjects, 'Chọn môn giảng dạy');
       authOptionsLoaded = true;
     } catch {
-      fillSelectOptions('regStudentGrade', [], 'Không tải được dữ liệu (Kiểm tra Backend)');
+      fillSelectOptions('regStudentGrade', [], 'Không tải được dữ liệu, vui lòng thử lại sau.');
       fillSelectOptions('regStudentCombination', [], 'Không tải được dữ liệu');
       fillSelectOptions('regTeacherSubject', [], 'Không tải được dữ liệu');
     } finally {
