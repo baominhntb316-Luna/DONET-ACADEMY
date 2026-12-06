@@ -100,6 +100,7 @@ namespace DONET_Academy.Core.Entities
         public string TenChinhSach { get; set; } = "Hoa hồng tiêu chuẩn sàn 20%";
         public double TiLeSanNhan { get; set; } = 0.20; // 20%
         public DateTime NgayApDung { get; set; } = DateTime.UtcNow;
+        public DateTime? HieuLucDen { get; set; }
         public bool HieuLuc { get; set; } = true;
 
         public virtual ICollection<PhanChiaDoanhThu> PhanChiaDoanhThus { get; set; } = new List<PhanChiaDoanhThu>();
@@ -144,6 +145,7 @@ namespace DONET_Academy.Core.Entities
         public decimal SoTien { get; set; }
         public DateTime NgayYeuCau { get; set; } = DateTime.UtcNow;
         public DateTime? NgayXuLy { get; set; }
+        public int? AdminXuLy { get; set; }
         public TrangThaiLenhRut TrangThai { get; set; } = TrangThaiLenhRut.ChoDuyet;
         [Timestamp] public byte[]? RowVersion { get; set; }
         [MaxLength(250)]

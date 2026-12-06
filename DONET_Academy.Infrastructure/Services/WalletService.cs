@@ -495,7 +495,7 @@ namespace DONET_Academy.Infrastructure.Services
                     // 2. Tất toán phần còn lại cho giáo viên & sàn theo chính sách hoa hồng
                     decimal remaining = escrow.SoTien - soTienHoan;
                     var policy = await _db.ChinhSachHoaHongs
-                        .Where(c => c.HieuLuc)
+                        .Where(c => c.HieuLuc && c.NgayApDung <= DateTime.UtcNow && (c.HieuLucDen == null || c.HieuLucDen > DateTime.UtcNow))
                         .OrderByDescending(c => c.NgayApDung)
                         .FirstOrDefaultAsync(ct);
 
@@ -596,7 +596,7 @@ namespace DONET_Academy.Infrastructure.Services
 
                     // Lấy chính sách hoa hồng đang hiệu lực (mặc định theo phan_cong_plan.md: 20% sàn / 80% GV)
                     var policy = await _db.ChinhSachHoaHongs
-                        .Where(c => c.HieuLuc)
+                        .Where(c => c.HieuLuc && c.NgayApDung <= DateTime.UtcNow && (c.HieuLucDen == null || c.HieuLucDen > DateTime.UtcNow))
                         .OrderByDescending(c => c.NgayApDung)
                         .FirstOrDefaultAsync(ct);
 
@@ -803,7 +803,7 @@ namespace DONET_Academy.Infrastructure.Services
             }
         }
 
-        public async Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default)
+        public async Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default, int? adminXuLy = null)
         {
             var lenh = await _db.LenhRutTiens
                 .Include(l => l.HoSoGiaoVien)
@@ -832,6 +832,7 @@ namespace DONET_Academy.Infrastructure.Services
                     if (!chapNhan)
                     {
                         lenh.TrangThai = TrangThaiLenhRut.TuChoi;
+                        lenh.AdminXuLy = adminXuLy;
                         lenh.NgayXuLy = DateTime.UtcNow;
                         lenh.GhiChu = string.IsNullOrWhiteSpace(lyDoHoacGhiChu) ? "Admin từ chối lệnh rút tiền" : lyDoHoacGhiChu.Trim();
                         await _db.SaveChangesAsync(ct);
@@ -848,6 +849,7 @@ namespace DONET_Academy.Infrastructure.Services
                     wallet.NgayCapNhat = DateTime.UtcNow;
 
                     lenh.TrangThai = TrangThaiLenhRut.DaChuyenTien;
+                    lenh.AdminXuLy = adminXuLy;
                     lenh.NgayXuLy = DateTime.UtcNow;
                     if (!string.IsNullOrWhiteSpace(lyDoHoacGhiChu))
                         lenh.GhiChu = lyDoHoacGhiChu.Trim();

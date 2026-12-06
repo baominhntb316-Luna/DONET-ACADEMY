@@ -50,5 +50,5 @@ public interface IWalletService
     Task<WalletOperationResult> DatTaiKhoanMacDinhAsync(int maHoSoGiaoVien, int maTaiKhoanNhanTien, CancellationToken ct = default);
     Task<WalletOperationResult> XoaTaiKhoanNhanTienAsync(int maHoSoGiaoVien, int maTaiKhoanNhanTien, CancellationToken ct = default);
     Task<WalletOperationResult> YeuCauRutTienAsync(int maHoSoGiaoVien, int maTaiKhoanNhanTien, decimal soTien, string? ghiChu = null, CancellationToken ct = default);
-    Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default);
+    Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default, int? adminXuLy = null);
 }

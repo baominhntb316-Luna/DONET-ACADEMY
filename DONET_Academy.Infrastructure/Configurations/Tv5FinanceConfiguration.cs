@@ -46,6 +46,7 @@ internal sealed class Tv5WithdrawalConfiguration : IEntityTypeConfiguration<Lenh
         b.HasOne(x => x.HoSoGiaoVien).WithMany(x => x.LenhRutTiens)
             .HasForeignKey(x => x.MaHoSoGiaoVien).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.MaHoSoGiaoVien, x.TrangThai });
+        b.HasOne<NguoiDung>().WithMany().HasForeignKey(x => x.AdminXuLy).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.TaiKhoanNhanTien).WithMany(x => x.LenhRutTiens)
             .HasForeignKey(x => x.MaTaiKhoanNhanTien).OnDelete(DeleteBehavior.Restrict);
     }

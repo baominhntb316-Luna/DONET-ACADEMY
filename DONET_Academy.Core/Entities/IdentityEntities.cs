@@ -184,6 +184,10 @@ namespace DONET_Academy.Core.Entities
         public string TenNganHang { get; set; } = string.Empty;
         [Required, MaxLength(50)]
         public string SoTaiKhoan { get; set; } = string.Empty;
+        [MaxLength(250), System.Text.Json.Serialization.JsonIgnore]
+        public string? ProviderToken { get; set; }
+        [NotMapped]
+        public string SoTaiKhoanAn => SoTaiKhoan.StartsWith("****", StringComparison.Ordinal) ? SoTaiKhoan : SoTaiKhoan.Length <= 4 ? "****" : "****" + SoTaiKhoan[^4..];
         [Required, MaxLength(150)]
         public string TenChuTaiKhoan { get; set; } = string.Empty;
         [MaxLength(150)]
