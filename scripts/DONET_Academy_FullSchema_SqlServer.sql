@@ -2017,25 +2017,42 @@ END;
 COMMIT;
 GO
 
--- Nâng cấp tài chính TV5; các điều kiện cho phép chạy lại trên database hiện có.
 BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206053131_Tv5FinanceSchema'
+)
+BEGIN
 
-IF COL_LENGTH(N'dbo.ChinhSachHoaHong', N'HieuLucDen') IS NULL
-    ALTER TABLE dbo.ChinhSachHoaHong ADD HieuLucDen datetime2 NULL;
-
-IF COL_LENGTH(N'dbo.TaiKhoanNhanTien', N'ProviderToken') IS NULL
-    ALTER TABLE dbo.TaiKhoanNhanTien ADD ProviderToken nvarchar(250) NULL;
-
-IF COL_LENGTH(N'dbo.LenhRutTien', N'AdminXuLy') IS NULL
-    ALTER TABLE dbo.LenhRutTien ADD AdminXuLy int NULL;
+    IF COL_LENGTH(N'dbo.TaiKhoanNhanTien', N'ProviderToken') IS NULL
+        ALTER TABLE dbo.TaiKhoanNhanTien ADD ProviderToken nvarchar(250) NULL;
+    IF COL_LENGTH(N'dbo.LenhRutTien', N'AdminXuLy') IS NULL
+        ALTER TABLE dbo.LenhRutTien ADD AdminXuLy int NULL;
+    IF COL_LENGTH(N'dbo.ChinhSachHoaHong', N'HieuLucDen') IS NULL
+        ALTER TABLE dbo.ChinhSachHoaHong ADD HieuLucDen datetime2 NULL;
+END;
 
 IF NOT EXISTS (
-    SELECT 1 FROM sys.foreign_keys
-    WHERE [name] = N'FK_LenhRutTien_NguoiDung_AdminXuLy'
-      AND [parent_object_id] = OBJECT_ID(N'dbo.LenhRutTien')
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206053131_Tv5FinanceSchema'
 )
-    ALTER TABLE dbo.LenhRutTien ADD CONSTRAINT FK_LenhRutTien_NguoiDung_AdminXuLy
-        FOREIGN KEY (AdminXuLy) REFERENCES dbo.NguoiDung(MaNguoiDung);
+BEGIN
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.LenhRutTien') AND name = N'IX_LenhRutTien_AdminXuLy')
+        CREATE INDEX IX_LenhRutTien_AdminXuLy ON dbo.LenhRutTien(AdminXuLy);
+    IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(N'dbo.LenhRutTien') AND name = N'FK_LenhRutTien_NguoiDung_AdminXuLy')
+        ALTER TABLE dbo.LenhRutTien ADD CONSTRAINT FK_LenhRutTien_NguoiDung_AdminXuLy
+            FOREIGN KEY (AdminXuLy) REFERENCES dbo.NguoiDung(MaNguoiDung);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206053131_Tv5FinanceSchema'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261206053131_Tv5FinanceSchema', N'10.0.14');
+END;
 
 COMMIT;
 GO
