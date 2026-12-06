@@ -9,8 +9,8 @@ namespace DONET_Academy.Web.Services;
 public static class DisplayFormatHelper
 {
     public static DateTime ToVnTime(DateTime dt) =>
-        dt.Kind == DateTimeKind.Utc
-            ? dt.AddHours(7)
+        dt.Kind == DateTimeKind.Local
+            ? dt.ToUniversalTime().AddHours(7)
             : DateTime.SpecifyKind(dt, DateTimeKind.Utc).AddHours(7);
 
     public static string BuoiTrongNgay(DateTime vnTime) => vnTime.Hour switch

@@ -1,9 +1,11 @@
 @model DONET_Academy.Core.Contracts.PagedResult<DONET_Academy.Core.Contracts.PostListItemDto>
 @{
     ViewData["Title"] = "Diễn Đàn Cộng Đồng Học Tập DONET";
-    if (User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin)) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var isAdmin = User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin);
+    if (isAdmin) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     string? search = ViewBag.FilterSearch as string;
     string sort = ViewBag.FilterSort as string ?? "newest";
+    var hasFilter = !string.IsNullOrWhiteSpace(search) || sort != "newest";
 }
 
 <div class="container-donet-wide py-4">
@@ -23,11 +25,11 @@
     <!-- Bộ lọc & sắp xếp -->
     <form method="get" action="/Student/Community" class="card-donet mb-4">
         <div class="row g-3 align-items-end">
-            <div class="col-md-6">
+            <div class="col-lg-5 col-md-4">
                 <label class="form-label small fw-bold">Tìm kiếm bài viết</label>
                 <input type="text" name="search" value="@search" class="form-control input-apple" placeholder="Nhập tiêu đề hoặc từ khóa môn học..." />
             </div>
-            <div class="col-md-4">
+            <div class="col-lg-4 col-md-4">
                 <label class="form-label small fw-bold">Sắp xếp theo</label>
                 <select name="sort" class="form-select input-apple">
                     <option value="newest" selected="@(sort == "newest")">Mới nhất</option>
@@ -35,16 +37,27 @@
                     <option value="views" selected="@(sort == "views")">Lượt xem nhiều nhất</option>
                 </select>
             </div>
-            <div class="col-md-2 d-flex gap-2">
-                <button type="submit" class="btn-donet w-100 py-2">Tìm</button>
+            <div class="col-lg-3 col-md-4 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn-donet flex-grow-1 py-2 px-3">Tìm</button>
+                @if (hasFilter)
+                {
+                    <a href="/Student/Community" class="btn-outline-donet py-2 px-3 text-decoration-none">Đặt lại</a>
+                }
             </div>
         </div>
     </form>
 
     @if (Model.Items.Count == 0)
     {
-        ViewData["EmptyTitle"] = "Chưa có bài viết nào";
-        ViewData["EmptyDescription"] = "Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ kinh nghiệm học tập với cộng đồng!";
+        ViewData["EmptyTitle"] = hasFilter ? "Không tìm thấy bài viết phù hợp" : "Chưa có bài viết nào";
+        ViewData["EmptyDescription"] = hasFilter
+            ? "Không có bài viết nào khớp với từ khóa hoặc bộ lọc hiện tại."
+            : "Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ kinh nghiệm học tập với cộng đồng!";
+        if (hasFilter)
+        {
+            ViewData["EmptyActionText"] = "Đặt lại";
+            ViewData["EmptyActionUrl"] = "/Student/Community";
+        }
         <partial name="_EmptyState" />
     }
     else
@@ -97,7 +110,7 @@
                                 </div>
                                 <div class="d-flex gap-2">
                                     <a href="/Student/Community/Details/@p.MaBaiDang" class="btn-outline-donet py-1 px-3 small text-decoration-none">Xem &amp; Thảo luận</a>
-                                    @if (!p.LaCuaToi)
+                                    @if (!p.LaCuaToi && !isAdmin)
                                     {
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-danger rounded-pill px-3"
@@ -164,31 +177,34 @@
     </div>
 </div>
 
-<!-- Modal Báo cáo vi phạm -->
-<div class="modal fade modal-apple-blur" id="reportViolationModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="fw-bold mb-0">Báo Cáo Nội Dung Vi Phạm</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+@if (!isAdmin)
+{
+    <!-- Modal Báo cáo vi phạm -->
+    <div class="modal fade modal-apple-blur" id="reportViolationModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Báo Cáo Nội Dung Vi Phạm</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <p class="small text-muted mb-3" data-report-target-label></p>
+                <form method="post" action="/Student/Community/Report" data-donet-submit-once="true">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
+                    <input type="hidden" name="maDoiTuong" value="" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Lý do báo cáo <span class="text-danger">*</span></label>
+                        <textarea name="lyDo" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Mô tả nội dung spam, ngôn từ không phù hợp hoặc vi phạm quy định..."></textarea>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi báo cáo</button>
+                    </div>
+                </form>
             </div>
-            <p class="small text-muted mb-3" data-report-target-label></p>
-            <form method="post" action="/Student/Community/Report" data-donet-submit-once="true">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
-                <input type="hidden" name="maDoiTuong" value="" />
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Lý do báo cáo <span class="text-danger">*</span></label>
-                    <textarea name="lyDo" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Mô tả nội dung spam, ngôn từ không phù hợp hoặc vi phạm quy định..."></textarea>
-                </div>
-                <div class="d-flex gap-2 justify-content-end">
-                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi báo cáo</button>
-                </div>
-            </form>
         </div>
     </div>
-</div>
+}
 
 @section Scripts {
     <script src="~/js/modules/tv4-community.js" asp-append-version="true"></script>

@@ -29,7 +29,10 @@
      data-room-role="admin"
      data-session-id="@Model.MaPhienHoc"
      data-status-url="/Classroom/Status/@Model.MaPhienHoc"
-     data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()">
+     data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()"
+     data-has-cancel="@Model.DaCoYeuCauHuy.ToString().ToLowerInvariant()"
+     data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"
+     data-is-terminal="@((Model.DaHoanThanhNghiemThu || Model.TrangThai == "VangMat" || Model.TrangThaiDatLich == "DaHuy").ToString().ToLowerInvariant())">
     <partial name="_ErrorBanner" />
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
@@ -49,59 +52,54 @@
             <div class="card-donet mb-4">
                 <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học &amp; Học Phí</h6>
                 <div class="d-flex flex-column gap-2 small">
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Mã phiên học:</span>
                         <strong>#@Model.MaPhienHoc</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Mã lịch đặt:</span>
                         <strong>#@Model.MaDatLich</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Mã phòng:</span>
-                        <code>@Model.MaPhong</code>
+                        <code class="text-end">@Model.MaPhong</code>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Môn học:</span>
-                        <strong>@Model.TenMonHoc</strong>
+                        <strong class="text-end">@Model.TenMonHoc</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Giáo viên:</span>
-                        <strong>@Model.TenGiaoVien</strong>
+                        <strong class="text-end">@Model.TenGiaoVien</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Học sinh:</span>
-                        <strong>@Model.TenHocSinh</strong>
+                        <strong class="text-end">@Model.TenHocSinh</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Thời gian theo lịch:</span>
-                        <strong>@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong>
+                        <strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Học phí buổi học:</span>
                         <strong>@Model.GiaTien.ToString("N0") đ</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom">
                         <span class="text-muted">Trạng thái đặt lịch:</span>
-                        <strong id="adminBookingStatusText">@DisplayFormatHelper.StatusText(Model.TrangThaiDatLich)</strong>
+                        <strong id="adminBookingStatusText" class="text-end">@DisplayFormatHelper.StatusText(Model.TrangThaiDatLich)</strong>
                     </div>
-                    <div class="d-flex justify-content-between py-1">
+                    <div class="d-flex justify-content-between gap-2 py-1">
                         <span class="text-muted">Trạng thái hoàn thành:</span>
-                        <strong id="adminCompletedText">@(Model.DaHoanThanhNghiemThu ? "Đã hoàn thành" : "Chưa hoàn thành")</strong>
+                        <strong id="adminCompletedText" class="text-end">@(Model.DaHoanThanhNghiemThu ? "Đã hoàn thành" : "Chưa hoàn thành")</strong>
                     </div>
                 </div>
             </div>
 
             <div class="card-donet">
                 <h6 class="fw-bold text-uppercase small text-muted mb-2">Ghi Chú Buổi Học</h6>
-                @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
-                {
-                    <div class="p-3 rounded-3 small" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">@Model.GhiChuBuoiHoc</div>
-                }
-                else
-                {
-                    <p class="small text-muted mb-0">Chưa có ghi chú buổi học.</p>
-                }
+                <div id="adminSessionNotes"
+                     class="@(string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc) ? "small text-muted mb-0" : "p-3 rounded-3 small")"
+                     style="@(string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc) ? null : "background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;")">@(string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc) ? "Chưa có ghi chú buổi học." : Model.GhiChuBuoiHoc)</div>
             </div>
         </div>
 
@@ -159,13 +157,10 @@
                         }
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                    <div class="d-flex justify-content-between align-items-center gap-2 p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
                         <div>
                             <div class="fw-bold text-dark">Trạng thái kết nối (GV)</div>
-                            @if (Model.ThoiGianRoiPhongGiaoVien.HasValue)
-                            {
-                                <div class="text-muted">Rời lúc @DisplayFormatHelper.FormatVnDateTime(Model.ThoiGianRoiPhongGiaoVien.Value)</div>
-                            }
+                            <div id="adminTeacherLeaveTime" class="text-muted @(Model.ThoiGianRoiPhongGiaoVien.HasValue ? "" : "d-none")">@(Model.ThoiGianRoiPhongGiaoVien.HasValue ? $"Rời lúc {DisplayFormatHelper.FormatVnDateTime(Model.ThoiGianRoiPhongGiaoVien.Value)}" : "")</div>
                         </div>
                         @if (Model.GiaoVienDaRoiPhong)
                         {
@@ -181,13 +176,10 @@
                         }
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                    <div class="d-flex justify-content-between align-items-center gap-2 p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
                         <div>
                             <div class="fw-bold text-dark">Trạng thái kết nối (HS)</div>
-                            @if (Model.ThoiGianRoiPhongHocSinh.HasValue)
-                            {
-                                <div class="text-muted">Rời lúc @DisplayFormatHelper.FormatVnDateTime(Model.ThoiGianRoiPhongHocSinh.Value)</div>
-                            }
+                            <div id="adminStudentLeaveTime" class="text-muted @(Model.ThoiGianRoiPhongHocSinh.HasValue ? "" : "d-none")">@(Model.ThoiGianRoiPhongHocSinh.HasValue ? $"Rời lúc {DisplayFormatHelper.FormatVnDateTime(Model.ThoiGianRoiPhongHocSinh.Value)}" : "")</div>
                         </div>
                         @if (Model.HocSinhDaRoiPhong)
                         {
@@ -203,19 +195,16 @@
                         }
                     </div>
 
-                    @if (Model.BatDauThucTe.HasValue || Model.KetThucThucTe.HasValue)
-                    {
-                        <div class="p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="text-muted">Bắt đầu thực tế:</span>
-                                <strong>@(Model.BatDauThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(Model.BatDauThucTe.Value) : "—")</strong>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span class="text-muted">Kết thúc thực tế:</span>
-                                <strong>@(Model.KetThucThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(Model.KetThucThucTe.Value) : "—")</strong>
-                            </div>
+                    <div class="p-3 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                        <div class="d-flex justify-content-between gap-2 mb-1">
+                            <span class="text-muted">Bắt đầu thực tế:</span>
+                            <strong id="adminActualStart" class="text-end">@(Model.BatDauThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(Model.BatDauThucTe.Value) : "—")</strong>
                         </div>
-                    }
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="text-muted">Kết thúc thực tế:</span>
+                            <strong id="adminActualEnd" class="text-end">@(Model.KetThucThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(Model.KetThucThucTe.Value) : "—")</strong>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

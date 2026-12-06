@@ -20,11 +20,11 @@
 
     <div class="card-donet mb-4">
         <form method="get" action="/Admin/Tutoring/Sessions" class="row g-3 align-items-end">
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterMaDatLich">Mã lịch đặt</label>
                 <input type="number" id="filterMaDatLich" name="maDatLich" value="@Model.MaDatLich" min="1" class="form-control input-apple" placeholder="Ví dụ: 12" />
             </div>
-            <div class="col-md-3">
+            <div class="col-lg-3 col-md-6">
                 <label class="form-label small fw-bold" for="filterSessionStatus">Trạng thái phiên</label>
                 <select id="filterSessionStatus" name="status" class="form-select input-apple">
                     <option value="">Tất cả trạng thái</option>
@@ -34,16 +34,16 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterSessionFrom">Từ ngày</label>
                 <input type="date" id="filterSessionFrom" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterSessionTo">Đến ngày</label>
                 <input type="date" id="filterSessionTo" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
             </div>
-            <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn-donet flex-grow-1 py-2">Lọc phiên học</button>
+            <div class="col-lg-3 col-md-12 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn-donet flex-grow-1 py-2 px-3">Lọc phiên học</button>
                 <a href="/Admin/Tutoring/Sessions" class="btn-outline-donet py-2 px-3 text-decoration-none">Đặt lại</a>
             </div>
         </form>
@@ -60,7 +60,7 @@
     else
     {
         <div class="card-donet">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Danh Sách Phiên Học (@Model.Sessions.Count)</h5>
                 <span class="small text-muted">Hỗ trợ giám sát kể cả các ca đã hủy hoặc vắng mặt</span>
             </div>

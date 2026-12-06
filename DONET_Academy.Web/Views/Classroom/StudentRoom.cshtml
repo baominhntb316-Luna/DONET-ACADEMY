@@ -1,10 +1,14 @@
 @model DONET_Academy.Core.Contracts.SessionDto
 @{
     ViewData["Title"] = $"Phòng học 1-1 · {Model.MaPhong}";
-    var openJoinUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc).AddMinutes(-15);
+    var startUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc);
+    var openJoinUtc = startUtc.AddMinutes(-15);
+    var isBeforeStart = DateTime.UtcNow < startUtc;
     var isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc;
     var joinFailed = ViewData["JoinFailed"] as bool? == true;
-    var isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !Model.HocSinhDaRoiPhong && !isBeforeOpenWindow;
+    var isCancelledOrAbsent = Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat";
+    var isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !isCancelledOrAbsent && !Model.HocSinhDaRoiPhong && !isBeforeOpenWindow;
+    var hasBannerError = ViewData["_LayoutErrorRendered"] is true || !string.IsNullOrWhiteSpace(ViewData["Error"] as string);
 
     var displayName = Uri.EscapeDataString(User.Identity?.Name ?? "Học sinh DONET");
     var safeRoomSlug = System.Text.RegularExpressions.Regex.Replace(Model.MaPhong ?? $"Room{Model.MaPhienHoc}", @"[^a-zA-Z0-9\-]", "");
@@ -13,16 +17,22 @@
 
     var statusLabel = Model.DaHoanThanhNghiemThu
         ? DisplayFormatHelper.StatusText("DaHoanThanh")
-        : Model.HocSinhDaRoiPhong
-            ? "Tạm rời phòng (chờ vào lại)"
-            : DisplayFormatHelper.StatusText(Model.TrangThai);
+        : (Model.TrangThaiDatLich == "DaHuy" && Model.TrangThai != "VangMat")
+            ? DisplayFormatHelper.StatusText("DaHuy")
+            : Model.TrangThai == "VangMat"
+                ? DisplayFormatHelper.StatusText("VangMat")
+                : Model.HocSinhDaRoiPhong
+                    ? "Tạm rời phòng (chờ vào lại)"
+                    : DisplayFormatHelper.StatusText(Model.TrangThai);
     var statusBadge = Model.DaHoanThanhNghiemThu
         ? "bg-success-subtle text-success border border-success-subtle"
-        : Model.HocSinhDaRoiPhong
-            ? "bg-warning-subtle text-dark border border-warning"
-            : Model.TrangThai == "DangDienRa"
-                ? "bg-primary-subtle text-primary border border-primary-subtle"
-                : "bg-warning-subtle text-dark border border-warning";
+        : (Model.TrangThai == "VangMat" || Model.TrangThaiDatLich == "DaHuy")
+            ? "bg-secondary-subtle text-secondary border"
+            : Model.HocSinhDaRoiPhong
+                ? "bg-warning-subtle text-dark border border-warning"
+                : Model.TrangThai == "DangDienRa"
+                    ? "bg-primary-subtle text-primary border border-primary-subtle"
+                    : "bg-warning-subtle text-dark border border-warning";
 
     var leaveDeadlineUtc = Model.ThoiGianRoiPhongHocSinh.HasValue
         ? DateTime.SpecifyKind(Model.ThoiGianRoiPhongHocSinh.Value, DateTimeKind.Utc).AddMinutes(15)
@@ -37,6 +47,8 @@
      data-keepalive-url="/Classroom/KeepAlive/@Model.MaPhienHoc"
      data-self-left="@Model.HocSinhDaRoiPhong.ToString().ToLowerInvariant()"
      data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()"
+     data-has-cancel="@Model.DaCoYeuCauHuy.ToString().ToLowerInvariant()"
+     data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"
      data-before-open="@isBeforeOpenWindow.ToString().ToLowerInvariant()"
      data-open-join-utc="@openJoinUtc.ToString("O")"
      data-classroom-active="@(isActiveInRoom ? "true" : null)"
@@ -59,7 +71,7 @@
         {
             <div class="d-flex flex-wrap gap-2">
                 <a href="@jitsiBaseUrl" target="_blank" rel="noopener noreferrer" class="btn-outline-donet py-1 px-3 small text-decoration-none">
-                    Mở tab Jitsi toàn màn hình
+                    Mở phòng học toàn màn hình
                 </a>
             </div>
         }
@@ -97,11 +109,11 @@
                 <div class="card-donet">
                     <h6 class="fw-bold text-uppercase small text-muted mb-3">Tóm Tắt Buổi Học</h6>
                     <div class="d-flex flex-column gap-2 small">
-                        <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học phí:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
                     </div>
                     <hr class="my-3" />
                     <h6 class="fw-bold text-uppercase small text-muted mb-2">Điểm Danh</h6>
@@ -160,11 +172,42 @@
                 <div class="card-donet">
                     <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
                     <div class="d-flex flex-column gap-2 small">
-                        <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (isCancelledOrAbsent)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
+                    <span class="badge bg-secondary-subtle text-secondary border mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Buổi học đã hủy" : "Buổi học đã đóng")</span>
+                    <h4 class="fw-bold mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Lịch học 1-1 này đã được hủy" : "Phiên học đã đóng do vắng mặt")</h4>
+                    <p class="small text-muted mb-3">
+                        @(Model.TrangThaiDatLich == "DaHuy"
+                            ? "Phòng học không còn hiệu lực vì lịch đặt đã được hủy."
+                            : "Phiên học đã kết thúc theo quy định điểm danh của hệ thống.")
+                    </p>
+                    <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Quay lại danh sách lịch học 1-1
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
                     </div>
                 </div>
             </div>
@@ -189,11 +232,11 @@
                 <div class="card-donet">
                     <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
                     <div class="d-flex flex-column gap-2 small">
-                        <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
                     </div>
                 </div>
             </div>
@@ -207,7 +250,9 @@
                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle mb-2">Không thể vào phòng học</span>
                     <h4 class="fw-bold mb-2">Chưa thể tham gia phòng học 1-1 lúc này</h4>
                     <p class="small text-muted mb-3">
-                        @(ViewData["Error"] as string ?? "Phiên học hiện không khả dụng để điểm danh (có thể đã quá hạn, đã hủy hoặc đang có yêu cầu hủy chờ Quản trị viên xét duyệt).")
+                        @(hasBannerError
+                            ? "Vui lòng kiểm tra thông báo ở đầu trang. Bạn có thể quay lại danh sách lịch học 1-1 để theo dõi trạng thái buổi học."
+                            : "Phiên học hiện không khả dụng để điểm danh (có thể đã quá hạn, đã hủy hoặc đang có yêu cầu hủy chờ Quản trị viên xét duyệt).")
                     </p>
                     <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
                         Quay lại danh sách lịch học 1-1
@@ -218,11 +263,11 @@
                 <div class="card-donet">
                     <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
                     <div class="d-flex flex-column gap-2 small">
-                        <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
                     </div>
                 </div>
             </div>
@@ -233,11 +278,11 @@
         <div class="row g-4 align-items-start">
             <div class="col-lg-8 col-xl-9">
                 <div class="card-donet p-2 overflow-hidden" style="background: #1C1917; border-color: #292524;">
-                    <div class="d-flex justify-content-between align-items-center px-3 py-2 text-white-50 small">
-                        <span>Phòng học trực tuyến bảo mật DONET × Jitsi Meet</span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 text-white-50 small">
+                        <span>Phòng học trực tuyến 1-1 DONET</span>
                         <span>Giờ học: @DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</span>
                     </div>
-                    <div style="position: relative; width: 100%; height: 640px; border-radius: 14px; overflow: hidden; background: #111827;">
+                    <div style="position: relative; width: 100%; height: clamp(420px, 68vh, 640px); border-radius: 14px; overflow: hidden; background: #111827;">
                         <iframe id="donetJitsiFrame"
                                 src="@jitsiEmbedUrl"
                                 title="Phòng học 1-1 DONET @Model.MaPhong"
@@ -252,11 +297,11 @@
                 <div class="card-donet mb-3">
                     <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
                     <div class="d-flex flex-column gap-2 small">
-                        <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
-                        <div class="d-flex justify-content-between"><span class="text-muted">Học phí tạm giữ:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
                     </div>
 
                     <hr class="my-3" />
@@ -336,6 +381,12 @@
                     <p class="small text-muted mb-3">
                         Khi nhấn rời khỏi phòng học, bạn có tối đa <strong>15 phút</strong> để quay lại. Nếu quá 15 phút không vào lại, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.
                     </p>
+                    @if (isBeforeStart)
+                    {
+                        <p class="small text-muted mb-3">
+                            <em>Trước giờ bắt đầu ca học, nếu bạn rời khỏi phòng thì trạng thái điểm danh sẽ bị hủy tạm thời — hãy vào lại trước giờ học để giữ điểm danh.</em>
+                        </p>
+                    }
                     <form id="studentLeaveForm" method="post" action="/Classroom/Leave" data-donet-submit-once="true" data-bypass-leave-guard="true">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.MaPhienHoc" />

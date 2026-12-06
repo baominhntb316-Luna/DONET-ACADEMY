@@ -20,6 +20,24 @@ namespace DONET_Academy.Infrastructure.Services
         private static SemaphoreSlim GetLock(int key) =>
             _walletLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
 
+        private static string FormatRefundDescription(string? lyDoMoTa, string defaultMoTa, int maDatLich, int maYeuCauHuy)
+        {
+            if (string.IsNullOrWhiteSpace(lyDoMoTa))
+                return defaultMoTa;
+
+            var trimmed = lyDoMoTa.Trim();
+            if (trimmed.Contains($"[DatLich:#{maDatLich}]", StringComparison.Ordinal))
+            {
+                return trimmed.Contains("[YeuCauHuy:#", StringComparison.Ordinal)
+                    ? trimmed
+                    : $"{trimmed} [YeuCauHuy:#{maYeuCauHuy}]";
+            }
+
+            return trimmed.Contains("[YeuCauHuy:#", StringComparison.Ordinal)
+                ? $"{trimmed} [DatLich:#{maDatLich}]"
+                : $"{trimmed} [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]";
+        }
+
         private async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct)
         {
             if (!_db.Database.IsRelational() || _db.Database.CurrentTransaction != null)
@@ -406,11 +424,11 @@ namespace DONET_Academy.Infrastructure.Services
                         var soDuSau = soDuTruoc + soTienHoan;
                         studentWallet.SoDuKhaDung = soDuSau;
 
-                        var moTaHoan = string.IsNullOrWhiteSpace(lyDoMoTa)
-                            ? $"Hoàn tiền hủy lịch đúng hạn [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]"
-                            : (lyDoMoTa.Contains($"[DatLich:#{maDatLich}]")
-                                ? lyDoMoTa.Trim()
-                                : $"{lyDoMoTa.Trim()} [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]");
+                        var moTaHoan = FormatRefundDescription(
+                            lyDoMoTa,
+                            $"Hoàn tiền hủy lịch đúng hạn [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]",
+                            maDatLich,
+                            maYeuCauHuy);
 
                         var ledger = new GiaoDichVi
                         {
@@ -499,11 +517,11 @@ namespace DONET_Academy.Infrastructure.Services
                     studentWallet.SoDuKhaDung = studentAfter;
                     studentWallet.NgayCapNhat = DateTime.UtcNow;
 
-                    var moTaHoan = string.IsNullOrWhiteSpace(lyDoMoTa)
-                        ? $"Hoàn một phần ({soTienHoan:N0}đ) theo chính sách hủy lịch [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]"
-                        : (lyDoMoTa.Contains($"[DatLich:#{maDatLich}]")
-                            ? lyDoMoTa.Trim()
-                            : $"{lyDoMoTa.Trim()} [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]");
+                    var moTaHoan = FormatRefundDescription(
+                        lyDoMoTa,
+                        $"Hoàn một phần ({soTienHoan:N0}đ) theo chính sách hủy lịch [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]",
+                        maDatLich,
+                        maYeuCauHuy);
 
                     var ledger = new GiaoDichVi
                     {

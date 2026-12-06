@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Web;
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Web.Services;
@@ -12,12 +13,13 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 [Area("Student"), Authorize(Roles = Tv1Roles.Student)]
 public sealed class TutorsController(BackendApiClient api) : Controller
 {
-    public async Task<IActionResult> Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab)
+    public async Task<IActionResult> Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab, int? subjectId = null)
     {
+        maMonHoc ??= subjectId;
         var qs = HttpUtility.ParseQueryString(string.Empty);
         if (maMonHoc.HasValue) qs["maMonHoc"] = maMonHoc.Value.ToString();
         if (!string.IsNullOrWhiteSpace(search)) qs["search"] = search.Trim();
-        if (maxPrice.HasValue) qs["maxPrice"] = maxPrice.Value.ToString();
+        if (maxPrice.HasValue) qs["maxPrice"] = maxPrice.Value.ToString(CultureInfo.InvariantCulture);
         var query = qs.Count > 0 ? "?" + qs : string.Empty;
 
         var tutorsTask = api.GetAsync<List<TutorListItemDto>>($"api/tutoring/tutors{query}");
@@ -100,7 +102,13 @@ public sealed class TutorsController(BackendApiClient api) : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ToggleFollow(int teacherId, bool currentlyFollowing)
+    public async Task<IActionResult> ToggleFollow(
+        int teacherId,
+        bool currentlyFollowing,
+        int? subjectId = null,
+        string? search = null,
+        decimal? maxPrice = null,
+        int? maMonHoc = null)
     {
         var res = currentlyFollowing
             ? await api.DeleteAsync($"api/profiles/following/{teacherId}")
@@ -111,7 +119,8 @@ public sealed class TutorsController(BackendApiClient api) : Controller
         else
             TempData["Success"] = currentlyFollowing ? "Đã bỏ theo dõi giáo viên." : "Đã theo dõi giáo viên thành công!";
 
-        return RedirectToAction(nameof(Index));
+        var effectiveSubjectId = maMonHoc ?? subjectId;
+        return RedirectToAction(nameof(Index), new { maMonHoc = effectiveSubjectId, search, maxPrice });
     }
 
     [HttpPost, ValidateAntiForgeryToken]

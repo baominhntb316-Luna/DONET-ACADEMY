@@ -11,6 +11,17 @@ using Microsoft.Extensions.Logging;
 
 namespace DONET_Academy.Infrastructure.Services;
 
+internal static class TutoringConcurrencyLocks
+{
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> BookingLocks = new();
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> TeacherLocks = new();
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> StudentLocks = new();
+
+    public static SemaphoreSlim GetBookingLock(int maDatLich) => BookingLocks.GetOrAdd(maDatLich, _ => new SemaphoreSlim(1, 1));
+    public static SemaphoreSlim GetTeacherLock(int maHoSoGiaoVien) => TeacherLocks.GetOrAdd(maHoSoGiaoVien, _ => new SemaphoreSlim(1, 1));
+    public static SemaphoreSlim GetStudentLock(int maHoSoHocSinh) => StudentLocks.GetOrAdd(maHoSoHocSinh, _ => new SemaphoreSlim(1, 1));
+}
+
 /// <summary>
 /// Dịch vụ Gia sư 1-1: Lịch rảnh giáo viên, Đặt lịch + Escrow (Optimistic Concurrency),
 /// Phiên học 1-1 & Nghiệm thu (tự động quyết toán), Đánh giá buổi học (Module 5, 6, 8 — TV4).
@@ -22,11 +33,8 @@ public sealed class TutoringService(
     INotificationService notificationService,
     ILogger<TutoringService> logger) : ITutoringService
 {
-    private static readonly ConcurrentDictionary<int, SemaphoreSlim> _sessionLocks = new();
+    private const double UnloadGraceSeconds = 6.0;
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> _slotLocks = new();
-
-    private static SemaphoreSlim GetSessionLock(int maPhienHoc) =>
-        _sessionLocks.GetOrAdd(maPhienHoc, static _ => new SemaphoreSlim(1, 1));
 
     private static SemaphoreSlim GetSlotLock(int maLichRanh) =>
         _slotLocks.GetOrAdd(maLichRanh, static _ => new SemaphoreSlim(1, 1));
@@ -35,8 +43,11 @@ public sealed class TutoringService(
     private static readonly Regex TeacherLeaveTagRegex = new(@"\[SYS:GV_ROI=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
     private static readonly Regex StudentUnloadTagRegex = new(@"\[SYS:HS_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
     private static readonly Regex TeacherUnloadTagRegex = new(@"\[SYS:GV_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+    private static readonly Regex StudentAliveTagRegex = new(@"\[SYS:HS_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+    private static readonly Regex TeacherAliveTagRegex = new(@"\[SYS:GV_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
     private static readonly Regex StudentAbsentTagRegex = new(@"\[SYS:HS_ABSENT=1\]", RegexOptions.Compiled);
     private static readonly Regex TeacherAbsentTagRegex = new(@"\[SYS:GV_ABSENT=1\]", RegexOptions.Compiled);
+    private static readonly Regex StudentDroppedTagRegex = new(@"\[SYS:HS_DROPPED=1\]", RegexOptions.Compiled);
     private static readonly Regex StartedOkTagRegex = new(@"\[SYS:STARTED_OK=1\]", RegexOptions.Compiled);
     private static readonly Regex AnyLeaveTagRegex = new(@"\s*\[SYS:[^\]]*\]\s*", RegexOptions.Compiled);
 
@@ -45,8 +56,11 @@ public sealed class TutoringService(
         DateTime? TeacherLeaveUtc,
         DateTime? StudentUnloadUtc,
         DateTime? TeacherUnloadUtc,
+        DateTime? StudentAliveUtc,
+        DateTime? TeacherAliveUtc,
         bool StudentAbsent,
         bool TeacherAbsent,
+        bool StudentDropped,
         bool StartedOk);
 
     private static byte[] NextRowVersion() => Guid.NewGuid().ToByteArray().Take(8).ToArray();
@@ -56,6 +70,13 @@ public sealed class TutoringService(
 
     private static DateTime? AsUtc(DateTime? dt) =>
         dt.HasValue ? AsUtc(dt.Value) : null;
+
+    private static DateTime GetRequiredCompletionUtc(DateTime startUtc, DateTime endUtc)
+    {
+        var start = AsUtc(startUtc);
+        var end = AsUtc(endUtc);
+        return start + TimeSpan.FromTicks((long)Math.Ceiling((end - start).Ticks * 0.96));
+    }
 
     private static DateTime? ParseLeaveTag(string? note, Regex regex)
     {
@@ -81,8 +102,11 @@ public sealed class TutoringService(
         ParseLeaveTag(note, TeacherLeaveTagRegex),
         ParseLeaveTag(note, StudentUnloadTagRegex),
         ParseLeaveTag(note, TeacherUnloadTagRegex),
+        ParseLeaveTag(note, StudentAliveTagRegex),
+        ParseLeaveTag(note, TeacherAliveTagRegex),
         !string.IsNullOrWhiteSpace(note) && StudentAbsentTagRegex.IsMatch(note),
         !string.IsNullOrWhiteSpace(note) && TeacherAbsentTagRegex.IsMatch(note),
+        !string.IsNullOrWhiteSpace(note) && StudentDroppedTagRegex.IsMatch(note),
         !string.IsNullOrWhiteSpace(note) && StartedOkTagRegex.IsMatch(note));
 
     private static string? StripSystemTags(string? note)
@@ -95,7 +119,7 @@ public sealed class TutoringService(
     private static string? WithSystemState(string? note, SessionSystemState state)
     {
         var clean = StripSystemTags(note);
-        var tags = new List<string>(7);
+        var tags = new List<string>(10);
         if (state.StudentLeaveUtc.HasValue)
             tags.Add($"[SYS:HS_ROI={state.StudentLeaveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
         if (state.TeacherLeaveUtc.HasValue)
@@ -104,10 +128,16 @@ public sealed class TutoringService(
             tags.Add($"[SYS:HS_UNLOAD={state.StudentUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
         if (state.TeacherUnloadUtc.HasValue)
             tags.Add($"[SYS:GV_UNLOAD={state.TeacherUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+        if (state.StudentAliveUtc.HasValue)
+            tags.Add($"[SYS:HS_ALIVE={state.StudentAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+        if (state.TeacherAliveUtc.HasValue)
+            tags.Add($"[SYS:GV_ALIVE={state.TeacherAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
         if (state.StudentAbsent)
             tags.Add("[SYS:HS_ABSENT=1]");
         if (state.TeacherAbsent)
             tags.Add("[SYS:GV_ABSENT=1]");
+        if (state.StudentDropped)
+            tags.Add("[SYS:HS_DROPPED=1]");
         if (state.StartedOk)
             tags.Add("[SYS:STARTED_OK=1]");
 
@@ -123,6 +153,13 @@ public sealed class TutoringService(
 
         return string.IsNullOrEmpty(clean) ? tagBlock : $"{clean} {tagBlock}";
     }
+
+    private Task<int?> GetBookingIdBySessionAsync(int maPhienHoc, CancellationToken ct) =>
+        db.PhienHoc1V1s
+            .AsNoTracking()
+            .Where(p => p.MaPhienHoc == maPhienHoc)
+            .Select(p => (int?)p.MaDatLich)
+            .FirstOrDefaultAsync(ct);
 
     private static string? WithLeaveTags(string? note, DateTime? studentLeaveUtc, DateTime? teacherLeaveUtc)
     {
@@ -241,10 +278,10 @@ public sealed class TutoringService(
         var now = DateTime.UtcNow;
         var hsDisconnected = !state.StudentLeaveUtc.HasValue
             && state.StudentUnloadUtc.HasValue
-            && (now - state.StudentUnloadUtc.Value).TotalSeconds >= 6;
+            && (now - state.StudentUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;
         var gvDisconnected = !state.TeacherLeaveUtc.HasValue
             && state.TeacherUnloadUtc.HasValue
-            && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= 6;
+            && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;
         var cleanNote = StripSystemTags(p.GhiChuBuoiHoc);
         return new SessionDto(
             p.MaPhienHoc,
@@ -300,7 +337,7 @@ public sealed class TutoringService(
         var teachers = await db.HoSoGiaoViens
             .AsNoTracking()
             .Include(g => g.NguoiDung).ThenInclude(n => n!.TaiKhoan)
-            .Include(g => g.LichRanhGiaoViens.Where(s => s.TrangThai == TrangThaiLichRanh.Trong && s.ThoiGianBatDau > now))
+            .Include(g => g.LichRanhGiaoViens.Where(s => s.TrangThai == TrangThaiLichRanh.Trong && s.ThoiGianBatDau > now && s.MonHoc != null && s.MonHoc.TrangThai))
                 .ThenInclude(l => l.MonHoc)
             .Where(g => g.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
                         g.NguoiDung != null &&
@@ -314,7 +351,10 @@ public sealed class TutoringService(
         var subjectMap = await db.MonHocs.AsNoTracking().ToDictionaryAsync(m => m.MaMonHoc, m => m.TenMonHoc, ct);
         var approvedTeacherSubjects = await db.GiaoVien_MonHocs
             .AsNoTracking()
-            .Where(gm => teacherIds.Contains(gm.MaHoSoGiaoVien) && gm.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet)
+            .Where(gm => teacherIds.Contains(gm.MaHoSoGiaoVien) &&
+                         gm.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+                         gm.MonHoc != null &&
+                         gm.MonHoc.TrangThai)
             .ToListAsync(ct);
 
         var reviewCounts = await db.DanhGias
@@ -347,7 +387,7 @@ public sealed class TutoringService(
             }
 
             var availableSlots = g.LichRanhGiaoViens
-                .Where(s => s.TrangThai == TrangThaiLichRanh.Trong && s.ThoiGianBatDau > now)
+                .Where(s => s.TrangThai == TrangThaiLichRanh.Trong && s.ThoiGianBatDau > now && s.MonHoc != null && s.MonHoc.TrangThai)
                 .Where(s => !maMonHoc.HasValue || s.MaMonHoc == maMonHoc.Value)
                 .Where(s => !maxPrice.HasValue || s.GiaTien <= maxPrice.Value)
                 .OrderBy(s => s.ThoiGianBatDau)
@@ -413,7 +453,7 @@ public sealed class TutoringService(
 
         var approvedSubjects = await db.MonHocs
             .AsNoTracking()
-            .Where(m => approvedSubjectIds.Contains(m.MaMonHoc))
+            .Where(m => approvedSubjectIds.Contains(m.MaMonHoc) && m.TrangThai)
             .Select(m => new LookupDto(m.MaMonHoc, m.TenMonHoc))
             .ToListAsync(ct);
 
@@ -428,128 +468,152 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<SlotDto>> CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)
     {
-        if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
-            return Tv4ServiceResult<SlotDto>.Fail("Hồ sơ giáo viên hoặc môn học này chưa được Admin duyệt giảng dạy.", 403);
+        if (request.GiaTien < 50000m || request.GiaTien > 100000000m || request.GiaTien != decimal.Truncate(request.GiaTien))
+            return Tv4ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
 
         var start = NormalizeToUtc(request.ThoiGianBatDau);
         var end = NormalizeToUtc(request.ThoiGianKetThuc);
 
         if (start <= DateTime.UtcNow.AddMinutes(10))
             return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
-        if (end <= start.AddMinutes(29))
+        if ((end - start).TotalMinutes < 30)
             return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
         if ((end - start).TotalMinutes > 480)
             return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
 
-        var hasOverlap = await db.LichRanhGiaoViens.AnyAsync(x =>
-            x.MaHoSoGiaoVien == maHoSoGiaoVien &&
-            x.TrangThai != TrangThaiLichRanh.DaHuy &&
-            x.ThoiGianBatDau < end &&
-            x.ThoiGianKetThuc > start, ct);
-
-        if (hasOverlap)
-            return Tv4ServiceResult<SlotDto>.Fail("Khung giờ này bị trùng với một ca dạy khác của bạn.", 409);
-
-        var slot = new LichRanhGiaoVien
-        {
-            MaHoSoGiaoVien = maHoSoGiaoVien,
-            MaMonHoc = request.MaMonHoc,
-            ThoiGianBatDau = start,
-            ThoiGianKetThuc = end,
-            GiaTien = request.GiaTien,
-            TrangThai = TrangThaiLichRanh.Trong,
-            RowVersion = db.Database.IsRelational() ? null : NextRowVersion()
-        };
-
-        db.LichRanhGiaoViens.Add(slot);
-        await db.SaveChangesAsync(ct);
-
-        var loaded = await db.LichRanhGiaoViens
-            .AsNoTracking()
-            .Include(x => x.MonHoc)
-            .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
-            .FirstAsync(x => x.MaLichRanh == slot.MaLichRanh, ct);
-
-        return Tv4ServiceResult<SlotDto>.Ok(MapSlot(loaded), "Mở khung giờ rảnh mới thành công.", 201);
-    }
-
-    public async Task<Tv4ServiceResult<SlotDto>> UpdateSlotAsync(int maHoSoGiaoVien, int maLichRanh, UpdateSlotRequest request, CancellationToken ct = default)
-    {
-        var slotLock = GetSlotLock(maLichRanh);
-        await slotLock.WaitAsync(ct);
+        var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
+        await teacherLock.WaitAsync(ct);
         try
         {
-            var slot = await db.LichRanhGiaoViens
-                .Include(x => x.MonHoc)
-                .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
-                .FirstOrDefaultAsync(x => x.MaLichRanh == maLichRanh, ct);
-
-            if (slot == null)
-                return Tv4ServiceResult<SlotDto>.Fail("Không tìm thấy khung giờ rảnh.", 404);
-            if (slot.MaHoSoGiaoVien != maHoSoGiaoVien)
-                return Tv4ServiceResult<SlotDto>.Fail("Bạn không có quyền sửa khung giờ của giáo viên khác.", 403);
-            if (slot.TrangThai != TrangThaiLichRanh.Trong)
-                return Tv4ServiceResult<SlotDto>.Fail("Chỉ được chỉnh sửa khung giờ đang ở trạng thái Trống.", 409);
-
             if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
-                return Tv4ServiceResult<SlotDto>.Fail("Môn học này chưa được Admin duyệt giảng dạy.", 403);
-
-            if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
-                return Tv4ServiceResult<SlotDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
-
-            if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
-            {
-                byte[] providedVersion;
-                try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
-                catch { return Tv4ServiceResult<SlotDto>.Fail("Thông tin đồng bộ khung giờ không hợp lệ. Vui lòng tải lại trang.", 400); }
-
-                if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
-                    return Tv4ServiceResult<SlotDto>.Fail("Khung giờ đã thay đổi bởi thao tác khác. Vui lòng tải lại.", 409);
-
-                if (db.Database.IsRelational())
-                    db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
-            }
-
-            var start = NormalizeToUtc(request.ThoiGianBatDau);
-            var end = NormalizeToUtc(request.ThoiGianKetThuc);
-            if (start <= DateTime.UtcNow.AddMinutes(10))
-                return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
-            if (end <= start.AddMinutes(29))
-                return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
-            if ((end - start).TotalMinutes > 480)
-                return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+                return Tv4ServiceResult<SlotDto>.Fail("Hồ sơ giáo viên hoặc môn học này chưa được Admin duyệt giảng dạy.", 403);
 
             var hasOverlap = await db.LichRanhGiaoViens.AnyAsync(x =>
                 x.MaHoSoGiaoVien == maHoSoGiaoVien &&
-                x.MaLichRanh != maLichRanh &&
                 x.TrangThai != TrangThaiLichRanh.DaHuy &&
                 x.ThoiGianBatDau < end &&
                 x.ThoiGianKetThuc > start, ct);
 
             if (hasOverlap)
-                return Tv4ServiceResult<SlotDto>.Fail("Khung giờ cập nhật bị trùng với một ca dạy khác.", 409);
+                return Tv4ServiceResult<SlotDto>.Fail("Khung giờ này bị trùng với một ca dạy khác của bạn.", 409);
 
-            slot.MaMonHoc = request.MaMonHoc;
-            slot.ThoiGianBatDau = start;
-            slot.ThoiGianKetThuc = end;
-            slot.GiaTien = request.GiaTien;
-            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
-
-            try
+            var slot = new LichRanhGiaoVien
             {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return Tv4ServiceResult<SlotDto>.Fail("Khung giờ vừa được đặt hoặc cập nhật đồng thời.", 409);
-            }
+                MaHoSoGiaoVien = maHoSoGiaoVien,
+                MaMonHoc = request.MaMonHoc,
+                ThoiGianBatDau = start,
+                ThoiGianKetThuc = end,
+                GiaTien = request.GiaTien,
+                TrangThai = TrangThaiLichRanh.Trong,
+                RowVersion = db.Database.IsRelational() ? null : NextRowVersion()
+            };
 
-            await db.Entry(slot).Reference(x => x.MonHoc).LoadAsync(ct);
-            return Tv4ServiceResult<SlotDto>.Ok(MapSlot(slot), "Đã cập nhật khung giờ rảnh.");
+            db.LichRanhGiaoViens.Add(slot);
+            await db.SaveChangesAsync(ct);
+
+            var loaded = await db.LichRanhGiaoViens
+                .AsNoTracking()
+                .Include(x => x.MonHoc)
+                .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+                .FirstAsync(x => x.MaLichRanh == slot.MaLichRanh, ct);
+
+            return Tv4ServiceResult<SlotDto>.Ok(MapSlot(loaded), "Mở khung giờ rảnh mới thành công.", 201);
         }
         finally
         {
-            slotLock.Release();
+            teacherLock.Release();
+        }
+    }
+
+    public async Task<Tv4ServiceResult<SlotDto>> UpdateSlotAsync(int maHoSoGiaoVien, int maLichRanh, UpdateSlotRequest request, CancellationToken ct = default)
+    {
+        if (request.GiaTien < 50000m || request.GiaTien > 100000000m || request.GiaTien != decimal.Truncate(request.GiaTien))
+            return Tv4ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
+
+        var start = NormalizeToUtc(request.ThoiGianBatDau);
+        var end = NormalizeToUtc(request.ThoiGianKetThuc);
+        if (start <= DateTime.UtcNow.AddMinutes(10))
+            return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
+        if ((end - start).TotalMinutes < 30)
+            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
+        if ((end - start).TotalMinutes > 480)
+            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+
+        var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
+        await teacherLock.WaitAsync(ct);
+        try
+        {
+            var slotLock = GetSlotLock(maLichRanh);
+            await slotLock.WaitAsync(ct);
+            try
+            {
+                var slot = await db.LichRanhGiaoViens
+                    .Include(x => x.MonHoc)
+                    .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+                    .FirstOrDefaultAsync(x => x.MaLichRanh == maLichRanh, ct);
+
+                if (slot == null)
+                    return Tv4ServiceResult<SlotDto>.Fail("Không tìm thấy khung giờ rảnh.", 404);
+                if (slot.MaHoSoGiaoVien != maHoSoGiaoVien)
+                    return Tv4ServiceResult<SlotDto>.Fail("Bạn không có quyền sửa khung giờ của giáo viên khác.", 403);
+                if (slot.TrangThai != TrangThaiLichRanh.Trong)
+                    return Tv4ServiceResult<SlotDto>.Fail("Chỉ được chỉnh sửa khung giờ đang ở trạng thái Trống.", 409);
+
+                if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
+                    return Tv4ServiceResult<SlotDto>.Fail("Môn học này chưa được Admin duyệt giảng dạy.", 403);
+
+                if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
+                    return Tv4ServiceResult<SlotDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
+
+                if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
+                {
+                    byte[] providedVersion;
+                    try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
+                    catch { return Tv4ServiceResult<SlotDto>.Fail("Thông tin đồng bộ khung giờ không hợp lệ. Vui lòng tải lại trang.", 400); }
+
+                    if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
+                        return Tv4ServiceResult<SlotDto>.Fail("Khung giờ đã thay đổi bởi thao tác khác. Vui lòng tải lại.", 409);
+
+                    if (db.Database.IsRelational())
+                        db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
+                }
+
+                var hasOverlap = await db.LichRanhGiaoViens.AnyAsync(x =>
+                    x.MaHoSoGiaoVien == maHoSoGiaoVien &&
+                    x.MaLichRanh != maLichRanh &&
+                    x.TrangThai != TrangThaiLichRanh.DaHuy &&
+                    x.ThoiGianBatDau < end &&
+                    x.ThoiGianKetThuc > start, ct);
+
+                if (hasOverlap)
+                    return Tv4ServiceResult<SlotDto>.Fail("Khung giờ cập nhật bị trùng với một ca dạy khác.", 409);
+
+                slot.MaMonHoc = request.MaMonHoc;
+                slot.ThoiGianBatDau = start;
+                slot.ThoiGianKetThuc = end;
+                slot.GiaTien = request.GiaTien;
+                if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Tv4ServiceResult<SlotDto>.Fail("Khung giờ vừa được đặt hoặc cập nhật đồng thời.", 409);
+                }
+
+                await db.Entry(slot).Reference(x => x.MonHoc).LoadAsync(ct);
+                return Tv4ServiceResult<SlotDto>.Ok(MapSlot(slot), "Đã cập nhật khung giờ rảnh.");
+            }
+            finally
+            {
+                slotLock.Release();
+            }
+        }
+        finally
+        {
+            teacherLock.Release();
         }
     }
 
@@ -601,6 +665,12 @@ public sealed class TutoringService(
             return Tv4ServiceResult<BookingConfirmDto>.Fail("Không tìm thấy khung giờ học.", 404);
         if (slot.TrangThai != TrangThaiLichRanh.Trong)
             return Tv4ServiceResult<BookingConfirmDto>.Fail("Khung giờ này đã có người đặt hoặc đã đóng.", 409);
+        if (AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow)
+            return Tv4ServiceResult<BookingConfirmDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
+        if (slot.MonHoc == null || !slot.MonHoc.TrangThai)
+            return Tv4ServiceResult<BookingConfirmDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
+        if (!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct))
+            return Tv4ServiceResult<BookingConfirmDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
 
         var policy = await db.ChinhSachHuys
             .AsNoTracking()
@@ -617,176 +687,188 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<BookingDto>> BookSlotAsync(int maHoSoHocSinh, CreateBookingRequest request, CancellationToken ct = default)
     {
-        var slotLock = GetSlotLock(request.MaLichRanh);
-        await slotLock.WaitAsync(ct);
+        var studentLock = TutoringConcurrencyLocks.GetStudentLock(maHoSoHocSinh);
+        await studentLock.WaitAsync(ct);
         try
         {
-            var student = await db.HoSoHocSinhs
-                .Include(x => x.NguoiDung)
-                .FirstOrDefaultAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh, ct);
-            if (student == null)
-                return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
-
-            var slot = await db.LichRanhGiaoViens
-                .Include(x => x.MonHoc)
-                .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
-                .FirstOrDefaultAsync(x => x.MaLichRanh == request.MaLichRanh, ct);
-
-            if (slot == null)
-                return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy khung giờ cần đặt.", 404);
-
-            if (slot.HoSoGiaoVien?.MaNguoiDung == student.MaNguoiDung)
-                return Tv4ServiceResult<BookingDto>.Fail("Bạn không thể tự đặt lịch học 1-1 của chính mình.", 400);
-
-            if (slot.TrangThai != TrangThaiLichRanh.Trong || await db.DatLichs.AnyAsync(d => d.MaLichRanh == slot.MaLichRanh, ct))
-                return Tv4ServiceResult<BookingDto>.Fail("Rất tiếc, khung giờ này đã được học sinh khác đặt trước.", 409);
-
-            if (slot.ThoiGianBatDau <= DateTime.UtcNow)
-                return Tv4ServiceResult<BookingDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
-
-            var hasStudentOverlap = await db.DatLichs.AnyAsync(d =>
-                d.MaHoSoHocSinh == maHoSoHocSinh &&
-                d.TrangThai != TrangThaiDatLich.DaHuy &&
-                d.LichRanhGiaoVien != null &&
-                d.LichRanhGiaoVien.ThoiGianBatDau < slot.ThoiGianKetThuc &&
-                d.LichRanhGiaoVien.ThoiGianKetThuc > slot.ThoiGianBatDau, ct);
-            if (hasStudentOverlap)
-                return Tv4ServiceResult<BookingDto>.Fail("Bạn đã có một lịch học khác trùng với khung giờ này.", 409);
-
-            if (!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct))
-                return Tv4ServiceResult<BookingDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
-
-            if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
-                return Tv4ServiceResult<BookingDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
-
-            if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
-            {
-                byte[] providedVersion;
-                try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
-                catch { return Tv4ServiceResult<BookingDto>.Fail("Mã đồng bộ khung giờ không hợp lệ.", 400); }
-
-                if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
-                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ vừa được đặt hoặc thay đổi bởi người khác. Vui lòng chọn ca khác.", 409);
-
-                if (db.Database.IsRelational())
-                    db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
-            }
-
-            var activePolicy = await db.ChinhSachHuys
-                .Where(x => x.TrangThai)
-                .OrderByDescending(x => x.HieuLucTu)
-                .FirstOrDefaultAsync(ct);
-
-            await using var tx = db.Database.IsRelational()
-                ? await db.Database.BeginTransactionAsync(ct)
-                : null;
-
-            DatLich? datLich = null;
-            PhienHoc1V1? session = null;
-            bool bookingSaved = false;
-            bool escrowCreated = false;
-
+            var slotLock = GetSlotLock(request.MaLichRanh);
+            await slotLock.WaitAsync(ct);
             try
             {
-                // Khóa slot bằng Optimistic Concurrency (RowVersion)
-                slot.TrangThai = TrangThaiLichRanh.DaDat;
-                if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                var student = await db.HoSoHocSinhs
+                    .Include(x => x.NguoiDung)
+                    .FirstOrDefaultAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh, ct);
+                if (student == null)
+                    return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
 
-                datLich = new DatLich
+                var slot = await db.LichRanhGiaoViens
+                    .Include(x => x.MonHoc)
+                    .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+                    .FirstOrDefaultAsync(x => x.MaLichRanh == request.MaLichRanh, ct);
+
+                if (slot == null)
+                    return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy khung giờ cần đặt.", 404);
+
+                if (slot.HoSoGiaoVien?.MaNguoiDung == student.MaNguoiDung)
+                    return Tv4ServiceResult<BookingDto>.Fail("Bạn không thể tự đặt lịch học 1-1 của chính mình.", 400);
+
+                if (slot.TrangThai != TrangThaiLichRanh.Trong || await db.DatLichs.AnyAsync(d => d.MaLichRanh == slot.MaLichRanh, ct))
+                    return Tv4ServiceResult<BookingDto>.Fail("Rất tiếc, khung giờ này đã được học sinh khác đặt trước.", 409);
+
+                if (AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow)
+                    return Tv4ServiceResult<BookingDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
+
+                if (slot.MonHoc == null || !slot.MonHoc.TrangThai)
+                    return Tv4ServiceResult<BookingDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
+
+                var hasStudentOverlap = await db.DatLichs.AnyAsync(d =>
+                    d.MaHoSoHocSinh == maHoSoHocSinh &&
+                    d.TrangThai != TrangThaiDatLich.DaHuy &&
+                    d.LichRanhGiaoVien != null &&
+                    d.LichRanhGiaoVien.ThoiGianBatDau < slot.ThoiGianKetThuc &&
+                    d.LichRanhGiaoVien.ThoiGianKetThuc > slot.ThoiGianBatDau, ct);
+                if (hasStudentOverlap)
+                    return Tv4ServiceResult<BookingDto>.Fail("Bạn đã có một lịch học khác trùng với khung giờ này.", 409);
+
+                if (!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct))
+                    return Tv4ServiceResult<BookingDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
+
+                if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
+                    return Tv4ServiceResult<BookingDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
+
+                if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
                 {
-                    MaHoSoHocSinh = maHoSoHocSinh,
-                    MaLichRanh = slot.MaLichRanh,
-                    MaChinhSachHuy = activePolicy?.MaChinhSachHuy,
-                    ThoiGianDat = DateTime.UtcNow,
-                    GiaTien = slot.GiaTien,
-                    TrangThai = TrangThaiDatLich.DaDat
-                };
-                db.DatLichs.Add(datLich);
-                await db.SaveChangesAsync(ct);
-                bookingSaved = true;
+                    byte[] providedVersion;
+                    try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
+                    catch { return Tv4ServiceResult<BookingDto>.Fail("Mã đồng bộ khung giờ không hợp lệ.", 400); }
 
-                // Gọi IWalletService tạm giữ học phí (dùng chung transaction hiện tại nếu có)
-                var escrowResult = await walletService.TamGiuTienDatLichAsync(maHoSoHocSinh, datLich.MaDatLich, slot.GiaTien, ct);
-                if (!escrowResult.Success)
-                {
-                    if (tx != null)
-                        await tx.RollbackAsync(ct);
-                    else
-                        await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
+                    if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
+                        return Tv4ServiceResult<BookingDto>.Fail("Khung giờ vừa được đặt hoặc thay đổi bởi người khác. Vui lòng chọn ca khác.", 409);
 
-                    return Tv4ServiceResult<BookingDto>.Fail(escrowResult.Message, 400);
-                }
-                escrowCreated = true;
-
-                var roomCode = $"DONET-{datLich.MaDatLich}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
-                session = new PhienHoc1V1
-                {
-                    MaDatLich = datLich.MaDatLich,
-                    MaPhong = roomCode,
-                    LinkPhongHoc = string.Empty,
-                    TrangThai = TrangThaiPhienHoc.ChuaDienRa,
-                    DaHoanThanhNghiemThu = false
-                };
-                db.PhienHoc1V1s.Add(session);
-                await db.SaveChangesAsync(ct);
-
-                session.LinkPhongHoc = $"/Classroom/Room/{session.MaPhienHoc}";
-                await db.SaveChangesAsync(ct);
-
-                if (tx != null) await tx.CommitAsync(ct);
-
-                // Thông báo tới cả Học sinh và Giáo viên
-                var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
-                var subjectName = slot.MonHoc?.TenMonHoc ?? "môn học";
-                var vnStart = slot.ThoiGianBatDau.AddHours(7);
-                var buoiStart = BuoiTrongNgay(vnStart);
-                await SafeNotifyAsync(student.MaNguoiDung,
-                    "Đặt lịch gia sư 1-1 thành công",
-                    $"Bạn đã đặt buổi học {subjectName} với {slot.HoSoGiaoVien?.NguoiDung?.HoTen} vào {vnStart:dd/MM/yyyy} · {buoiStart} {vnStart:HH:mm}. Học phí {slot.GiaTien:N0}đ đang được hệ thống giữ hộ an toàn.");
-                if (teacherUserId > 0)
-                {
-                    await SafeNotifyAsync(teacherUserId,
-                        "Có học sinh mới đặt lịch 1-1",
-                        $"Học sinh {student.NguoiDung?.HoTen} vừa đặt ca dạy {subjectName} vào {vnStart:dd/MM/yyyy} · {buoiStart} {vnStart:HH:mm} (Mã phòng: {roomCode}).");
+                    if (db.Database.IsRelational())
+                        db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
                 }
 
-                var loaded = await db.DatLichs
-                    .AsNoTracking()
-                    .Include(x => x.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
-                    .Include(x => x.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
-                    .Include(x => x.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
-                    .Include(x => x.ChinhSachHuy)
-                    .Include(x => x.PhienHoc1V1)
-                    .Include(x => x.YeuCauHuyBuoi)
-                    .Include(x => x.DanhGia)
-                    .FirstAsync(x => x.MaDatLich == datLich.MaDatLich, ct);
+                var activePolicy = await db.ChinhSachHuys
+                    .Where(x => x.TrangThai)
+                    .OrderByDescending(x => x.HieuLucTu)
+                    .FirstOrDefaultAsync(ct);
 
-                return Tv4ServiceResult<BookingDto>.Ok(MapBooking(loaded), "Đặt lịch học 1-1 và tạm giữ học phí thành công!", 201);
+                await using var tx = db.Database.IsRelational()
+                    ? await db.Database.BeginTransactionAsync(ct)
+                    : null;
+
+                DatLich? datLich = null;
+                PhienHoc1V1? session = null;
+                bool bookingSaved = false;
+                bool escrowCreated = false;
+
+                try
+                {
+                    // Khóa slot bằng Optimistic Concurrency (RowVersion)
+                    slot.TrangThai = TrangThaiLichRanh.DaDat;
+                    if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+
+                    datLich = new DatLich
+                    {
+                        MaHoSoHocSinh = maHoSoHocSinh,
+                        MaLichRanh = slot.MaLichRanh,
+                        MaChinhSachHuy = activePolicy?.MaChinhSachHuy,
+                        ThoiGianDat = DateTime.UtcNow,
+                        GiaTien = slot.GiaTien,
+                        TrangThai = TrangThaiDatLich.DaDat
+                    };
+                    db.DatLichs.Add(datLich);
+                    await db.SaveChangesAsync(ct);
+                    bookingSaved = true;
+
+                    // Gọi IWalletService tạm giữ học phí (dùng chung transaction hiện tại nếu có)
+                    var escrowResult = await walletService.TamGiuTienDatLichAsync(maHoSoHocSinh, datLich.MaDatLich, slot.GiaTien, ct);
+                    if (!escrowResult.Success)
+                    {
+                        if (tx != null)
+                            await tx.RollbackAsync(ct);
+                        else
+                            await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
+
+                        return Tv4ServiceResult<BookingDto>.Fail(escrowResult.Message, 400);
+                    }
+                    escrowCreated = true;
+
+                    var roomCode = $"DONET-{datLich.MaDatLich}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+                    session = new PhienHoc1V1
+                    {
+                        MaDatLich = datLich.MaDatLich,
+                        MaPhong = roomCode,
+                        LinkPhongHoc = string.Empty,
+                        TrangThai = TrangThaiPhienHoc.ChuaDienRa,
+                        DaHoanThanhNghiemThu = false
+                    };
+                    db.PhienHoc1V1s.Add(session);
+                    await db.SaveChangesAsync(ct);
+
+                    session.LinkPhongHoc = $"/Classroom/Room/{session.MaPhienHoc}";
+                    await db.SaveChangesAsync(ct);
+
+                    if (tx != null) await tx.CommitAsync(ct);
+
+                    // Thông báo tới cả Học sinh và Giáo viên
+                    var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
+                    var subjectName = slot.MonHoc?.TenMonHoc ?? "môn học";
+                    var vnStart = slot.ThoiGianBatDau.AddHours(7);
+                    var buoiStart = BuoiTrongNgay(vnStart);
+                    await SafeNotifyAsync(student.MaNguoiDung,
+                        "Đặt lịch gia sư 1-1 thành công",
+                        $"Bạn đã đặt buổi học {subjectName} với {slot.HoSoGiaoVien?.NguoiDung?.HoTen} vào {vnStart:dd/MM/yyyy} · {buoiStart} {vnStart:HH:mm}. Học phí {slot.GiaTien:N0}đ đang được hệ thống giữ hộ an toàn.");
+                    if (teacherUserId > 0)
+                    {
+                        await SafeNotifyAsync(teacherUserId,
+                            "Có học sinh mới đặt lịch 1-1",
+                            $"Học sinh {student.NguoiDung?.HoTen} vừa đặt ca dạy {subjectName} vào {vnStart:dd/MM/yyyy} · {buoiStart} {vnStart:HH:mm} (Mã phòng: {roomCode}).");
+                    }
+
+                    var loaded = await db.DatLichs
+                        .AsNoTracking()
+                        .Include(x => x.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
+                        .Include(x => x.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
+                        .Include(x => x.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+                        .Include(x => x.ChinhSachHuy)
+                        .Include(x => x.PhienHoc1V1)
+                        .Include(x => x.YeuCauHuyBuoi)
+                        .Include(x => x.DanhGia)
+                        .FirstAsync(x => x.MaDatLich == datLich.MaDatLich, ct);
+
+                    return Tv4ServiceResult<BookingDto>.Ok(MapBooking(loaded), "Đặt lịch học 1-1 và tạm giữ học phí thành công!", 201);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    if (tx != null) await tx.RollbackAsync(ct);
+                    else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
+                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác.", 409);
+                }
+                catch (DbUpdateException ex)
+                {
+                    if (tx != null) await tx.RollbackAsync(ct);
+                    else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
+                    logger.LogWarning(ex, "Xung đột khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
+                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này đã có lượt đặt lịch trước đó.", 409);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    if (tx != null) await tx.RollbackAsync(ct);
+                    else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
+                    logger.LogError(ex, "Lỗi khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
+                    return Tv4ServiceResult<BookingDto>.Fail("Không thể hoàn tất đặt lịch học lúc này. Vui lòng thử lại.", 500);
+                }
             }
-            catch (DbUpdateConcurrencyException)
+            finally
             {
-                if (tx != null) await tx.RollbackAsync(ct);
-                else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
-                return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác.", 409);
-            }
-            catch (DbUpdateException ex)
-            {
-                if (tx != null) await tx.RollbackAsync(ct);
-                else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
-                logger.LogWarning(ex, "Xung đột khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
-                return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này đã có lượt đặt lịch trước đó.", 409);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                if (tx != null) await tx.RollbackAsync(ct);
-                else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
-                logger.LogError(ex, "Lỗi khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
-                return Tv4ServiceResult<BookingDto>.Fail("Không thể hoàn tất đặt lịch học lúc này. Vui lòng thử lại.", 500);
+                slotLock.Release();
             }
         }
         finally
         {
-            slotLock.Release();
+            studentLock.Release();
         }
     }
 
@@ -1073,7 +1155,11 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<SessionDto>> JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
-        var gate = GetSessionLock(maPhienHoc);
+        var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
+        if (!maDatLich.HasValue)
+            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+
+        var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
         try
         {
@@ -1097,8 +1183,22 @@ public sealed class TutoringService(
             if (role == Tv1Roles.Admin && !isStudent && !isTeacher)
                 return Tv4ServiceResult<SessionDto>.Fail("Tài khoản Admin chỉ có quyền xem thông tin phòng học, không tham gia điểm danh.", 403);
 
+            var studentUserIdCheck = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
             if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.ChoDuyet)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học đang có yêu cầu hủy chờ Quản trị viên xét duyệt, tạm thời không thể vào phòng.", 409);
+            {
+                // CRITICAL-3: Nếu học sinh gửi yêu cầu hủy sát giờ, không khóa giáo viên ngoài phòng để tránh HS trục lợi hoàn 100%
+                var allowTeacherJoinDespiteStudentCancel =
+                    isTeacher && !isStudent &&
+                    studentUserIdCheck > 0 &&
+                    session.DatLich.YeuCauHuyBuoi.MaNguoiDungHuy == studentUserIdCheck;
+
+                if (!allowTeacherJoinDespiteStudentCancel)
+                {
+                    return Tv4ServiceResult<SessionDto>.Fail(
+                        "Buổi học đang có yêu cầu hủy chờ Quản trị viên xét duyệt, tạm thời không thể vào phòng.",
+                        409);
+                }
+            }
 
             if (session.DaHoanThanhNghiemThu)
             {
@@ -1132,10 +1232,13 @@ public sealed class TutoringService(
             {
                 if (state.TeacherLeaveUtc.HasValue)
                 {
-                    var leftBeforeEnd = slot == null || AsUtc(state.TeacherLeaveUtc.Value) < AsUtc(slot.ThoiGianKetThuc);
-                    if (leftBeforeEnd && (now - state.TeacherLeaveUtc.Value).TotalMinutes >= 30)
+                    var gvLeftUtc = AsUtc(state.TeacherLeaveUtc.Value);
+                    var requiredAt = slot != null ? GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc) : (DateTime?)null;
+                    var leftBeforeRequired = !requiredAt.HasValue || gvLeftUtc < requiredAt.Value;
+                    var studentLeftEarlier = state.StudentLeaveUtc.HasValue && AsUtc(state.StudentLeaveUtc.Value) <= gvLeftUtc;
+                    if (leftBeforeRequired && !studentLeftEarlier && (now - gvLeftUtc).TotalMinutes >= 30)
                     {
-                        var violated = await AutoRefundTeacherLeaveViolationAsync(session.MaPhienHoc, state.TeacherLeaveUtc.Value, ct);
+                        var violated = await AutoRefundTeacherLeaveViolationInternalAsync(session.MaPhienHoc, gvLeftUtc, ct);
                         if (violated)
                         {
                             return Tv4ServiceResult<SessionDto>.Fail(
@@ -1146,30 +1249,38 @@ public sealed class TutoringService(
 
                     hadSignificantLeave = true;
                 }
-                else if (state.TeacherAbsent || (state.TeacherUnloadUtc.HasValue && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= 6))
+                else if (state.TeacherAbsent || (state.TeacherUnloadUtc.HasValue && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds))
                 {
                     hadSignificantLeave = true;
                 }
 
-                if (state.TeacherLeaveUtc.HasValue || state.TeacherUnloadUtc.HasValue || state.TeacherAbsent)
+                state = state with
                 {
-                    state = state with { TeacherLeaveUtc = null, TeacherUnloadUtc = null, TeacherAbsent = false };
-                    session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
-                }
+                    TeacherLeaveUtc = null,
+                    TeacherUnloadUtc = null,
+                    TeacherAbsent = false,
+                    TeacherAliveUtc = now
+                };
+                session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
             }
 
             if (isStudent)
             {
                 if (state.StudentLeaveUtc.HasValue)
                 {
-                    if ((now - state.StudentLeaveUtc.Value).TotalMinutes >= 15)
+                    var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
+                    var hsLeftUtc = AsUtc(state.StudentLeaveUtc.Value);
+                    var effectiveLeaveStart = (startUtc.HasValue && hsLeftUtc < startUtc.Value) ? startUtc.Value : hsLeftUtc;
+                    if ((!startUtc.HasValue || now >= startUtc.Value.AddMinutes(15)) &&
+                        (now - effectiveLeaveStart).TotalMinutes >= 15)
                     {
-                        if (session.GioVaoGiaoVien.HasValue && !state.TeacherLeaveUtc.HasValue)
+                        if (session.GioVaoGiaoVien.HasValue && !state.TeacherLeaveUtc.HasValue && !state.TeacherAbsent)
                         {
                             var settleRes = await CompleteSessionInternalAsync(
                                 session,
                                 new CompleteSessionRequest("Tự động kết thúc do học sinh rời phòng học quá 15 phút."),
-                                ct);
+                                ct,
+                                markStudentDropped: true);
                             if (!settleRes.Success)
                                 return Tv4ServiceResult<SessionDto>.Fail(settleRes.Message, settleRes.StatusCode);
 
@@ -1181,16 +1292,19 @@ public sealed class TutoringService(
 
                     hadSignificantLeave = true;
                 }
-                else if (state.StudentAbsent || (state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalSeconds >= 6))
+                else if (state.StudentAbsent || (state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds))
                 {
                     hadSignificantLeave = true;
                 }
 
-                if (state.StudentLeaveUtc.HasValue || state.StudentUnloadUtc.HasValue || state.StudentAbsent)
+                state = state with
                 {
-                    state = state with { StudentLeaveUtc = null, StudentUnloadUtc = null, StudentAbsent = false };
-                    session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
-                }
+                    StudentLeaveUtc = null,
+                    StudentUnloadUtc = null,
+                    StudentAbsent = false,
+                    StudentAliveUtc = now
+                };
+                session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
             }
 
             var isFirstStudentJoin = isStudent && session.GioVaoHocSinh == null;
@@ -1241,7 +1355,11 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<SessionDto>> LeaveSessionAsync(int maNguoiDung, string role, int maPhienHoc, bool isExplicitExit = true, CancellationToken ct = default)
     {
-        var gate = GetSessionLock(maPhienHoc);
+        var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
+        if (!maDatLich.HasValue)
+            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+
+        var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
         try
         {
@@ -1263,6 +1381,12 @@ public sealed class TutoringService(
 
             var now = DateTime.UtcNow;
             var slot = session.DatLich.LichRanhGiaoVien;
+            var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
+            var endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;
+            var requiredAt = (startUtc.HasValue && endUtc.HasValue)
+                ? GetRequiredCompletionUtc(startUtc.Value, endUtc.Value)
+                : (DateTime?)null;
+
             var state = ParseSystemState(session.GhiChuBuoiHoc);
             var activeRate = await GetActiveCommissionRateAsync(ct);
 
@@ -1273,8 +1397,11 @@ public sealed class TutoringService(
 
                 if (!isExplicitExit)
                 {
-                    if (slot != null && now >= AsUtc(slot.ThoiGianKetThuc))
-                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời gian theo lịch.");
+                    if (state.StudentAliveUtc.HasValue && (now - AsUtc(state.StudentAliveUtc.Value)).TotalSeconds <= 2.5)
+                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
+
+                    if (endUtc.HasValue && now >= endUtc.Value)
+                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
                     if (!state.StudentLeaveUtc.HasValue && !state.StudentUnloadUtc.HasValue)
                     {
@@ -1285,6 +1412,48 @@ public sealed class TutoringService(
 
                     return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
                 }
+
+                if (startUtc.HasValue && now < startUtc.Value)
+                {
+                    session.GioVaoHocSinh = null;
+                    state = state with
+                    {
+                        StudentLeaveUtc = null,
+                        StudentUnloadUtc = null,
+                        StudentAbsent = false,
+                        StudentAliveUtc = null
+                    };
+                    session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
+
+                    if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && session.DatLich.TrangThai == TrangThaiDatLich.DangDienRa)
+                    {
+                        session.TrangThai = TrangThaiPhienHoc.ChuaDienRa;
+                        session.ThoiGianVaoThucTe = null;
+                        session.DatLich.TrangThai = TrangThaiDatLich.DaDat;
+                        if (slot != null)
+                        {
+                            slot.TrangThai = TrangThaiLichRanh.DaDat;
+                            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                        }
+                    }
+
+                    await db.SaveChangesAsync(ct);
+
+                    var teacherUserIdWaiting = slot?.HoSoGiaoVien?.MaNguoiDung ?? 0;
+                    if (teacherUserIdWaiting > 0)
+                    {
+                        await SafeNotifyAsync(teacherUserIdWaiting,
+                            "Học sinh đã rời phòng chờ trước giờ học",
+                            $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã rời phòng chờ trước giờ học và tạm hủy trạng thái điểm danh.");
+                    }
+
+                    return Tv4ServiceResult<SessionDto>.Ok(
+                        MapSession(session, activeRate),
+                        "Bạn đã rời phòng chờ trước giờ bắt đầu. Trạng thái điểm danh đã được hủy; hãy vào lại phòng trước giờ học để điểm danh.");
+                }
+
+                if (endUtc.HasValue && now >= endUtc.Value)
+                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
                 if (!state.StudentLeaveUtc.HasValue)
                 {
@@ -1311,8 +1480,11 @@ public sealed class TutoringService(
 
             if (!isExplicitExit)
             {
-                if (slot != null && now >= AsUtc(slot.ThoiGianKetThuc))
-                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời gian theo lịch.");
+                if (state.TeacherAliveUtc.HasValue && (now - AsUtc(state.TeacherAliveUtc.Value)).TotalSeconds <= 2.5)
+                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
+
+                if ((endUtc.HasValue && now >= endUtc.Value) || (requiredAt.HasValue && now >= requiredAt.Value))
+                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến hoặc đạt ngưỡng hoàn thành.");
 
                 if (!state.TeacherLeaveUtc.HasValue && !state.TeacherUnloadUtc.HasValue)
                 {
@@ -1322,6 +1494,62 @@ public sealed class TutoringService(
                 }
 
                 return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
+            }
+
+            if (startUtc.HasValue && now < startUtc.Value)
+            {
+                session.GioVaoGiaoVien = null;
+                state = state with
+                {
+                    TeacherLeaveUtc = null,
+                    TeacherUnloadUtc = null,
+                    TeacherAbsent = false,
+                    TeacherAliveUtc = null
+                };
+                session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
+
+                if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && session.DatLich.TrangThai == TrangThaiDatLich.DangDienRa)
+                {
+                    session.TrangThai = TrangThaiPhienHoc.ChuaDienRa;
+                    session.ThoiGianVaoThucTe = null;
+                    session.DatLich.TrangThai = TrangThaiDatLich.DaDat;
+                    if (slot != null)
+                    {
+                        slot.TrangThai = TrangThaiLichRanh.DaDat;
+                        if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                var studentUserIdWaiting = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
+                if (studentUserIdWaiting > 0)
+                {
+                    await SafeNotifyAsync(studentUserIdWaiting,
+                        "Giáo viên đã rời phòng chờ trước giờ học",
+                        $"Giáo viên {slot?.HoSoGiaoVien?.NguoiDung?.HoTen} đã rời phòng chờ trước giờ học và tạm hủy trạng thái điểm danh.");
+                }
+
+                return Tv4ServiceResult<SessionDto>.Ok(
+                    MapSession(session, activeRate),
+                    "Bạn đã rời phòng chờ trước giờ bắt đầu. Trạng thái điểm danh đã được hủy; hãy vào lại phòng trước giờ học để điểm danh.");
+            }
+
+            if (endUtc.HasValue && now >= endUtc.Value)
+                return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
+
+            if (requiredAt.HasValue && now >= requiredAt.Value)
+            {
+                if (state.TeacherUnloadUtc.HasValue)
+                {
+                    state = state with { TeacherUnloadUtc = null };
+                    session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
+                    await db.SaveChangesAsync(ct);
+                }
+
+                return Tv4ServiceResult<SessionDto>.Ok(
+                    MapSession(session, activeRate),
+                    "Buổi dạy đã đạt tối thiểu 96% thời lượng theo quy định; bạn không bị tính vi phạm rời phòng.");
             }
 
             if (!state.TeacherLeaveUtc.HasValue)
@@ -1351,7 +1579,11 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<SessionDto>> KeepAliveSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
-        var gate = GetSessionLock(maPhienHoc);
+        var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
+        if (!maDatLich.HasValue)
+            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+
+        var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
         try
         {
@@ -1367,12 +1599,21 @@ public sealed class TutoringService(
 
             if (!session.DaHoanThanhNghiemThu && session.DatLich.TrangThai != TrangThaiDatLich.DaHuy)
             {
+                var now = DateTime.UtcNow;
                 var state = ParseSystemState(session.GhiChuBuoiHoc);
                 var updated = state;
-                if (isStudent && !isTeacher && state.StudentUnloadUtc.HasValue && !state.StudentLeaveUtc.HasValue && !state.StudentAbsent)
-                    updated = updated with { StudentUnloadUtc = null };
-                if (isTeacher && !isStudent && state.TeacherUnloadUtc.HasValue && !state.TeacherLeaveUtc.HasValue && !state.TeacherAbsent)
-                    updated = updated with { TeacherUnloadUtc = null };
+                if (isStudent && !isTeacher)
+                {
+                    updated = updated with { StudentAliveUtc = now };
+                    if (state.StudentUnloadUtc.HasValue && !state.StudentLeaveUtc.HasValue && !state.StudentAbsent)
+                        updated = updated with { StudentUnloadUtc = null };
+                }
+                if (isTeacher && !isStudent)
+                {
+                    updated = updated with { TeacherAliveUtc = now };
+                    if (state.TeacherUnloadUtc.HasValue && !state.TeacherLeaveUtc.HasValue && !state.TeacherAbsent)
+                        updated = updated with { TeacherUnloadUtc = null };
+                }
 
                 if (!Equals(updated, state))
                 {
@@ -1398,7 +1639,7 @@ public sealed class TutoringService(
         var windowTo = now.AddMinutes(15);
 
         // CRIT-5: Chỉ xử lý các phiên chưa hết giờ học (ThoiGianKetThuc > now)
-        var candidateSessionIds = await db.PhienHoc1V1s
+        var candidateSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
@@ -1408,17 +1649,17 @@ public sealed class TutoringService(
                         p.DatLich.LichRanhGiaoVien.ThoiGianKetThuc > now &&
                         (p.DatLich.HoSoHocSinh!.MaNguoiDung == maNguoiDung ||
                          p.DatLich.LichRanhGiaoVien.HoSoGiaoVien!.MaNguoiDung == maNguoiDung))
-            .Select(p => p.MaPhienHoc)
+            .Select(p => new { p.MaPhienHoc, p.MaDatLich })
             .ToListAsync(ct);
 
         var updatedCount = 0;
-        foreach (var sessionId in candidateSessionIds)
+        foreach (var item in candidateSessions)
         {
-            var gate = GetSessionLock(sessionId);
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
-                var session = await LoadSessionForProcessingAsync(sessionId, ct);
+                var session = await LoadSessionForProcessingAsync(item.MaPhienHoc, ct);
                 var booking = session?.DatLich;
                 var slot = booking?.LichRanhGiaoVien;
                 var checkNow = DateTime.UtcNow;
@@ -1436,7 +1677,75 @@ public sealed class TutoringService(
                 var isTeacher = slot.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
                 if (isStudent && isTeacher) continue;
 
+                var startUtc = AsUtc(slot.ThoiGianBatDau);
+                var requiredAt = GetRequiredCompletionUtc(startUtc, slot.ThoiGianKetThuc);
                 var state = ParseSystemState(session.GhiChuBuoiHoc);
+
+                if (checkNow < startUtc)
+                {
+                    if (isStudent && (session.GioVaoHocSinh.HasValue || state.StudentUnloadUtc.HasValue || state.StudentLeaveUtc.HasValue || state.StudentAliveUtc.HasValue || state.StudentAbsent))
+                    {
+                        session.GioVaoHocSinh = null;
+                        session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with
+                        {
+                            StudentLeaveUtc = null,
+                            StudentUnloadUtc = null,
+                            StudentAbsent = false,
+                            StudentAliveUtc = null
+                        });
+                        if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && booking.TrangThai == TrangThaiDatLich.DangDienRa)
+                        {
+                            session.TrangThai = TrangThaiPhienHoc.ChuaDienRa;
+                            session.ThoiGianVaoThucTe = null;
+                            booking.TrangThai = TrangThaiDatLich.DaDat;
+                            slot.TrangThai = TrangThaiLichRanh.DaDat;
+                            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                        }
+
+                        await db.SaveChangesAsync(ct);
+                        updatedCount++;
+
+                        var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
+                        if (teacherUserId > 0)
+                        {
+                            await SafeNotifyAsync(teacherUserId,
+                                "Học sinh đã đăng xuất trước giờ học",
+                                $"Học sinh {booking.HoSoHocSinh?.NguoiDung?.HoTen} vừa đăng xuất khỏi phòng chờ #{session.MaPhong} trước giờ bắt đầu và tạm hủy trạng thái điểm danh.");
+                        }
+                    }
+                    else if (isTeacher && (session.GioVaoGiaoVien.HasValue || state.TeacherUnloadUtc.HasValue || state.TeacherLeaveUtc.HasValue || state.TeacherAliveUtc.HasValue || state.TeacherAbsent))
+                    {
+                        session.GioVaoGiaoVien = null;
+                        session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with
+                        {
+                            TeacherLeaveUtc = null,
+                            TeacherUnloadUtc = null,
+                            TeacherAbsent = false,
+                            TeacherAliveUtc = null
+                        });
+                        if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && booking.TrangThai == TrangThaiDatLich.DangDienRa)
+                        {
+                            session.TrangThai = TrangThaiPhienHoc.ChuaDienRa;
+                            session.ThoiGianVaoThucTe = null;
+                            booking.TrangThai = TrangThaiDatLich.DaDat;
+                            slot.TrangThai = TrangThaiLichRanh.DaDat;
+                            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                        }
+
+                        await db.SaveChangesAsync(ct);
+                        updatedCount++;
+
+                        var studentUserId = booking.HoSoHocSinh?.MaNguoiDung ?? 0;
+                        if (studentUserId > 0)
+                        {
+                            await SafeNotifyAsync(studentUserId,
+                                "Giáo viên đã đăng xuất trước giờ học",
+                                $"Giáo viên {slot.HoSoGiaoVien?.NguoiDung?.HoTen} vừa đăng xuất khỏi phòng chờ #{session.MaPhong} trước giờ bắt đầu và tạm hủy trạng thái điểm danh.");
+                        }
+                    }
+
+                    continue;
+                }
 
                 if (isStudent && (session.GioVaoHocSinh.HasValue || state.StudentUnloadUtc.HasValue))
                 {
@@ -1462,6 +1771,16 @@ public sealed class TutoringService(
                 }
                 else if (isTeacher && (session.GioVaoGiaoVien.HasValue || state.TeacherUnloadUtc.HasValue))
                 {
+                    if (checkNow >= requiredAt && session.GioVaoGiaoVien.HasValue && !state.TeacherAbsent)
+                    {
+                        if (state.TeacherUnloadUtc.HasValue)
+                        {
+                            session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with { TeacherUnloadUtc = null });
+                            await db.SaveChangesAsync(ct);
+                        }
+                        continue;
+                    }
+
                     if (!state.TeacherAbsent || !state.TeacherLeaveUtc.HasValue)
                     {
                         session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with
@@ -1485,7 +1804,7 @@ public sealed class TutoringService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Lỗi cập nhật trạng thái đăng xuất cho phiên học #{SessionId}", sessionId);
+                logger.LogWarning(ex, "Lỗi cập nhật trạng thái đăng xuất cho phiên học #{SessionId}", item.MaPhienHoc);
                 db.ChangeTracker.Clear();
             }
             finally
@@ -1499,7 +1818,11 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<SessionDto>> CompleteSessionAsync(int maNguoiDung, string role, int maPhienHoc, CompleteSessionRequest request, CancellationToken ct = default)
     {
-        var gate = GetSessionLock(maPhienHoc);
+        var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
+        if (!maDatLich.HasValue)
+            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+
+        var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
         try
         {
@@ -1539,8 +1862,7 @@ public sealed class TutoringService(
 
                 if (session.DatLich.LichRanhGiaoVien is { } slot)
                 {
-                    var duration = slot.ThoiGianKetThuc - slot.ThoiGianBatDau;
-                    var requiredAt = slot.ThoiGianBatDau + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96));
+                    var requiredAt = GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc);
                     if (DateTime.UtcNow < requiredAt)
                     {
                         return Tv4ServiceResult<SessionDto>.Fail(
@@ -1558,7 +1880,11 @@ public sealed class TutoringService(
         }
     }
 
-    private async Task<Tv4ServiceResult<SessionDto>> CompleteSessionInternalAsync(PhienHoc1V1 session, CompleteSessionRequest request, CancellationToken ct)
+    private async Task<Tv4ServiceResult<SessionDto>> CompleteSessionInternalAsync(
+        PhienHoc1V1 session,
+        CompleteSessionRequest request,
+        CancellationToken ct,
+        bool markStudentDropped = false)
     {
         if (session.DatLich == null)
             return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy thông tin đặt lịch.", 404);
@@ -1584,6 +1910,7 @@ public sealed class TutoringService(
             }
 
             var now = DateTime.UtcNow;
+            var currentState = ParseSystemState(session.GhiChuBuoiHoc);
             session.ThoiGianVaoThucTe ??= now;
             session.KetThucThucTe = now;
             session.DaHoanThanhNghiemThu = true;
@@ -1591,7 +1918,20 @@ public sealed class TutoringService(
             var rawNote = !string.IsNullOrWhiteSpace(request.GhiChuBuoiHoc)
                 ? request.GhiChuBuoiHoc.Trim()
                 : session.GhiChuBuoiHoc;
-            session.GhiChuBuoiHoc = StripSystemTags(rawNote);
+            var cleanNote = StripSystemTags(rawNote);
+            session.GhiChuBuoiHoc = WithSystemState(
+                cleanNote,
+                new SessionSystemState(
+                    StudentLeaveUtc: null,
+                    TeacherLeaveUtc: null,
+                    StudentUnloadUtc: null,
+                    TeacherUnloadUtc: null,
+                    StudentAliveUtc: null,
+                    TeacherAliveUtc: null,
+                    StudentAbsent: currentState.StudentAbsent,
+                    TeacherAbsent: false,
+                    StudentDropped: currentState.StudentDropped || markStudentDropped,
+                    StartedOk: false));
 
             session.DatLich.TrangThai = TrangThaiDatLich.HoanThanh;
             if (session.DatLich.LichRanhGiaoVien != null)
@@ -1638,8 +1978,8 @@ public sealed class TutoringService(
         var count = 0;
         var handledSessionIds = new HashSet<int>();
 
-        // Pass 0: Đóng web quá 10 phút -> đánh dấu vắng mặt (_ABSENT=1) và kích hoạt bộ đếm Tạm rời phòng (không phạt nếu đóng tab sau ThoiGianKetThuc)
-        var pendingUnloadIds = await db.PhienHoc1V1s
+        // Pass 0: Đóng web quá 10 phút -> đánh dấu vắng mặt (_ABSENT=1) và kích hoạt bộ đếm Tạm rời phòng (không phạt nếu đóng tab sau ThoiGianKetThuc / GV >= 96%; hủy điểm danh nếu rời phòng chờ < startUtc)
+        var pendingUnloadSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
@@ -1647,16 +1987,16 @@ public sealed class TutoringService(
                         (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
                         p.GhiChuBuoiHoc != null &&
                         p.GhiChuBuoiHoc.Contains("_UNLOAD="))
-            .Select(p => p.MaPhienHoc)
+            .Select(p => new { p.MaPhienHoc, p.MaDatLich })
             .ToListAsync(ct);
 
-        foreach (var sessionId in pendingUnloadIds)
+        foreach (var item in pendingUnloadSessions)
         {
-            var gate = GetSessionLock(sessionId);
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
-                var session = await LoadSessionForProcessingAsync(sessionId, ct);
+                var session = await LoadSessionForProcessingAsync(item.MaPhienHoc, ct);
                 if (session?.DatLich == null || session.DaHoanThanhNghiemThu) continue;
                 if (session.DatLich.TrangThai != TrangThaiDatLich.DaDat && session.DatLich.TrangThai != TrangThaiDatLich.DangDienRa) continue;
                 if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi) continue;
@@ -1666,7 +2006,7 @@ public sealed class TutoringService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Lỗi xử lý Pass 0 cho phiên học #{SessionId}", sessionId);
+                logger.LogWarning(ex, "Lỗi xử lý Pass 0 cho phiên học #{SessionId}", item.MaPhienHoc);
                 db.ChangeTracker.Clear();
             }
             finally
@@ -1677,7 +2017,7 @@ public sealed class TutoringService(
 
         // Pass 1 (Mốc +15 phút đầu giờ): Kiểm tra 3 kịch bản vắng mặt đầu giờ
         var initialCheckDeadline = now.AddMinutes(-15);
-        var initialCandidateIds = await db.PhienHoc1V1s
+        var initialCandidates = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
@@ -1686,28 +2026,28 @@ public sealed class TutoringService(
                         p.DatLich.LichRanhGiaoVien != null &&
                         p.DatLich.LichRanhGiaoVien.ThoiGianBatDau <= initialCheckDeadline &&
                         (p.GhiChuBuoiHoc == null || !p.GhiChuBuoiHoc.Contains("[SYS:STARTED_OK=1]")))
-            .Select(p => p.MaPhienHoc)
+            .Select(p => new { p.MaPhienHoc, p.MaDatLich })
             .ToListAsync(ct);
 
-        foreach (var sessionId in initialCandidateIds)
+        foreach (var item in initialCandidates)
         {
-            var gate = GetSessionLock(sessionId);
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
-                var session = await LoadSessionForProcessingAsync(sessionId, ct);
+                var session = await LoadSessionForProcessingAsync(item.MaPhienHoc, ct);
                 if (session == null) continue;
 
                 var res = await EvaluateInitial15MinNoShowForSessionAsync(session, DateTime.UtcNow, ct);
                 if (res.Handled)
                 {
                     count++;
-                    handledSessionIds.Add(sessionId);
+                    handledSessionIds.Add(item.MaPhienHoc);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Lỗi xử lý Pass 1 cho phiên học #{SessionId}", sessionId);
+                logger.LogWarning(ex, "Lỗi xử lý Pass 1 cho phiên học #{SessionId}", item.MaPhienHoc);
                 db.ChangeTracker.Clear();
             }
             finally
@@ -1716,7 +2056,7 @@ public sealed class TutoringService(
             }
         }
 
-        // Pass 1A: Giáo viên tạm rời phòng >= 30 phút (và rời trước ThoiGianKetThuc) -> vi phạm: hủy ca & hoàn 100% (< 50% thời lượng) hoặc 60% (>= 50% thời lượng)
+        // Pass 1A: Giáo viên tạm rời phòng >= 30 phút (và rời trước ngưỡng 96% thời lượng, khi HS chưa rời trước) -> vi phạm: hủy ca & hoàn 100% (< 50%) hoặc 60% (>= 50%)
         var teacherLeftSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
@@ -1727,7 +2067,14 @@ public sealed class TutoringService(
                         p.DatLich.LichRanhGiaoVien != null &&
                         p.GhiChuBuoiHoc != null &&
                         p.GhiChuBuoiHoc.Contains("[SYS:GV_ROI="))
-            .Select(p => new { p.MaPhienHoc, p.GhiChuBuoiHoc, p.DatLich!.LichRanhGiaoVien!.ThoiGianKetThuc })
+            .Select(p => new
+            {
+                p.MaPhienHoc,
+                p.MaDatLich,
+                p.GhiChuBuoiHoc,
+                p.DatLich!.LichRanhGiaoVien!.ThoiGianBatDau,
+                p.DatLich!.LichRanhGiaoVien!.ThoiGianKetThuc
+            })
             .ToListAsync(ct);
 
         foreach (var item in teacherLeftSessions)
@@ -1736,13 +2083,17 @@ public sealed class TutoringService(
 
             var gvLeftAt = ParseTeacherLeaveTime(item.GhiChuBuoiHoc);
             if (!gvLeftAt.HasValue || (now - gvLeftAt.Value).TotalMinutes < 30) continue;
-            if (AsUtc(gvLeftAt.Value) >= AsUtc(item.ThoiGianKetThuc)) continue;
 
-            var gate = GetSessionLock(item.MaPhienHoc);
+            var gvLeftUtc = AsUtc(gvLeftAt.Value);
+            var hsLeftAt = ParseStudentLeaveTime(item.GhiChuBuoiHoc);
+            if (hsLeftAt.HasValue && AsUtc(hsLeftAt.Value) <= gvLeftUtc)
+                continue;
+
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
-                if (await AutoRefundTeacherLeaveViolationAsync(item.MaPhienHoc, gvLeftAt.Value, ct))
+                if (await AutoRefundTeacherLeaveViolationInternalAsync(item.MaPhienHoc, gvLeftUtc, ct))
                 {
                     count++;
                     handledSessionIds.Add(item.MaPhienHoc);
@@ -1759,7 +2110,7 @@ public sealed class TutoringService(
             }
         }
 
-        // Pass 1B: Học sinh rời phòng >= 15 phút và giáo viên vẫn đang có mặt -> tự động kết thúc & chia tiền cho giáo viên
+        // Pass 1B: Học sinh rời phòng >= 15 phút (tính từ max(hsLeftAt, startUtc), sau startUtc + 15p) và giáo viên vẫn đang có mặt -> tự động kết thúc & chia tiền cho giáo viên
         var leftSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
@@ -1768,22 +2119,34 @@ public sealed class TutoringService(
                         (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
                         p.GioVaoGiaoVien != null &&
                         p.GioVaoHocSinh != null &&
+                        p.DatLich.LichRanhGiaoVien != null &&
                         p.GhiChuBuoiHoc != null &&
                         p.GhiChuBuoiHoc.Contains("[SYS:HS_ROI="))
-            .Select(p => new { p.MaPhienHoc, p.GhiChuBuoiHoc })
+            .Select(p => new
+            {
+                p.MaPhienHoc,
+                p.MaDatLich,
+                p.GhiChuBuoiHoc,
+                p.DatLich!.LichRanhGiaoVien!.ThoiGianBatDau
+            })
             .ToListAsync(ct);
 
         foreach (var item in leftSessions)
         {
             if (handledSessionIds.Contains(item.MaPhienHoc)) continue;
 
-            var gvLeftAt = ParseTeacherLeaveTime(item.GhiChuBuoiHoc);
-            if (gvLeftAt.HasValue) continue;
+            var preState = ParseSystemState(item.GhiChuBuoiHoc);
+            if (preState.TeacherLeaveUtc.HasValue || preState.TeacherAbsent || !preState.StudentLeaveUtc.HasValue)
+                continue;
 
-            var leftAt = ParseStudentLeaveTime(item.GhiChuBuoiHoc);
-            if (!leftAt.HasValue || (now - leftAt.Value).TotalMinutes < 15) continue;
+            var startUtc = AsUtc(item.ThoiGianBatDau);
+            if (now < startUtc.AddMinutes(15)) continue;
 
-            var gate = GetSessionLock(item.MaPhienHoc);
+            var hsLeftUtc = AsUtc(preState.StudentLeaveUtc.Value);
+            var effectiveLeaveStart = hsLeftUtc < startUtc ? startUtc : hsLeftUtc;
+            if ((now - effectiveLeaveStart).TotalMinutes < 15) continue;
+
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
@@ -1793,18 +2156,26 @@ public sealed class TutoringService(
                 if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi) continue;
                 if (!session.GioVaoGiaoVien.HasValue || !session.GioVaoHocSinh.HasValue) continue;
 
+                var freshSlot = session.DatLich.LichRanhGiaoVien;
+                if (freshSlot == null) continue;
+                var freshNow = DateTime.UtcNow;
+                var freshStartUtc = AsUtc(freshSlot.ThoiGianBatDau);
+                if (freshNow < freshStartUtc.AddMinutes(15)) continue;
+
                 var freshState = ParseSystemState(session.GhiChuBuoiHoc);
-                if (freshState.TeacherLeaveUtc.HasValue ||
-                    !freshState.StudentLeaveUtc.HasValue ||
-                    (DateTime.UtcNow - freshState.StudentLeaveUtc.Value).TotalMinutes < 15)
-                {
+                if (freshState.TeacherLeaveUtc.HasValue || freshState.TeacherAbsent || !freshState.StudentLeaveUtc.HasValue)
                     continue;
-                }
+
+                var freshHsLeftUtc = AsUtc(freshState.StudentLeaveUtc.Value);
+                var freshEffectiveLeaveStart = freshHsLeftUtc < freshStartUtc ? freshStartUtc : freshHsLeftUtc;
+                if ((freshNow - freshEffectiveLeaveStart).TotalMinutes < 15)
+                    continue;
 
                 var res = await CompleteSessionInternalAsync(
                     session,
                     new CompleteSessionRequest("Tự động kết thúc do học sinh rời phòng quá 15 phút."),
-                    ct);
+                    ct,
+                    markStudentDropped: true);
                 if (res.Success)
                 {
                     count++;
@@ -1824,7 +2195,7 @@ public sealed class TutoringService(
 
         // Pass 2: Phiên học quá hạn >= ThoiGianKetThuc + 2 giờ
         var threshold = now.AddHours(-2);
-        var overdueSessionIds = await db.PhienHoc1V1s
+        var overdueSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
@@ -1832,18 +2203,18 @@ public sealed class TutoringService(
                         (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
                         p.DatLich.LichRanhGiaoVien != null &&
                         p.DatLich.LichRanhGiaoVien.ThoiGianKetThuc <= threshold)
-            .Select(p => p.MaPhienHoc)
+            .Select(p => new { p.MaPhienHoc, p.MaDatLich })
             .ToListAsync(ct);
 
-        foreach (var sessionId in overdueSessionIds)
+        foreach (var item in overdueSessions)
         {
-            if (handledSessionIds.Contains(sessionId)) continue;
+            if (handledSessionIds.Contains(item.MaPhienHoc)) continue;
 
-            var gate = GetSessionLock(sessionId);
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
             try
             {
-                var session = await LoadSessionForProcessingAsync(sessionId, ct);
+                var session = await LoadSessionForProcessingAsync(item.MaPhienHoc, ct);
                 if (session?.DatLich == null || session.DaHoanThanhNghiemThu) continue;
                 if (session.DatLich.TrangThai != TrangThaiDatLich.DaDat && session.DatLich.TrangThai != TrangThaiDatLich.DangDienRa) continue;
                 if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi) continue;
@@ -1865,13 +2236,13 @@ public sealed class TutoringService(
                 }
                 else
                 {
-                    if (await AutoRefundNoShowSessionAsync(session.MaPhienHoc, bothAbsent: !studentPresent, ct))
+                    if (await AutoRefundNoShowSessionInternalAsync(session.MaPhienHoc, bothAbsent: !studentPresent, ct))
                         count++;
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Lỗi xử lý Pass 2 cho phiên học #{SessionId}", sessionId);
+                logger.LogWarning(ex, "Lỗi xử lý Pass 2 cho phiên học #{SessionId}", item.MaPhienHoc);
                 db.ChangeTracker.Clear();
             }
             finally
@@ -1889,20 +2260,49 @@ public sealed class TutoringService(
 
         var state = ParseSystemState(session.GhiChuBuoiHoc);
         var slot = session.DatLich.LichRanhGiaoVien;
+        var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
         var endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;
+        var requiredAt = (startUtc.HasValue && endUtc.HasValue)
+            ? GetRequiredCompletionUtc(startUtc.Value, endUtc.Value)
+            : (DateTime?)null;
 
-        // CRIT-5: Nếu đóng tab từ sau ThoiGianKetThuc trở đi -> chỉ xóa UNLOAD, tuyệt đối không gắn ABSENT/ROI
-        bool clearStudentUnloadAfterEnd = state.StudentUnloadUtc.HasValue && endUtc.HasValue && AsUtc(state.StudentUnloadUtc.Value) >= endUtc.Value;
-        bool clearTeacherUnloadAfterEnd = state.TeacherUnloadUtc.HasValue && endUtc.HasValue && AsUtc(state.TeacherUnloadUtc.Value) >= endUtc.Value;
+        var hsUnload = AsUtc(state.StudentUnloadUtc);
+        var gvUnload = AsUtc(state.TeacherUnloadUtc);
 
-        bool promoteStudent = !clearStudentUnloadAfterEnd && state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalMinutes >= 10;
-        bool promoteTeacher = !clearTeacherUnloadAfterEnd && state.TeacherUnloadUtc.HasValue && (now - state.TeacherUnloadUtc.Value).TotalMinutes >= 10;
-        if (!clearStudentUnloadAfterEnd && !clearTeacherUnloadAfterEnd && !promoteStudent && !promoteTeacher) return false;
+        bool clearStudentUnloadAfterEnd = hsUnload.HasValue && endUtc.HasValue && hsUnload.Value >= endUtc.Value;
+        bool resetStudentWaiting = !clearStudentUnloadAfterEnd && hsUnload.HasValue && startUtc.HasValue && hsUnload.Value < startUtc.Value &&
+            ((now >= startUtc.Value && (now - hsUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - hsUnload.Value).TotalMinutes >= 10);
+        bool promoteStudent = !clearStudentUnloadAfterEnd && !resetStudentWaiting && hsUnload.HasValue &&
+            (!startUtc.HasValue || hsUnload.Value >= startUtc.Value) && (now - hsUnload.Value).TotalMinutes >= 10;
+
+        bool clearTeacherUnloadAfterEndOrRequired = gvUnload.HasValue &&
+            ((endUtc.HasValue && gvUnload.Value >= endUtc.Value) || (requiredAt.HasValue && gvUnload.Value >= requiredAt.Value));
+        bool resetTeacherWaiting = !clearTeacherUnloadAfterEndOrRequired && gvUnload.HasValue && startUtc.HasValue && gvUnload.Value < startUtc.Value &&
+            ((now >= startUtc.Value && (now - gvUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - gvUnload.Value).TotalMinutes >= 10);
+        bool promoteTeacher = !clearTeacherUnloadAfterEndOrRequired && !resetTeacherWaiting && gvUnload.HasValue &&
+            (!startUtc.HasValue || gvUnload.Value >= startUtc.Value) && (now - gvUnload.Value).TotalMinutes >= 10;
+
+        if (!clearStudentUnloadAfterEnd && !resetStudentWaiting && !promoteStudent &&
+            !clearTeacherUnloadAfterEndOrRequired && !resetTeacherWaiting && !promoteTeacher)
+        {
+            return false;
+        }
 
         var updated = state;
         if (clearStudentUnloadAfterEnd)
         {
             updated = updated with { StudentUnloadUtc = null };
+        }
+        else if (resetStudentWaiting)
+        {
+            session.GioVaoHocSinh = null;
+            updated = updated with
+            {
+                StudentUnloadUtc = null,
+                StudentAliveUtc = null,
+                StudentLeaveUtc = null,
+                StudentAbsent = false
+            };
         }
         else if (promoteStudent)
         {
@@ -1910,13 +2310,24 @@ public sealed class TutoringService(
             {
                 StudentUnloadUtc = null,
                 StudentAbsent = true,
-                StudentLeaveUtc = updated.StudentLeaveUtc ?? state.StudentUnloadUtc
+                StudentLeaveUtc = updated.StudentLeaveUtc ?? hsUnload
             };
         }
 
-        if (clearTeacherUnloadAfterEnd)
+        if (clearTeacherUnloadAfterEndOrRequired)
         {
             updated = updated with { TeacherUnloadUtc = null };
+        }
+        else if (resetTeacherWaiting)
+        {
+            session.GioVaoGiaoVien = null;
+            updated = updated with
+            {
+                TeacherUnloadUtc = null,
+                TeacherAliveUtc = null,
+                TeacherLeaveUtc = null,
+                TeacherAbsent = false
+            };
         }
         else if (promoteTeacher)
         {
@@ -1924,31 +2335,73 @@ public sealed class TutoringService(
             {
                 TeacherUnloadUtc = null,
                 TeacherAbsent = true,
-                TeacherLeaveUtc = updated.TeacherLeaveUtc ?? state.TeacherUnloadUtc
+                TeacherLeaveUtc = updated.TeacherLeaveUtc ?? gvUnload
             };
         }
 
         session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, updated);
+
+        if ((resetStudentWaiting || resetTeacherWaiting) &&
+            startUtc.HasValue && now < startUtc.Value &&
+            session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null &&
+            session.DatLich.TrangThai == TrangThaiDatLich.DangDienRa)
+        {
+            session.TrangThai = TrangThaiPhienHoc.ChuaDienRa;
+            session.ThoiGianVaoThucTe = null;
+            session.DatLich.TrangThai = TrangThaiDatLich.DaDat;
+            if (slot != null)
+            {
+                slot.TrangThai = TrangThaiLichRanh.DaDat;
+                if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
         var studentUserId = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
         var teacherUserId = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung ?? 0;
 
-        if (promoteStudent && teacherUserId > 0)
+        if (resetStudentWaiting && teacherUserId > 0)
         {
             await SafeNotifyAsync(teacherUserId,
+                "Học sinh đã rời phòng chờ trước giờ bắt đầu",
+                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã rời khỏi phòng chờ trước giờ bắt đầu và chưa quay lại điểm danh.");
+        }
+
+        if (resetTeacherWaiting && studentUserId > 0)
+        {
+            await SafeNotifyAsync(studentUserId,
+                "Giáo viên đã rời phòng chờ trước giờ bắt đầu",
+                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} đã rời khỏi phòng chờ trước giờ bắt đầu và chưa quay lại điểm danh.");
+        }
+
+        if (promoteStudent && teacherUserId > 0)
+        {
+            var hsRemainMinutes = hsUnload.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((hsUnload.Value.AddMinutes(15) - now).TotalMinutes))
+                : 0;
+            var hsCountdownText = hsRemainMinutes > 0
+                ? $"còn khoảng {hsRemainMinutes} phút nữa trước khi hệ thống tự động kết thúc buổi học."
+                : "hệ thống đang tiến hành kiểm tra để tự động kết thúc buổi học theo quy định.";
+            await SafeNotifyAsync(teacherUserId,
                 "Học sinh rời phòng và vắng mặt (quá 10 phút đóng web)",
-                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã đóng trang học quá 10 phút mà chưa quay lại phòng #{session.MaPhong}. Bộ đếm tạm rời phòng 15 phút đã được kích hoạt.");
+                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã đóng trang học quá 10 phút mà chưa quay lại phòng #{session.MaPhong}; {hsCountdownText}");
         }
 
         if (promoteTeacher && studentUserId > 0)
         {
+            var gvRemainMinutes = gvUnload.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((gvUnload.Value.AddMinutes(30) - now).TotalMinutes))
+                : 0;
+            var gvCountdownText = gvRemainMinutes > 0
+                ? $"còn khoảng {gvRemainMinutes} phút nữa trước khi hệ thống áp dụng quy định bảo vệ học sinh."
+                : "hệ thống đang tiến hành kiểm tra áp dụng quy định bảo vệ học sinh.";
             await SafeNotifyAsync(studentUserId,
                 "Giáo viên rời phòng và vắng mặt (quá 10 phút đóng web)",
-                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} đã đóng trang dạy quá 10 phút mà chưa quay lại phòng #{session.MaPhong}. Quy định bảo vệ học sinh 30 phút đã được kích hoạt.");
+                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} đã đóng trang dạy quá 10 phút mà chưa quay lại phòng #{session.MaPhong}; {gvCountdownText}");
         }
 
-        return promoteStudent || promoteTeacher;
+        return resetStudentWaiting || resetTeacherWaiting || promoteStudent || promoteTeacher;
     }
 
     private async Task<(bool Handled, string? Message)> EvaluateInitial15MinNoShowForSessionAsync(
@@ -1963,11 +2416,32 @@ public sealed class TutoringService(
             return (false, null);
 
         var slot = session.DatLich.LichRanhGiaoVien;
-        if (slot == null || now < AsUtc(slot.ThoiGianBatDau).AddMinutes(15))
+        if (slot == null) return (false, null);
+        var startUtc = AsUtc(slot.ThoiGianBatDau);
+        if (now < startUtc.AddMinutes(15))
             return (false, null);
 
         var state = ParseSystemState(session.GhiChuBuoiHoc);
         if (state.StartedOk) return (false, null);
+
+        var waitingUnloadReset = false;
+        if (state.StudentUnloadUtc.HasValue && AsUtc(state.StudentUnloadUtc.Value) < startUtc)
+        {
+            session.GioVaoHocSinh = null;
+            state = state with { StudentUnloadUtc = null, StudentAliveUtc = null };
+            waitingUnloadReset = true;
+        }
+        if (state.TeacherUnloadUtc.HasValue && AsUtc(state.TeacherUnloadUtc.Value) < startUtc)
+        {
+            session.GioVaoGiaoVien = null;
+            state = state with { TeacherUnloadUtc = null, TeacherAliveUtc = null };
+            waitingUnloadReset = true;
+        }
+        if (waitingUnloadReset)
+        {
+            session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
+            await db.SaveChangesAsync(ct);
+        }
 
         bool studentPresent = session.GioVaoHocSinh.HasValue && !state.StudentAbsent;
         bool teacherPresent = session.GioVaoGiaoVien.HasValue && !state.TeacherAbsent;
@@ -1981,7 +2455,7 @@ public sealed class TutoringService(
 
         if (studentPresent && !teacherPresent)
         {
-            var refunded = await AutoRefundNoShowSessionAsync(session.MaPhienHoc, bothAbsent: false, ct);
+            var refunded = await AutoRefundNoShowSessionInternalAsync(session.MaPhienHoc, bothAbsent: false, ct);
             return refunded
                 ? (true, "Buổi học đã bị hủy do giáo viên không vào phòng dạy đúng giờ (quá 15 phút đầu giờ). Hệ thống đã hoàn 100% học phí cho học sinh.")
                 : (false, null);
@@ -1998,13 +2472,14 @@ public sealed class TutoringService(
                 : (false, null);
         }
 
-        var bothRefunded = await AutoRefundNoShowSessionAsync(session.MaPhienHoc, bothAbsent: true, ct);
+        var bothRefunded = await AutoRefundNoShowSessionInternalAsync(session.MaPhienHoc, bothAbsent: true, ct);
         return bothRefunded
             ? (true, "Cả giáo viên và học sinh đều không vào phòng học đúng giờ. Hệ thống đã hủy ca học và hoàn 100% học phí về ví học sinh.")
             : (false, null);
     }
 
-    private async Task<bool> AutoRefundNoShowSessionAsync(int sessionId, bool bothAbsent, CancellationToken ct)
+    // Caller must hold TutoringConcurrencyLocks.GetBookingLock(maDatLich)
+    private async Task<bool> AutoRefundNoShowSessionInternalAsync(int sessionId, bool bothAbsent, CancellationToken ct)
     {
         var session = await db.PhienHoc1V1s
             .Include(p => p.DatLich).ThenInclude(d => d!.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
@@ -2088,8 +2563,8 @@ public sealed class TutoringService(
             await db.SaveChangesAsync(ct);
 
             var noShowDesc = bothAbsent
-                ? $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả hai bên vắng mặt [DatLich:#{booking.MaDatLich}]"
-                : $"Hoàn 100% ({booking.GiaTien:N0}đ) do giáo viên vắng mặt đầu giờ [DatLich:#{booking.MaDatLich}]";
+                ? $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả hai bên vắng mặt [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]"
+                : $"Hoàn 100% ({booking.GiaTien:N0}đ) do giáo viên vắng mặt đầu giờ [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]";
             var refundResult = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, booking.GiaTien, ct, lyDoMoTa: noShowDesc);
             if (!refundResult.Success)
             {
@@ -2179,7 +2654,8 @@ public sealed class TutoringService(
         }
     }
 
-    private async Task<bool> AutoRefundTeacherLeaveViolationAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct)
+    // Caller must hold TutoringConcurrencyLocks.GetBookingLock(maDatLich)
+    private async Task<bool> AutoRefundTeacherLeaveViolationInternalAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct)
     {
         var session = await db.PhienHoc1V1s
             .Include(p => p.DatLich).ThenInclude(d => d!.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
@@ -2192,8 +2668,8 @@ public sealed class TutoringService(
             return false;
 
         // Tái kiểm tra ngay sau khi load DB để chống race condition với Rejoin
-        var latestGvLeft = ParseTeacherLeaveTime(session.GhiChuBuoiHoc);
-        if (!latestGvLeft.HasValue || (DateTime.UtcNow - latestGvLeft.Value).TotalMinutes < 30)
+        var latestState = ParseSystemState(session.GhiChuBuoiHoc);
+        if (!latestState.TeacherLeaveUtc.HasValue || (DateTime.UtcNow - latestState.TeacherLeaveUtc.Value).TotalMinutes < 30)
             return false;
 
         var booking = session.DatLich;
@@ -2204,7 +2680,25 @@ public sealed class TutoringService(
 
         var slot = booking.LichRanhGiaoVien;
         if (slot == null) return false;
-        if (AsUtc(latestGvLeft.Value) >= AsUtc(slot.ThoiGianKetThuc))
+
+        var gvLeftUtc = AsUtc(latestState.TeacherLeaveUtc.Value);
+        var requiredAt = GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc);
+        if (gvLeftUtc >= requiredAt)
+        {
+            if (latestState.TeacherLeaveUtc.HasValue || latestState.TeacherUnloadUtc.HasValue || latestState.TeacherAbsent)
+            {
+                session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, latestState with
+                {
+                    TeacherLeaveUtc = null,
+                    TeacherUnloadUtc = null,
+                    TeacherAbsent = false
+                });
+                await db.SaveChangesAsync(ct);
+            }
+            return false;
+        }
+
+        if (latestState.StudentLeaveUtc.HasValue && AsUtc(latestState.StudentLeaveUtc.Value) <= gvLeftUtc)
             return false;
 
         var studentUserId = booking.HoSoHocSinh?.MaNguoiDung ?? 0;
@@ -2213,7 +2707,6 @@ public sealed class TutoringService(
         if (actorUserId <= 0) return false;
 
         var halfTime = AsUtc(slot.ThoiGianBatDau) + TimeSpan.FromTicks((slot.ThoiGianKetThuc - slot.ThoiGianBatDau).Ticks / 2);
-        var gvLeftUtc = AsUtc(latestGvLeft.Value);
         bool isBeforeHalf = gvLeftUtc < halfTime;
         decimal refundAmount = isBeforeHalf
             ? booking.GiaTien
@@ -2277,7 +2770,7 @@ public sealed class TutoringService(
                 booking.MaDatLich,
                 refundAmount,
                 ct,
-                lyDoMoTa: $"Hoàn {refundPercent}% ({refundAmount:N0}đ) do giáo viên rời phòng quá 30 phút [DatLich:#{booking.MaDatLich}]");
+                lyDoMoTa: $"Hoàn {refundPercent}% ({refundAmount:N0}đ) do giáo viên rời phòng quá 30 phút [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]");
             if (!refundResult.Success)
             {
                 if (tx != null)
@@ -2351,6 +2844,9 @@ public sealed class TutoringService(
 
     public async Task<Tv4ServiceResult<ReviewDto>> CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct = default)
     {
+        if (request.SoSao is < 1 or > 5)
+            return Tv4ServiceResult<ReviewDto>.Fail("Số sao đánh giá phải nằm trong khoảng từ 1 đến 5.", 400);
+
         var booking = await db.DatLichs
             .Include(d => d.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
             .Include(d => d.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
@@ -2369,6 +2865,11 @@ public sealed class TutoringService(
             return Tv4ServiceResult<ReviewDto>.Fail("Chỉ được đánh giá những buổi học có giáo viên tham gia giảng dạy.", 400);
         if (booking.PhienHoc1V1.GioVaoHocSinh == null)
             return Tv4ServiceResult<ReviewDto>.Fail("Bạn chưa điểm danh tham gia buổi học này nên không thể gửi đánh giá.", 400);
+
+        var sessionState = ParseSystemState(booking.PhienHoc1V1.GhiChuBuoiHoc);
+        if (sessionState.StudentAbsent || sessionState.StudentDropped)
+            return Tv4ServiceResult<ReviewDto>.Fail("Bạn không thể đánh giá buổi học đã vắng mặt hoặc rời phòng bỏ dở quá quy định.", 400);
+
         if (booking.DanhGia != null)
             return Tv4ServiceResult<ReviewDto>.Fail("Bạn đã đánh giá buổi học này trước đó rồi.", 409);
 

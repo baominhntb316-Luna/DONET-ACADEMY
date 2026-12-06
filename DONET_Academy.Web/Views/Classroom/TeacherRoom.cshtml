@@ -7,7 +7,11 @@
     var isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc;
     var joinFailed = ViewData["JoinFailed"] as bool? == true;
     var hasPendingCancel = Model.DaCoYeuCauHuy && Model.TrangThaiYeuCauHuy == "ChoDuyet";
-    var isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !Model.GiaoVienDaRoiPhong && !isBeforeOpenWindow;
+    var isCancelledOrAbsent = Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat";
+    var isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !isCancelledOrAbsent && !Model.GiaoVienDaRoiPhong && !isBeforeOpenWindow;
+    var hasBannerError = ViewData["_LayoutErrorRendered"] is true || !string.IsNullOrWhiteSpace(ViewData["Error"] as string);
+    var canShowActionCard = !joinFailed && Model.TrangThaiDatLich != "DaHuy" && Model.TrangThai != "VangMat";
+    var canTeacherCancel = DateTime.UtcNow < endUtc;
 
     var duration = endUtc - startUtc;
     var unlockUtc = startUtc + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96));
@@ -22,16 +26,22 @@
 
     var statusBadge = Model.DaHoanThanhNghiemThu
         ? "bg-success-subtle text-success border border-success-subtle"
-        : Model.GiaoVienDaRoiPhong
-            ? "bg-warning-subtle text-dark border border-warning"
-            : Model.TrangThai == "DangDienRa"
-                ? "bg-primary-subtle text-primary border border-primary-subtle"
-                : "bg-warning-subtle text-dark border border-warning";
+        : (Model.TrangThai == "VangMat" || Model.TrangThaiDatLich == "DaHuy")
+            ? "bg-secondary-subtle text-secondary border"
+            : Model.GiaoVienDaRoiPhong
+                ? "bg-warning-subtle text-dark border border-warning"
+                : Model.TrangThai == "DangDienRa"
+                    ? "bg-primary-subtle text-primary border border-primary-subtle"
+                    : "bg-warning-subtle text-dark border border-warning";
     var statusLabel = Model.DaHoanThanhNghiemThu
         ? DisplayFormatHelper.StatusText("DaHoanThanh")
-        : Model.GiaoVienDaRoiPhong
-            ? "Tạm rời phòng (chờ vào lại)"
-            : DisplayFormatHelper.StatusText(Model.TrangThai);
+        : (Model.TrangThaiDatLich == "DaHuy" && Model.TrangThai != "VangMat")
+            ? DisplayFormatHelper.StatusText("DaHuy")
+            : Model.TrangThai == "VangMat"
+                ? DisplayFormatHelper.StatusText("VangMat")
+                : Model.GiaoVienDaRoiPhong
+                    ? "Tạm rời phòng (chờ vào lại)"
+                    : DisplayFormatHelper.StatusText(Model.TrangThai);
 
     var leaveDeadlineUtc = Model.ThoiGianRoiPhongGiaoVien.HasValue
         ? DateTime.SpecifyKind(Model.ThoiGianRoiPhongGiaoVien.Value, DateTimeKind.Utc).AddMinutes(30)
@@ -46,6 +56,8 @@
      data-keepalive-url="/Classroom/KeepAlive/@Model.MaPhienHoc"
      data-self-left="@Model.GiaoVienDaRoiPhong.ToString().ToLowerInvariant()"
      data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()"
+     data-has-cancel="@Model.DaCoYeuCauHuy.ToString().ToLowerInvariant()"
+     data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"
      data-before-open="@isBeforeOpenWindow.ToString().ToLowerInvariant()"
      data-open-join-utc="@openJoinUtc.ToString("O")"
      data-classroom-active="@(isActiveInRoom ? "true" : null)"
@@ -68,7 +80,7 @@
         {
             <div class="d-flex flex-wrap gap-2">
                 <a href="@jitsiBaseUrl" target="_blank" rel="noopener noreferrer" class="btn-outline-donet py-1 px-3 small text-decoration-none">
-                    Mở tab Jitsi toàn màn hình
+                    Mở phòng học toàn màn hình
                 </a>
             </div>
         }
@@ -120,6 +132,21 @@
                     </form>
                 </div>
             }
+            else if (isCancelledOrAbsent)
+            {
+                <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
+                    <span class="badge bg-secondary-subtle text-secondary border mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Buổi dạy đã hủy" : "Buổi dạy đã đóng")</span>
+                    <h4 class="fw-bold mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Lịch dạy 1-1 này đã được hủy" : "Phiên dạy đã đóng do vắng mặt")</h4>
+                    <p class="small text-muted mb-3">
+                        @(Model.TrangThaiDatLich == "DaHuy"
+                            ? "Phòng dạy không còn hiệu lực vì lịch đặt đã được hủy."
+                            : "Phiên dạy đã kết thúc theo quy định điểm danh của hệ thống.")
+                    </p>
+                    <a href="/Teacher/Classrooms" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Quay lại danh sách lớp dạy
+                    </a>
+                </div>
+            }
             else if (isBeforeOpenWindow)
             {
                 <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
@@ -137,7 +164,9 @@
                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle mb-2">Không thể vào phòng dạy</span>
                     <h4 class="fw-bold mb-2">Chưa thể tham gia phòng dạy 1-1 lúc này</h4>
                     <p class="small text-muted mb-3">
-                        @(ViewData["Error"] as string ?? "Phiên dạy hiện không khả dụng để điểm danh (có thể đã quá hạn, đã hủy hoặc đang có yêu cầu hủy chờ Quản trị viên xét duyệt).")
+                        @(hasBannerError
+                            ? "Vui lòng kiểm tra thông báo ở đầu trang. Bạn có thể quay lại danh sách lớp dạy để theo dõi trạng thái buổi học."
+                            : "Phiên dạy hiện không khả dụng để điểm danh (có thể đã quá hạn, đã hủy hoặc đang có yêu cầu hủy chờ Quản trị viên xét duyệt).")
                     </p>
                     <a href="/Teacher/Classrooms" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
                         Quay lại danh sách lớp dạy
@@ -147,11 +176,11 @@
             else
             {
                 <div class="card-donet p-2 overflow-hidden" style="background: #1C1917; border-color: #292524;">
-                    <div class="d-flex justify-content-between align-items-center px-3 py-2 text-white-50 small">
-                        <span>Phòng dạy trực tuyến bảo mật DONET × Jitsi Meet</span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 text-white-50 small">
+                        <span>Phòng dạy trực tuyến 1-1 DONET</span>
                         <span>Giờ học: @DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</span>
                     </div>
-                    <div style="position: relative; width: 100%; height: 640px; border-radius: 14px; overflow: hidden; background: #111827;">
+                    <div style="position: relative; width: 100%; height: clamp(420px, 68vh, 640px); border-radius: 14px; overflow: hidden; background: #111827;">
                         <iframe id="donetJitsiFrame"
                                 src="@jitsiEmbedUrl"
                                 title="Phòng dạy 1-1 DONET @Model.MaPhong"
@@ -167,11 +196,11 @@
             <div class="card-donet mb-3">
                 <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Dạy</h6>
                 <div class="d-flex flex-column gap-2 small">
-                    <div class="d-flex justify-content-between"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Môn học:</span><strong>@Model.TenMonHoc</strong></div>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Học phí buổi dạy:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí buổi dạy:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
                 </div>
 
                 <hr class="my-3" />
@@ -236,106 +265,118 @@
                 </div>
             </div>
 
-            <div class="card-donet">
-                <h6 class="fw-bold text-uppercase small text-muted mb-2">Kết Thúc &amp; Thao Tác Ca Dạy</h6>
-                @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
-                {
-                    <div class="p-2 px-3 rounded-3 small mb-3" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">
-                        @Model.GhiChuBuoiHoc
-                    </div>
-                }
-
-                @if (Model.DaHoanThanhNghiemThu)
-                {
-                    <div class="alert alert-success rounded-4 small mb-0">
-                        Buổi dạy đã hoàn thành và nhận @teacherSharePct% học phí vào ví.
-                    </div>
-                }
-                else if (hasPendingCancel)
-                {
-                    <div class="alert alert-warning border-0 rounded-4 small mb-0" style="background: #FFFBEB; border: 1px solid #FDE68A !important;">
-                        <div class="fw-bold text-dark mb-1">Đang có yêu cầu hủy chờ duyệt</div>
-                        <p class="text-muted mb-0">
-                            Buổi học đang có yêu cầu hủy chờ Quản trị viên xét duyệt. Các thao tác hoàn thành buổi dạy và gửi yêu cầu hủy mới tạm thời được khóa cho đến khi có kết quả xử lý.
-                        </p>
-                    </div>
-                }
-                else if (Model.GiaoVienDaRoiPhong)
-                {
-                    <div class="p-3 rounded-4 small mb-0" style="background: #FFFBEB; border: 1px solid #FDE68A;">
-                        <div class="fw-bold text-dark mb-1">Bạn đang tạm rời phòng dạy</div>
-                        <p class="text-muted mb-2">
-                            Hãy vào lại phòng dạy trước khi hết 30 phút để tiếp tục giảng dạy và mở khóa thao tác kết thúc ca.
-                        </p>
-                        <button type="button"
-                                class="btn btn-outline-danger w-100 rounded-pill py-2 fw-semibold"
-                                data-bs-toggle="modal"
-                                data-bs-target="#cancelTeacherRoomModal">
-                            Hủy buổi học (Hoàn 100% cho HS)
-                        </button>
-                    </div>
-                }
-                else
-                {
-                    if (!canCompleteByTime)
+            @if (canShowActionCard)
+            {
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Kết Thúc &amp; Thao Tác Ca Dạy</h6>
+                    @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
                     {
-                        <div id="teacherEarlyNotice" class="p-3 rounded-4 small mb-3" style="background: #FFFBEB; border: 1px solid #FDE68A;">
-                            <div class="fw-bold text-dark mb-1">
-                                @(!Model.GioVaoGiaoVien.HasValue
-                                    ? "Bạn chưa điểm danh vào phòng dạy"
-                                    : isTooEarly
-                                        ? "Chưa tới giờ bắt đầu buổi dạy"
-                                        : "Chưa đạt 96% thời lượng buổi dạy")
-                            </div>
-                            <p class="text-muted mb-2">
-                                @if (!Model.GioVaoGiaoVien.HasValue && DateTime.UtcNow >= unlockUtc)
-                                {
-                                    <span>Cần vào phòng dạy điểm danh trước khi xác nhận kết thúc buổi học và nhận học phí.</span>
-                                }
-                                else
-                                {
-                                    <span>Chưa đạt tối thiểu 96% thời lượng buổi học (mở khóa lúc <strong>@DisplayFormatHelper.FormatVnTimePeriod(unlockUtc)</strong>). Lúc này nút thao tác tự động mang ý nghĩa Hủy buổi học &amp; Hoàn 100% học phí cho học sinh.</span>
-                                }
-                            </p>
-                            <button type="button"
-                                    class="btn btn-danger w-100 rounded-pill py-2 fw-semibold"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#cancelTeacherRoomModal">
-                                Hủy buổi học — Hoàn 100% học phí cho học sinh
-                            </button>
+                        <div class="p-2 px-3 rounded-3 small mb-3" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">
+                            @Model.GhiChuBuoiHoc
                         </div>
                     }
 
-                    <div id="teacherCompleteBox"
-                         class="@(canCompleteByTime ? "" : "d-none")"
-                         data-unlock-utc="@unlockUtc.ToString("O")"
-                         data-teacher-joined="@(Model.GioVaoGiaoVien.HasValue ? "true" : "false")">
-                        <p class="small text-muted mb-3">
-                            Sau khi giảng dạy xong, xác nhận kết thúc buổi học để đóng ca và nhận @teacherSharePct% học phí vào ví giáo viên.
-                        </p>
-                        <form id="teacherCompleteForm" method="post" action="/Classroom/Complete" data-donet-submit-once="true" data-bypass-leave-guard="true">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="id" value="@Model.MaPhienHoc" />
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold">Ghi chú kết quả buổi học</label>
-                                <textarea name="ghiChuBuoiHoc" class="form-control input-apple" rows="3" maxlength="500" placeholder="Nội dung đã học, nhận xét hoặc bài tập về nhà...">@Model.GhiChuBuoiHoc</textarea>
-                            </div>
-                            <button type="submit" class="btn-donet w-100 py-2 fw-bold" data-loading-text="Đang xác nhận...">
-                                Kết thúc buổi dạy — Đóng ca &amp; Nhận tiền
-                            </button>
-                        </form>
-
-                        <div class="mt-3 pt-3 border-top">
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-danger w-100 rounded-pill py-1"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#cancelTeacherRoomModal">
-                                Hủy buổi học (Hoàn 100% cho HS)
-                            </button>
+                    @if (Model.DaHoanThanhNghiemThu)
+                    {
+                        <div class="alert alert-success rounded-4 small mb-0">
+                            Buổi dạy đã hoàn thành và nhận @teacherSharePct% học phí vào ví.
                         </div>
-                    </div>
-                }
-            </div>
+                    }
+                    else if (hasPendingCancel)
+                    {
+                        <div class="alert alert-warning border-0 rounded-4 small mb-0" style="background: #FFFBEB; border: 1px solid #FDE68A !important;">
+                            <div class="fw-bold text-dark mb-1">Đang có yêu cầu hủy chờ duyệt</div>
+                            <p class="text-muted mb-0">
+                                Buổi học đang có yêu cầu hủy chờ Quản trị viên xét duyệt. Các thao tác hoàn thành buổi dạy và gửi yêu cầu hủy mới tạm thời được khóa cho đến khi có kết quả xử lý.
+                            </p>
+                        </div>
+                    }
+                    else if (Model.GiaoVienDaRoiPhong)
+                    {
+                        <div class="p-3 rounded-4 small mb-0" style="background: #FFFBEB; border: 1px solid #FDE68A;">
+                            <div class="fw-bold text-dark mb-1">Bạn đang tạm rời phòng dạy</div>
+                            <p class="text-muted @(canTeacherCancel ? "mb-2" : "mb-0")">
+                                Hãy vào lại phòng dạy trước khi hết 30 phút để tiếp tục giảng dạy và mở khóa thao tác kết thúc ca.
+                            </p>
+                            @if (canTeacherCancel)
+                            {
+                                <button type="button"
+                                        class="btn btn-outline-danger w-100 rounded-pill py-2 fw-semibold"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#cancelTeacherRoomModal">
+                                    Hủy buổi học (Hoàn 100% cho HS)
+                                </button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        if (!canCompleteByTime)
+                        {
+                            <div id="teacherEarlyNotice" class="p-3 rounded-4 small mb-3" style="background: #FFFBEB; border: 1px solid #FDE68A;">
+                                <div class="fw-bold text-dark mb-1">
+                                    @(!Model.GioVaoGiaoVien.HasValue
+                                        ? "Bạn chưa điểm danh vào phòng dạy"
+                                        : isTooEarly
+                                            ? "Chưa tới giờ bắt đầu buổi dạy"
+                                            : "Chưa đạt 96% thời lượng buổi dạy")
+                                </div>
+                                <p class="text-muted @(canTeacherCancel ? "mb-2" : "mb-0")">
+                                    @if (!Model.GioVaoGiaoVien.HasValue && DateTime.UtcNow >= unlockUtc)
+                                    {
+                                        <span>Cần vào phòng dạy điểm danh trước khi xác nhận kết thúc buổi học và nhận học phí.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Chưa đạt tối thiểu 96% thời lượng buổi học (mở khóa lúc <strong>@DisplayFormatHelper.FormatVnTimePeriod(unlockUtc)</strong>).@(canTeacherCancel ? " Lúc này nút thao tác tự động mang ý nghĩa Hủy buổi học & Hoàn 100% học phí cho học sinh." : "")</span>
+                                    }
+                                </p>
+                                @if (canTeacherCancel)
+                                {
+                                    <button type="button"
+                                            class="btn btn-danger w-100 rounded-pill py-2 fw-semibold"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#cancelTeacherRoomModal">
+                                        Hủy buổi học — Hoàn 100% học phí cho học sinh
+                                    </button>
+                                }
+                            </div>
+                        }
+
+                        <div id="teacherCompleteBox"
+                             class="@(canCompleteByTime ? "" : "d-none")"
+                             data-unlock-utc="@unlockUtc.ToString("O")"
+                             data-teacher-joined="@(Model.GioVaoGiaoVien.HasValue ? "true" : "false")">
+                            <p class="small text-muted mb-3">
+                                Sau khi giảng dạy xong, xác nhận kết thúc buổi học để đóng ca và nhận @teacherSharePct% học phí vào ví giáo viên.
+                            </p>
+                            <form id="teacherCompleteForm" method="post" action="/Classroom/Complete" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold">Ghi chú kết quả buổi học</label>
+                                    <textarea name="ghiChuBuoiHoc" class="form-control input-apple" rows="3" maxlength="500" placeholder="Nội dung đã học, nhận xét hoặc bài tập về nhà...">@Model.GhiChuBuoiHoc</textarea>
+                                </div>
+                                <button type="submit" class="btn-donet w-100 py-2 fw-bold" data-loading-text="Đang xác nhận...">
+                                    Kết thúc buổi dạy — Đóng ca &amp; Nhận tiền
+                                </button>
+                            </form>
+
+                            @if (canTeacherCancel)
+                            {
+                                <div class="mt-3 pt-3 border-top">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger w-100 rounded-pill py-1"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#cancelTeacherRoomModal">
+                                        Hủy buổi học (Hoàn 100% cho HS)
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
 
             @if (isActiveInRoom)
             {
@@ -345,6 +386,12 @@
                         Nếu rời phòng dạy quá <strong>30 phút</strong> không quay lại, hệ thống sẽ tự đóng ca học và tính giảng viên vi phạm
                         (chưa qua 50% thời lượng: hoàn <strong>100%</strong> học phí cho học sinh; đã qua/đủ 50% thời lượng: hoàn <strong>60%</strong> cho học sinh).
                     </p>
+                    @if (isTooEarly)
+                    {
+                        <p class="small text-muted mb-3">
+                            <em>Trước giờ bắt đầu ca học, nếu bạn rời khỏi phòng thì trạng thái điểm danh sẽ bị hủy tạm thời — hãy vào lại trước giờ học để giữ điểm danh.</em>
+                        </p>
+                    }
                     <form id="teacherLeaveForm" method="post" action="/Classroom/Leave" data-donet-submit-once="true" data-bypass-leave-guard="true">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.MaPhienHoc" />
@@ -358,7 +405,7 @@
     </div>
 </div>
 
-@if (!Model.DaHoanThanhNghiemThu && !hasPendingCancel)
+@if (canShowActionCard && !Model.DaHoanThanhNghiemThu && !hasPendingCancel && canTeacherCancel)
 {
     <div class="modal fade modal-apple-blur" id="cancelTeacherRoomModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">

@@ -55,21 +55,45 @@ public sealed class TutoringController(BackendApiClient api) : Controller
             ViewData["Error"] = "Ngày bắt đầu không được lớn hơn ngày kết thúc.";
 
         var trimmedStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim();
+        string? effectiveSlotStatus = null;
+        string? effectiveBookingStatus = null;
+        if (!string.IsNullOrEmpty(trimmedStatus))
+        {
+            if (activeTab == "slots" &&
+                Enum.TryParse<TrangThaiLichRanh>(trimmedStatus, true, out var slotEnum) &&
+                Enum.IsDefined(slotEnum))
+            {
+                effectiveSlotStatus = slotEnum.ToString();
+                trimmedStatus = effectiveSlotStatus;
+            }
+            else if (activeTab == "bookings" &&
+                Enum.TryParse<TrangThaiDatLich>(trimmedStatus, true, out var bookingEnum) &&
+                Enum.IsDefined(bookingEnum))
+            {
+                effectiveBookingStatus = bookingEnum.ToString();
+                trimmedStatus = effectiveBookingStatus;
+            }
+            else
+            {
+                trimmedStatus = null;
+            }
+        }
+
         var fromUtc = ToVnDayStartUtc(fromDate);
         var toUtc = ToVnDayEndUtc(toDate);
 
         var slotParams = new List<string>();
         if (teacherId.HasValue) slotParams.Add($"teacherId={teacherId.Value}");
         if (subjectId.HasValue) slotParams.Add($"subjectId={subjectId.Value}");
-        if (!string.IsNullOrEmpty(trimmedStatus) && Enum.TryParse<TrangThaiLichRanh>(trimmedStatus, true, out _))
-            slotParams.Add($"status={Uri.EscapeDataString(trimmedStatus)}");
+        if (!string.IsNullOrEmpty(effectiveSlotStatus))
+            slotParams.Add($"status={Uri.EscapeDataString(effectiveSlotStatus)}");
         if (fromUtc.HasValue) slotParams.Add($"fromUtc={Uri.EscapeDataString(fromUtc.Value.ToString("O"))}");
         if (toUtc.HasValue) slotParams.Add($"toUtc={Uri.EscapeDataString(toUtc.Value.ToString("O"))}");
 
         var bookingParams = new List<string>();
         if (teacherId.HasValue) bookingParams.Add($"teacherId={teacherId.Value}");
-        if (!string.IsNullOrEmpty(trimmedStatus) && Enum.TryParse<TrangThaiDatLich>(trimmedStatus, true, out _))
-            bookingParams.Add($"status={Uri.EscapeDataString(trimmedStatus)}");
+        if (!string.IsNullOrEmpty(effectiveBookingStatus))
+            bookingParams.Add($"status={Uri.EscapeDataString(effectiveBookingStatus)}");
         if (fromUtc.HasValue) bookingParams.Add($"fromUtc={Uri.EscapeDataString(fromUtc.Value.ToString("O"))}");
         if (toUtc.HasValue) bookingParams.Add($"toUtc={Uri.EscapeDataString(toUtc.Value.ToString("O"))}");
 
@@ -91,17 +115,43 @@ public sealed class TutoringController(BackendApiClient api) : Controller
         var slots = slotsTask.Result.Success ? (slotsTask.Result.Value ?? []) : [];
         var bookings = bookingsTask.Result.Success ? (bookingsTask.Result.Value ?? []) : [];
         var subjects = optionsTask.Result.Success && optionsTask.Result.Value != null
-            ? optionsTask.Result.Value.Subjects
+            ? optionsTask.Result.Value.Subjects.ToList()
             : [];
 
-        if (subjectId.HasValue && bookings.Count > 0)
+        if (subjectId.HasValue)
         {
-            var selectedSubjectName = subjects.FirstOrDefault(s => s.Id == subjectId.Value)?.Name;
-            if (!string.IsNullOrWhiteSpace(selectedSubjectName))
+            var selectedSubjectName = subjects.FirstOrDefault(s => s.Id == subjectId.Value)?.Name
+                ?? slots.FirstOrDefault(s => s.MaMonHoc == subjectId.Value)?.TenMonHoc;
+
+            if (string.IsNullOrWhiteSpace(selectedSubjectName))
             {
-                bookings = bookings
-                    .Where(b => string.Equals(b.TenMonHoc, selectedSubjectName, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                var adminSubjectsRes = await api.GetAsync<List<AdminSubjectDto>>("api/admin/academic/subjects");
+                if (adminSubjectsRes.Success && adminSubjectsRes.Value != null)
+                {
+                    var foundSubject = adminSubjectsRes.Value.FirstOrDefault(s => s.MaMonHoc == subjectId.Value);
+                    if (foundSubject != null)
+                    {
+                        selectedSubjectName = foundSubject.TenMonHoc;
+                    }
+                }
+                else if (ViewData["Error"] == null)
+                {
+                    ViewData["Error"] = adminSubjectsRes.Error;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(selectedSubjectName) && subjects.All(s => s.Id != subjectId.Value))
+            {
+                subjects.Add(new LookupDto(subjectId.Value, selectedSubjectName));
+            }
+
+            if (bookings.Count > 0)
+            {
+                bookings = !string.IsNullOrWhiteSpace(selectedSubjectName)
+                    ? bookings
+                        .Where(b => string.Equals(b.TenMonHoc, selectedSubjectName, StringComparison.OrdinalIgnoreCase))
+                        .ToList()
+                    : [];
             }
         }
 

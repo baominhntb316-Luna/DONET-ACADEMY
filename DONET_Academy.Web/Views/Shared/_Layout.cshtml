@@ -58,6 +58,37 @@
             color: var(--text-muted);
             margin-top: 80px;
         }
+
+        @@media (min-width: 1200px) and (max-width: 1399.98px) {
+            .navbar-donet .container-fluid {
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }
+
+            .navbar-donet .brand-logo-img {
+                height: 32px;
+            }
+
+            .navbar-donet .role-tab-link {
+                padding: 5px 8px;
+                font-size: 0.77rem;
+            }
+
+            .navbar-donet .nav-link-dynamic {
+                padding: 5px 7px !important;
+                font-size: 0.79rem;
+            }
+
+            .navbar-donet .mascot-avatar-trigger {
+                width: 38px;
+                height: 38px;
+            }
+
+            .navbar-donet .oriole-rig-header {
+                width: 36px;
+                height: 36px;
+            }
+        }
     </style>
 </head>
 
@@ -83,7 +114,7 @@
 
                 <!-- Khu vực 3: Cụm Bé Chim Hoàng Anh & Auth Capsule -->
                 <div class="auth-mascot-capsule me-auto my-1" id="authMascotCapsule">
-                    <div class="mascot-speech-bubble @(isAuthenticatedUser ? "bubble-hidden" : "")" id="mascotBubble">
+                    <div class="mascot-speech-bubble @(User.Identity?.IsAuthenticated == true ? "bubble-hidden" : "")" id="mascotBubble">
                         <span class="bubble-text">Học cùng tớ nhé!</span>
                         <div class="bubble-tail"></div>
                     </div>
@@ -104,6 +135,12 @@
                                 <a href="/Account/Profile" class="btn-auth-switch text-decoration-none">Hồ Sơ</a>
                                 <a href="@userHomeDashboard"
                                     class="btn-auth-switch btn-auth-register text-decoration-none">Cổng Học</a>
+                            }
+                            else if (isAdminUser)
+                            {
+                                <a href="/Account/Profile" class="btn-auth-switch text-decoration-none">Hồ Sơ</a>
+                                <a href="/Admin/Dashboard"
+                                    class="btn-auth-switch btn-auth-register text-decoration-none">Quản Trị</a>
                             }
                             else
                             {
@@ -159,11 +196,14 @@
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2"
                                     style="border-radius: 16px;">
-                                    <li><a class="dropdown-item small fw-semibold @(currentController == "Combinations" ? "text-warning" : "")"
+                                    <li><a class="dropdown-item small @(currentController == "Combinations" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Combinations" ? "color: #B45309;" : null)"
                                             href="/Student/Combinations">Tổ Hợp Môn Của Tôi</a></li>
-                                    <li><a class="dropdown-item small fw-semibold @(currentController == "Assignments" ? "text-warning" : "")"
+                                    <li><a class="dropdown-item small @(currentController == "Assignments" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Assignments" ? "color: #B45309;" : null)"
                                             href="/Student/Assignments">Bài Tập Giao</a></li>
-                                    <li><a class="dropdown-item small fw-semibold @(currentController == "Missions" ? "text-warning" : "")"
+                                    <li><a class="dropdown-item small @(currentController == "Missions" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Missions" ? "color: #B45309;" : null)"
                                             href="/Student/Missions">Nhiệm Vụ XP</a></li>
                                 </ul>
                             </li>
@@ -226,7 +266,7 @@
                             <!-- Thông báo thời gian thực (SSE) tích hợp gọn trên Navbar -->
                             <li class="nav-item">
                                 <a href="/Account/Notifications"
-                                    class="nav-link-dynamic d-inline-flex align-items-center gap-1"
+                                    class="nav-link-dynamic d-inline-flex align-items-center gap-1 @(currentController == "Account" && currentAction == "Notifications" ? "active" : "")"
                                     title="Trung tâm thông báo">
                                     <span>Thông báo</span>
                                     <span id="tv1Unread" class="badge bg-danger rounded-pill d-none"
@@ -264,6 +304,16 @@
                                         </form>
                                     </li>
                                 </ul>
+                            </li>
+                        }
+                        else if (isAdminUser)
+                        {
+                            <li class="nav-item ms-xl-1">
+                                <a href="/Admin/Dashboard"
+                                   class="btn-donet py-1 px-3 small text-decoration-none text-nowrap"
+                                   title="Quay lại bảng điều khiển Quản trị">
+                                    Quay lại Quản Trị
+                                </a>
                             </li>
                         }
                     </ul>
@@ -344,7 +394,8 @@
             setInterval(refreshTv1Count, 30000);
             if (window.EventSource) {
                 const stream = new EventSource('/Account/NotificationStream');
-                stream.onmessage = () => {
+                stream.onmessage = (e) => {
+                    if (e?.data !== 'refresh') return;
                     refreshTv1Count();
                     refreshDonetWallet();
                     window.dispatchEvent(new CustomEvent('donet:notification-refresh'));

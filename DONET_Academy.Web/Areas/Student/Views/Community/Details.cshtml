@@ -47,13 +47,13 @@
                     @if (Model.LaCuaToi || isAdmin)
                     {
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editPostModal">Chỉnh sửa</button>
-                        <form method="post" action="/Student/Community/Delete" class="d-inline" data-donet-submit-once="true" onsubmit="return confirm('Xác nhận xóa ẩn bài viết này?');">
+                        <form method="post" action="/Student/Community/Delete" class="d-inline" data-donet-submit-once="true" onsubmit="return confirm('Xác nhận xóa bài viết này?');">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@Model.MaBaiDang" />
                             <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-loading-text="Đang xóa...">Xóa bài</button>
                         </form>
                     }
-                    @if (!Model.LaCuaToi)
+                    @if (!Model.LaCuaToi && !isAdmin)
                     {
                         <button type="button"
                                 class="btn btn-sm btn-outline-danger rounded-pill px-3"
@@ -110,7 +110,7 @@
                                     <button type="submit" class="btn btn-sm btn-link text-danger text-decoration-none p-0 small" data-loading-text="Đang xóa...">Xóa</button>
                                 </form>
                             }
-                            @if (!c.LaCuaToi)
+                            @if (!c.LaCuaToi && !isAdmin)
                             {
                                 <button type="button"
                                         class="btn btn-sm btn-link text-danger text-decoration-none p-0 small"
@@ -161,32 +161,35 @@
     </div>
 }
 
-<!-- Modal Báo cáo vi phạm -->
-<div class="modal fade modal-apple-blur" id="reportViolationModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="fw-bold mb-0">Báo Cáo Nội Dung Vi Phạm</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+@if (!isAdmin)
+{
+    <!-- Modal Báo cáo vi phạm -->
+    <div class="modal fade modal-apple-blur" id="reportViolationModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; padding: 24px;">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Báo Cáo Nội Dung Vi Phạm</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <p class="small text-muted mb-3" data-report-target-label></p>
+                <form method="post" action="/Student/Community/Report" data-donet-submit-once="true">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
+                    <input type="hidden" name="maDoiTuong" value="" />
+                    <input type="hidden" name="returnPostId" value="@Model.MaBaiDang" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Lý do báo cáo <span class="text-danger">*</span></label>
+                        <textarea name="lyDo" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Nhập lý do cụ thể..."></textarea>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi báo cáo</button>
+                    </div>
+                </form>
             </div>
-            <p class="small text-muted mb-3" data-report-target-label></p>
-            <form method="post" action="/Student/Community/Report" data-donet-submit-once="true">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="loaiDoiTuong" value="BaiDang" />
-                <input type="hidden" name="maDoiTuong" value="" />
-                <input type="hidden" name="returnPostId" value="@Model.MaBaiDang" />
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Lý do báo cáo <span class="text-danger">*</span></label>
-                    <textarea name="lyDo" class="form-control input-apple" rows="3" minlength="5" maxlength="500" required placeholder="Nhập lý do cụ thể..."></textarea>
-                </div>
-                <div class="d-flex gap-2 justify-content-end">
-                    <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" data-loading-text="Đang gửi...">Gửi báo cáo</button>
-                </div>
-            </form>
         </div>
     </div>
-</div>
+}
 
 @section Scripts {
     <script src="~/js/modules/tv4-community.js" asp-append-version="true"></script>

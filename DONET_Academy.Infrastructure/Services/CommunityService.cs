@@ -5,6 +5,7 @@ using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace DONET_Academy.Infrastructure.Services;
@@ -540,6 +541,7 @@ public sealed class CommunityService(
             targetUser = await db.NguoiDungs
                 .Include(n => n.TaiKhoan)
                 .Include(n => n.HoSoGiaoVien)
+                .Include(n => n.HoSoHocSinh)
                 .FirstOrDefaultAsync(n => n.MaNguoiDung == report.MaDoiTuong, ct);
             if (targetUser == null)
                 return Tv4ServiceResult<ReportDto>.Fail("Người dùng bị báo cáo không tồn tại.", 404);
@@ -552,204 +554,233 @@ public sealed class CommunityService(
         }
 
         var affectedStudentRefunds = new List<(int StudentUserId, int MaDatLich, decimal GiaTien)>();
+        var affectedTeacherCancellations = new List<(int TeacherUserId, int MaDatLich)>();
         var relatedPendingReports = new List<BaoCaoViPham>();
 
-        await using var tx = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(ct)
-            : null;
-
-        try
+        var bookingIdsToLock = new SortedSet<int>();
+        if (request.HideContent && targetUser != null)
         {
-            if (request.HideContent)
+            var nowForLockLookup = DateTime.UtcNow;
+            if (targetUser.HoSoGiaoVien != null)
             {
-                if (targetPost != null)
-                {
-                    targetPost.DaXoaAn = true;
-                    targetPost.TrangThai = false;
-                }
-                else if (targetComment != null)
-                {
-                    targetComment.DaXoaAn = true;
-                }
-                else if (targetUser != null)
-                {
-                    var lockReason = note ?? $"Vi phạm cộng đồng: {report.LyDo}";
-                    var truncatedLockReason = lockReason.Length <= 500 ? lockReason : lockReason[..500];
-
-                    if (targetUser.HoSoGiaoVien != null)
-                    {
-                        var teacherProfileId = targetUser.HoSoGiaoVien.MaHoSoGiaoVien;
-                        var cancelReason = $"Giáo viên bị khóa tài khoản: {truncatedLockReason}";
-                        var truncatedCancelReason = cancelReason.Length <= 500 ? cancelReason : cancelReason[..500];
-
-                        var activeBookings = await db.DatLichs
-                            .Include(d => d.LichRanhGiaoVien)
-                            .Include(d => d.HoSoHocSinh)
-                            .Include(d => d.PhienHoc1V1)
-                            .Include(d => d.KhoanTamGiu)
-                            .Include(d => d.YeuCauHuyBuoi)
-                            .Where(d => d.LichRanhGiaoVien != null
-                                        && d.LichRanhGiaoVien.MaHoSoGiaoVien == teacherProfileId
-                                        && (d.TrangThai == TrangThaiDatLich.DaDat || d.TrangThai == TrangThaiDatLich.DangDienRa)
-                                        && (d.PhienHoc1V1 == null || !d.PhienHoc1V1.DaHoanThanhNghiemThu))
-                            .ToListAsync(ct);
-
-                        foreach (var booking in activeBookings)
-                        {
-                            var existingCancel = booking.YeuCauHuyBuoi;
-                            var prevCancelUser = existingCancel?.MaNguoiDungHuy ?? 0;
-                            var prevCancelTime = existingCancel?.ThoiGianHuy ?? DateTime.UtcNow;
-                            var prevCancelReason = existingCancel?.LyDoHuy;
-                            var prevRefundAmount = existingCancel?.SoTienDuocHoan ?? 0;
-                            var prevDungHan = existingCancel?.DungHan ?? false;
-                            var prevTrangThai = existingCancel?.TrangThai ?? TrangThaiYeuCauHuy.TuChoi;
-                            var prevNguoiDuyet = existingCancel?.NguoiDuyet;
-                            var prevDaDuyet = existingCancel?.DaDuyet ?? false;
-
-                            YeuCauHuyBuoi yc;
-                            if (existingCancel == null)
-                            {
-                                yc = new YeuCauHuyBuoi
-                                {
-                                    MaDatLich = booking.MaDatLich,
-                                    MaNguoiDungHuy = adminUserId,
-                                    ThoiGianHuy = DateTime.UtcNow,
-                                    LyDoHuy = truncatedCancelReason,
-                                    DungHan = true,
-                                    SoTienDuocHoan = booking.GiaTien,
-                                    TrangThai = TrangThaiYeuCauHuy.DaDuyet,
-                                    DaDuyet = true,
-                                    NguoiDuyet = adminUserId
-                                };
-                                db.YeuCauHuyBuois.Add(yc);
-                            }
-                            else
-                            {
-                                yc = existingCancel;
-                                yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
-                                yc.DaDuyet = true;
-                                yc.SoTienDuocHoan = booking.GiaTien;
-                                yc.DungHan = true;
-                                yc.NguoiDuyet = adminUserId;
-                                if (string.IsNullOrWhiteSpace(yc.LyDoHuy))
-                                    yc.LyDoHuy = truncatedCancelReason;
-                            }
-
-                            await db.SaveChangesAsync(ct);
-
-                            if (booking.KhoanTamGiu?.DaGiaiPhong != true)
-                            {
-                                var refundRes = await walletService.HoanTienHuyLichAsync(
-                                    yc.MaYeuCauHuy,
-                                    booking.MaDatLich,
-                                    booking.GiaTien,
-                                    ct,
-                                    $"Hoàn tiền 100% do giáo viên bị khóa tài khoản (#{booking.MaDatLich})");
-
-                                if (!refundRes.Success)
-                                {
-                                    if (tx != null)
-                                    {
-                                        await tx.RollbackAsync(ct);
-                                    }
-                                    else
-                                    {
-                                        if (existingCancel == null)
-                                        {
-                                            db.YeuCauHuyBuois.Remove(yc);
-                                        }
-                                        else
-                                        {
-                                            yc.MaNguoiDungHuy = prevCancelUser;
-                                            yc.ThoiGianHuy = prevCancelTime;
-                                            yc.LyDoHuy = prevCancelReason;
-                                            yc.SoTienDuocHoan = prevRefundAmount;
-                                            yc.DungHan = prevDungHan;
-                                            yc.TrangThai = prevTrangThai;
-                                            yc.NguoiDuyet = prevNguoiDuyet;
-                                            yc.DaDuyet = prevDaDuyet;
-                                        }
-                                        await db.SaveChangesAsync(ct);
-                                    }
-
-                                    return Tv4ServiceResult<ReportDto>.Fail(
-                                        $"Không thể hoàn tiền cho lịch học #{booking.MaDatLich}: {refundRes.Message}",
-                                        409);
-                                }
-                            }
-
-                            booking.TrangThai = TrangThaiDatLich.DaHuy;
-                            booking.NguoiHuy = adminUserId;
-                            if (booking.LichRanhGiaoVien != null)
-                            {
-                                booking.LichRanhGiaoVien.TrangThai = TrangThaiLichRanh.DaHuy;
-                                if (!db.Database.IsRelational())
-                                    booking.LichRanhGiaoVien.RowVersion = Guid.NewGuid().ToByteArray();
-                            }
-                            if (booking.PhienHoc1V1 != null)
-                                booking.PhienHoc1V1.TrangThai = TrangThaiPhienHoc.VangMat;
-
-                            if (booking.HoSoHocSinh != null && booking.HoSoHocSinh.MaNguoiDung > 0)
-                                affectedStudentRefunds.Add((booking.HoSoHocSinh.MaNguoiDung, booking.MaDatLich, booking.GiaTien));
-                        }
-
-                        var openSlots = await db.LichRanhGiaoViens
-                            .Where(s => s.MaHoSoGiaoVien == teacherProfileId && s.TrangThai == TrangThaiLichRanh.Trong)
-                            .ToListAsync(ct);
-                        foreach (var slot in openSlots)
-                        {
-                            slot.TrangThai = TrangThaiLichRanh.DaHuy;
-                            if (!db.Database.IsRelational())
-                                slot.RowVersion = Guid.NewGuid().ToByteArray();
-                        }
-                    }
-
-                    if (targetUser.TaiKhoan != null)
-                    {
-                        targetUser.TaiKhoan.TrangThai = false;
-                        targetUser.TaiKhoan.LyDoKhoa = truncatedLockReason;
-                    }
-
-                    var identityUser = await db.Users.FirstOrDefaultAsync(u => u.MaNguoiDung == targetUser.MaNguoiDung, ct);
-                    if (identityUser != null)
-                        identityUser.SecurityStamp = Guid.NewGuid().ToString();
-
-                    excerpt = $"{targetUser.HoTen} [Đã khóa]";
-                }
-
-                relatedPendingReports = await db.BaoCaoViPhams
-                    .Where(r => r.MaBaoCao != report.MaBaoCao
-                                && r.LoaiDoiTuong == report.LoaiDoiTuong
-                                && r.MaDoiTuong == report.MaDoiTuong
-                                && r.TrangThai == TrangThaiBaoCao.ChoXuLy)
+                var teacherProfileId = targetUser.HoSoGiaoVien.MaHoSoGiaoVien;
+                var teacherBookingIds = await db.DatLichs.AsNoTracking()
+                    .Where(d => d.LichRanhGiaoVien != null
+                                && d.LichRanhGiaoVien.MaHoSoGiaoVien == teacherProfileId
+                                && (d.TrangThai == TrangThaiDatLich.DaDat || d.TrangThai == TrangThaiDatLich.DangDienRa)
+                                && (d.PhienHoc1V1 == null || !d.PhienHoc1V1.DaHoanThanhNghiemThu))
+                    .Select(d => d.MaDatLich)
                     .ToListAsync(ct);
-
-                var syncNote = $"Đã xử lý đồng bộ theo báo cáo #{report.MaBaoCao}";
-                foreach (var related in relatedPendingReports)
-                {
-                    related.TrangThai = TrangThaiBaoCao.DaXuLy;
-                    related.DaXuLy = true;
-                    related.AdminXuLy = adminUserId;
-                    related.GhiChuXuLy = syncNote;
-                }
+                foreach (var id in teacherBookingIds) bookingIdsToLock.Add(id);
             }
 
-            report.TrangThai = request.HideContent ? TrangThaiBaoCao.DaXuLy : TrangThaiBaoCao.TuChoi;
-            report.DaXuLy = true;
-            report.AdminXuLy = adminUserId;
-            report.GhiChuXuLy = note;
-
-            await db.SaveChangesAsync(ct);
-            if (tx != null) await tx.CommitAsync(ct);
+            if (targetUser.HoSoHocSinh != null)
+            {
+                var studentProfileId = targetUser.HoSoHocSinh.MaHoSoHocSinh;
+                var studentBookingIds = await db.DatLichs.AsNoTracking()
+                    .Where(d => d.MaHoSoHocSinh == studentProfileId
+                                && d.TrangThai == TrangThaiDatLich.DaDat
+                                && d.LichRanhGiaoVien != null
+                                && d.LichRanhGiaoVien.ThoiGianBatDau > nowForLockLookup
+                                && (d.PhienHoc1V1 == null || !d.PhienHoc1V1.DaHoanThanhNghiemThu))
+                    .Select(d => d.MaDatLich)
+                    .ToListAsync(ct);
+                foreach (var id in studentBookingIds) bookingIdsToLock.Add(id);
+            }
         }
-        catch (Exception ex)
+
+        var acquiredBookingLocks = new List<SemaphoreSlim>(bookingIdsToLock.Count);
+        try
         {
-            if (tx != null) await tx.RollbackAsync(ct);
-            logger.LogError(ex, "Lỗi xử lý báo cáo vi phạm #{ReportId}", maBaoCao);
-            return Tv4ServiceResult<ReportDto>.Fail("Không thể xử lý báo cáo vi phạm lúc này.", 500);
+            foreach (var bookingId in bookingIdsToLock)
+            {
+                var bookingLock = TutoringConcurrencyLocks.GetBookingLock(bookingId);
+                await bookingLock.WaitAsync(ct);
+                acquiredBookingLocks.Add(bookingLock);
+            }
+
+            await using var tx = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+
+            try
+            {
+                if (request.HideContent)
+                {
+                    if (targetPost != null)
+                    {
+                        targetPost.DaXoaAn = true;
+                        targetPost.TrangThai = false;
+                    }
+                    else if (targetComment != null)
+                    {
+                        targetComment.DaXoaAn = true;
+                    }
+                    else if (targetUser != null)
+                    {
+                        var now = DateTime.UtcNow;
+                        var lockReason = note ?? $"Vi phạm cộng đồng: {report.LyDo}";
+                        var truncatedLockReason = lockReason.Length <= 500 ? lockReason : lockReason[..500];
+
+                        if (targetUser.HoSoGiaoVien != null)
+                        {
+                            var teacherProfileId = targetUser.HoSoGiaoVien.MaHoSoGiaoVien;
+                            var cancelReason = $"Giáo viên bị khóa tài khoản: {truncatedLockReason}";
+                            var truncatedCancelReason = cancelReason.Length <= 500 ? cancelReason : cancelReason[..500];
+
+                            var activeBookings = await db.DatLichs
+                                .Include(d => d.LichRanhGiaoVien)
+                                .Include(d => d.HoSoHocSinh)
+                                .Include(d => d.PhienHoc1V1)
+                                .Include(d => d.KhoanTamGiu)
+                                .Include(d => d.YeuCauHuyBuoi)
+                                .Where(d => d.LichRanhGiaoVien != null
+                                            && d.LichRanhGiaoVien.MaHoSoGiaoVien == teacherProfileId
+                                            && (d.TrangThai == TrangThaiDatLich.DaDat || d.TrangThai == TrangThaiDatLich.DangDienRa)
+                                            && (d.PhienHoc1V1 == null || !d.PhienHoc1V1.DaHoanThanhNghiemThu))
+                                .ToListAsync(ct);
+
+                            foreach (var booking in activeBookings)
+                            {
+                                var slot = booking.LichRanhGiaoVien;
+                                var session = booking.PhienHoc1V1;
+
+                                // Không tự động thu hồi 100% đối với buổi DangDienRa đã dạy xong qua ThoiGianKetThuc mà cả 2 bên đều đã điểm danh
+                                if (booking.TrangThai == TrangThaiDatLich.DangDienRa &&
+                                    slot != null &&
+                                    EnsureUtc(slot.ThoiGianKetThuc) <= now &&
+                                    session?.GioVaoGiaoVien != null &&
+                                    session?.GioVaoHocSinh != null)
+                                {
+                                    continue;
+                                }
+
+                                var cancelResult = await CancelAndRefundBookingForBanAsync(
+                                    booking,
+                                    adminUserId,
+                                    now,
+                                    truncatedCancelReason,
+                                    cancelId => $"Hoàn tiền 100% do giáo viên bị khóa tài khoản [DatLich:#{booking.MaDatLich}][YeuCauHuy:#{cancelId}]",
+                                    tx,
+                                    ct);
+
+                                if (!cancelResult.Success)
+                                    return cancelResult.ErrorResult!;
+
+                                if (cancelResult.Refunded && booking.HoSoHocSinh != null && booking.HoSoHocSinh.MaNguoiDung > 0)
+                                    affectedStudentRefunds.Add((booking.HoSoHocSinh.MaNguoiDung, booking.MaDatLich, booking.GiaTien));
+                            }
+
+                            var openSlots = await db.LichRanhGiaoViens
+                                .Where(s => s.MaHoSoGiaoVien == teacherProfileId && s.TrangThai == TrangThaiLichRanh.Trong)
+                                .ToListAsync(ct);
+                            foreach (var slot in openSlots)
+                            {
+                                slot.TrangThai = TrangThaiLichRanh.DaHuy;
+                                if (!db.Database.IsRelational())
+                                    slot.RowVersion = Guid.NewGuid().ToByteArray();
+                            }
+                        }
+
+                        if (targetUser.HoSoHocSinh != null)
+                        {
+                            var studentProfileId = targetUser.HoSoHocSinh.MaHoSoHocSinh;
+                            const string studentCancelReason = "Tài khoản học sinh bị khóa do vi phạm cộng đồng.";
+
+                            var studentBookings = await db.DatLichs
+                                .Include(d => d.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien)
+                                .Include(d => d.PhienHoc1V1)
+                                .Include(d => d.KhoanTamGiu)
+                                .Include(d => d.YeuCauHuyBuoi)
+                                .Where(d => d.MaHoSoHocSinh == studentProfileId
+                                            && d.TrangThai == TrangThaiDatLich.DaDat
+                                            && d.LichRanhGiaoVien != null
+                                            && d.LichRanhGiaoVien.ThoiGianBatDau > now
+                                            && (d.PhienHoc1V1 == null || !d.PhienHoc1V1.DaHoanThanhNghiemThu))
+                                .ToListAsync(ct);
+
+                            foreach (var booking in studentBookings)
+                            {
+                                var slot = booking.LichRanhGiaoVien;
+                                var session = booking.PhienHoc1V1;
+                                if (booking.TrangThai != TrangThaiDatLich.DaDat ||
+                                    slot == null ||
+                                    EnsureUtc(slot.ThoiGianBatDau) <= now ||
+                                    session?.DaHoanThanhNghiemThu == true)
+                                {
+                                    continue;
+                                }
+
+                                var cancelResult = await CancelAndRefundBookingForBanAsync(
+                                    booking,
+                                    adminUserId,
+                                    now,
+                                    studentCancelReason,
+                                    cancelId => $"Hoàn tiền do tài khoản học sinh bị khóa [DatLich:#{booking.MaDatLich}][YeuCauHuy:#{cancelId}]",
+                                    tx,
+                                    ct);
+
+                                if (!cancelResult.Success)
+                                    return cancelResult.ErrorResult!;
+
+                                var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
+                                if (teacherUserId > 0)
+                                    affectedTeacherCancellations.Add((teacherUserId, booking.MaDatLich));
+                            }
+                        }
+
+                        if (targetUser.TaiKhoan != null)
+                        {
+                            targetUser.TaiKhoan.TrangThai = false;
+                            targetUser.TaiKhoan.LyDoKhoa = truncatedLockReason;
+                        }
+
+                        var identityUser = await db.Users.FirstOrDefaultAsync(u => u.MaNguoiDung == targetUser.MaNguoiDung, ct);
+                        if (identityUser != null)
+                            identityUser.SecurityStamp = Guid.NewGuid().ToString();
+
+                        excerpt = $"{targetUser.HoTen} [Đã khóa]";
+                    }
+
+                    relatedPendingReports = await db.BaoCaoViPhams
+                        .Where(r => r.MaBaoCao != report.MaBaoCao
+                                    && r.LoaiDoiTuong == report.LoaiDoiTuong
+                                    && r.MaDoiTuong == report.MaDoiTuong
+                                    && r.TrangThai == TrangThaiBaoCao.ChoXuLy)
+                        .ToListAsync(ct);
+
+                    var syncNote = $"Đã xử lý đồng bộ theo báo cáo #{report.MaBaoCao}";
+                    foreach (var related in relatedPendingReports)
+                    {
+                        related.TrangThai = TrangThaiBaoCao.DaXuLy;
+                        related.DaXuLy = true;
+                        related.AdminXuLy = adminUserId;
+                        related.GhiChuXuLy = syncNote;
+                    }
+                }
+
+                report.TrangThai = request.HideContent ? TrangThaiBaoCao.DaXuLy : TrangThaiBaoCao.TuChoi;
+                report.DaXuLy = true;
+                report.AdminXuLy = adminUserId;
+                report.GhiChuXuLy = note;
+
+                await db.SaveChangesAsync(ct);
+                if (tx != null) await tx.CommitAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                if (tx != null) await tx.RollbackAsync(ct);
+                logger.LogError(ex, "Lỗi xử lý báo cáo vi phạm #{ReportId}", maBaoCao);
+                return Tv4ServiceResult<ReportDto>.Fail("Không thể xử lý báo cáo vi phạm lúc này.", 500);
+            }
+        }
+        finally
+        {
+            for (var i = acquiredBookingLocks.Count - 1; i >= 0; i--)
+                acquiredBookingLocks[i].Release();
         }
 
-        var targetLink = report.LoaiDoiTuong == "BaiDang"
+        var targetLink = report.LoaiDoiTuong == "BaiDang" && !request.HideContent
             ? $"/Student/Community/Details/{report.MaDoiTuong}"
             : "/Student/Community";
 
@@ -760,6 +791,15 @@ public sealed class CommunityService(
                 "Lịch học 1-1 đã được hủy và hoàn tiền 100%",
                 $"Lịch #{item.MaDatLich} đã bị hủy do tài khoản giáo viên bị khóa vì vi phạm. Số tiền {item.GiaTien:N0}đ đã được hoàn về ví của bạn.",
                 "/Student/Tutors?tab=bookings");
+        }
+
+        foreach (var item in affectedTeacherCancellations)
+        {
+            await SafeNotifyAsync(
+                item.TeacherUserId,
+                "Buổi dạy 1-1 đã bị hủy",
+                $"Buổi dạy 1-1 #{item.MaDatLich} đã bị hủy do tài khoản học sinh bị khóa vi phạm. Bạn có thể mở lại khung giờ rảnh mới nếu cần.",
+                "/Teacher/Schedule");
         }
 
         if (request.HideContent && targetAuthorId.HasValue && targetAuthorId.Value > 0)
@@ -803,5 +843,126 @@ public sealed class CommunityService(
             request.HideContent
                 ? (report.LoaiDoiTuong == "NguoiDung" ? "Đã khóa tài khoản vi phạm và hoàn tất báo cáo." : "Đã ẩn nội dung vi phạm và hoàn tất báo cáo.")
                 : "Đã bỏ qua báo cáo.");
+    }
+
+    private async Task<(bool Success, bool Refunded, Tv4ServiceResult<ReportDto>? ErrorResult)> CancelAndRefundBookingForBanAsync(
+        DatLich booking,
+        int adminUserId,
+        DateTime now,
+        string cancelReason,
+        Func<int, string> buildRefundDescription,
+        IDbContextTransaction? tx,
+        CancellationToken ct)
+    {
+        var existingCancel = booking.YeuCauHuyBuoi;
+        var prevCancelUser = existingCancel?.MaNguoiDungHuy ?? 0;
+        var prevCancelTime = existingCancel?.ThoiGianHuy ?? now;
+        var prevCancelReason = existingCancel?.LyDoHuy;
+        var prevRefundAmount = existingCancel?.SoTienDuocHoan ?? 0;
+        var prevDungHan = existingCancel?.DungHan ?? false;
+        var prevTrangThai = existingCancel?.TrangThai ?? TrangThaiYeuCauHuy.TuChoi;
+        var prevNguoiDuyet = existingCancel?.NguoiDuyet;
+        var prevDaDuyet = existingCancel?.DaDuyet ?? false;
+
+        YeuCauHuyBuoi yc;
+        if (existingCancel == null)
+        {
+            yc = new YeuCauHuyBuoi
+            {
+                MaDatLich = booking.MaDatLich,
+                MaNguoiDungHuy = adminUserId,
+                ThoiGianHuy = now,
+                LyDoHuy = cancelReason,
+                DungHan = true,
+                SoTienDuocHoan = booking.GiaTien,
+                TrangThai = TrangThaiYeuCauHuy.DaDuyet,
+                DaDuyet = true,
+                NguoiDuyet = adminUserId
+            };
+            db.YeuCauHuyBuois.Add(yc);
+        }
+        else
+        {
+            yc = existingCancel;
+            yc.MaNguoiDungHuy = adminUserId;
+            yc.ThoiGianHuy = now;
+            yc.LyDoHuy = cancelReason;
+            yc.DungHan = true;
+            yc.SoTienDuocHoan = booking.GiaTien;
+            yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
+            yc.DaDuyet = true;
+            yc.NguoiDuyet = adminUserId;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        bool refunded = false;
+        if (booking.KhoanTamGiu != null && !booking.KhoanTamGiu.DaGiaiPhong)
+        {
+            var refundRes = await walletService.HoanTienHuyLichAsync(
+                yc.MaYeuCauHuy,
+                booking.MaDatLich,
+                booking.GiaTien,
+                ct,
+                buildRefundDescription(yc.MaYeuCauHuy));
+
+            if (!refundRes.Success)
+            {
+                if (tx != null)
+                {
+                    await tx.RollbackAsync(ct);
+                }
+                else
+                {
+                    if (existingCancel == null)
+                    {
+                        db.YeuCauHuyBuois.Remove(yc);
+                    }
+                    else
+                    {
+                        yc.MaNguoiDungHuy = prevCancelUser;
+                        yc.ThoiGianHuy = prevCancelTime;
+                        yc.LyDoHuy = prevCancelReason;
+                        yc.SoTienDuocHoan = prevRefundAmount;
+                        yc.DungHan = prevDungHan;
+                        yc.TrangThai = prevTrangThai;
+                        yc.NguoiDuyet = prevNguoiDuyet;
+                        yc.DaDuyet = prevDaDuyet;
+                    }
+                    await db.SaveChangesAsync(ct);
+                }
+
+                return (false, false, Tv4ServiceResult<ReportDto>.Fail(
+                    $"Không thể hoàn tiền cho lịch học #{booking.MaDatLich}: {refundRes.Message}",
+                    409));
+            }
+
+            if (!await db.HoanTiens.AnyAsync(h => h.MaYeuCauHuy == yc.MaYeuCauHuy, ct))
+            {
+                db.HoanTiens.Add(new HoanTien
+                {
+                    MaYeuCauHuy = yc.MaYeuCauHuy,
+                    MaGiaoDichVi = refundRes.TransactionId,
+                    SoTienHoan = booking.GiaTien,
+                    NgayHoanTien = now,
+                    TrangThai = true
+                });
+            }
+
+            refunded = true;
+        }
+
+        booking.TrangThai = TrangThaiDatLich.DaHuy;
+        booking.NguoiHuy = adminUserId;
+        if (booking.LichRanhGiaoVien != null)
+        {
+            booking.LichRanhGiaoVien.TrangThai = TrangThaiLichRanh.DaHuy;
+            if (!db.Database.IsRelational())
+                booking.LichRanhGiaoVien.RowVersion = Guid.NewGuid().ToByteArray();
+        }
+        if (booking.PhienHoc1V1 != null)
+            booking.PhienHoc1V1.TrangThai = TrangThaiPhienHoc.VangMat;
+
+        return (true, refunded, null);
     }
 }

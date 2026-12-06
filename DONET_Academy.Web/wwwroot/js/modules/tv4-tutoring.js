@@ -233,6 +233,9 @@
 
     sendKeepAlive();
     if (keepAliveUrl) {
+      window.setTimeout(function () {
+        if (!window.__donetBypassLeaveGuard) sendKeepAlive();
+      }, 2500);
       window.setInterval(sendKeepAlive, 45000);
     }
 
@@ -307,6 +310,7 @@
     });
 
     document.addEventListener('submit', function (e) {
+      if (e.defaultPrevented) return;
       const form = e.target;
       if (!form || form.tagName !== 'FORM') return;
       if (form.hasAttribute('data-bypass-leave-guard')) {
@@ -346,9 +350,12 @@
     const statusUrl = roomContainer.getAttribute('data-status-url') || '';
     const initialSelfLeft = roomContainer.getAttribute('data-self-left') === 'true';
     const initialCompleted = roomContainer.getAttribute('data-is-completed') === 'true';
+    const initialTerminal = roomContainer.dataset.isTerminal === 'true' || initialCompleted;
+    const initialHasCancel = roomContainer.dataset.hasCancel === 'true';
+    const initialCancelStatus = roomContainer.dataset.cancelStatus || '';
     const isBeforeOpen = roomContainer.getAttribute('data-before-open') === 'true';
     const openJoinIso = roomContainer.getAttribute('data-open-join-utc') || '';
-    if (!sessionId || !statusUrl || initialCompleted) return;
+    if (!sessionId || !statusUrl || initialCompleted || (role === 'admin' && initialTerminal)) return;
 
     let reloading = false;
     let statusPollTimer = null;
@@ -358,9 +365,18 @@
     let partnerZeroSyncSent = false;
     let partnerCountdownTimer = null;
 
+    function stopAllTimers() {
+      if (statusPollTimer) {
+        window.clearInterval(statusPollTimer);
+        statusPollTimer = null;
+      }
+      stopPartnerCountdown();
+    }
+
     function navigateSelfRefresh() {
       if (reloading) return;
       reloading = true;
+      stopAllTimers();
       window.__donetBypassLeaveGuard = true;
       window.location.replace('/Classroom/Room/' + sessionId);
     }
@@ -552,11 +568,7 @@
           headers: { 'Accept': 'application/json' }
         });
         if (res.status === 401 || (res.redirected && (res.url || '').includes('/Account/Login'))) {
-          if (statusPollTimer) {
-            window.clearInterval(statusPollTimer);
-            statusPollTimer = null;
-          }
-          stopPartnerCountdown();
+          stopAllTimers();
           reloading = true;
           window.__donetBypassLeaveGuard = true;
           if (typeof window.showToast === 'function') {
@@ -567,10 +579,16 @@
           }, 1200);
           return;
         }
+        if (res.status === 403) {
+          stopAllTimers();
+          return;
+        }
         if (res.status === 400 || res.status === 404 || res.status === 409) {
-          if (role !== 'admin') {
-            navigateSelfRefresh();
+          if (role === 'admin') {
+            stopAllTimers();
+            return;
           }
+          navigateSelfRefresh();
           return;
         }
         if (!res.ok) return;
@@ -579,13 +597,25 @@
         const data = await res.json();
         if (!data || !data.ok) return;
 
+        const isTerminalNow = Boolean(data.daHoanThanhNghiemThu) ||
+          data.trangThai === 'VangMat' ||
+          data.trangThaiDatLich === 'DaHuy';
+        if (isTerminalNow && statusPollTimer) {
+          window.clearInterval(statusPollTimer);
+          statusPollTimer = null;
+        }
+
         const selfLeftNow = role === 'student'
           ? Boolean(data.hocSinhDaRoiPhong)
           : role === 'teacher'
             ? Boolean(data.giaoVienDaRoiPhong)
             : false;
 
-        if (role !== 'admin' && (Boolean(data.daHoanThanhNghiemThu) !== initialCompleted || selfLeftNow !== initialSelfLeft)) {
+        if ((role === 'student' || role === 'teacher') &&
+          (Boolean(data.daHoanThanhNghiemThu) !== initialCompleted ||
+            selfLeftNow !== initialSelfLeft ||
+            Boolean(data.daCoYeuCauHuy) !== initialHasCancel ||
+            (data.trangThaiYeuCauHuy || '') !== initialCancelStatus)) {
           navigateSelfRefresh();
           return;
         }
@@ -641,9 +671,31 @@
           if (completedEl) {
             completedEl.textContent = data.daHoanThanhNghiemThu ? 'Đã hoàn thành' : 'Chưa hoàn thành';
           }
-          if (data.daHoanThanhNghiemThu && statusPollTimer) {
-            window.clearInterval(statusPollTimer);
-            statusPollTimer = null;
+          const actualStartEl = document.getElementById('adminActualStart');
+          if (actualStartEl && data.batDauThucTeText) {
+            actualStartEl.textContent = data.batDauThucTeText;
+          }
+          const actualEndEl = document.getElementById('adminActualEnd');
+          if (actualEndEl && data.ketThucThucTeText) {
+            actualEndEl.textContent = data.ketThucThucTeText;
+          }
+          const notesEl = document.getElementById('adminSessionNotes');
+          if (notesEl) {
+            notesEl.textContent = (data.ghiChuBuoiHoc && String(data.ghiChuBuoiHoc).trim())
+              ? data.ghiChuBuoiHoc
+              : 'Chưa có ghi chú buổi học.';
+          }
+          const teacherLeaveTimeEl = document.getElementById('adminTeacherLeaveTime');
+          if (teacherLeaveTimeEl) {
+            const txt = data.thoiGianRoiPhongGiaoVienText || '';
+            teacherLeaveTimeEl.textContent = txt;
+            teacherLeaveTimeEl.classList.toggle('d-none', !txt);
+          }
+          const studentLeaveTimeEl = document.getElementById('adminStudentLeaveTime');
+          if (studentLeaveTimeEl) {
+            const txt = data.thoiGianRoiPhongHocSinhText || '';
+            studentLeaveTimeEl.textContent = txt;
+            studentLeaveTimeEl.classList.toggle('d-none', !txt);
           }
           return;
         }
@@ -670,6 +722,7 @@
       if (!match) return null;
 
       const year = parseInt(match[1], 10);
+      if (year < 1000) return null;
       const month = parseInt(match[2], 10);
       const day = parseInt(match[3], 10);
       const hour = parseInt(match[4], 10);

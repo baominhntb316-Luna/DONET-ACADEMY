@@ -13,7 +13,9 @@ public sealed record AdminModerationVm(
     List<ReportDto> Reports,
     string ActiveTab,
     string? CancelStatus,
-    string? ReportStatus);
+    string? ReportStatus,
+    int PendingCancelCount = 0,
+    int PendingReportCount = 0);
 
 /// <summary>
 /// TV4 (Minh) — Trung tâm Admin duyệt Hủy buổi, cấu hình Chính sách hủy &amp; Kiểm duyệt Báo cáo vi phạm (Frontend BFF).
@@ -23,18 +25,52 @@ public sealed class ModerationController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(string? cancelStatus, string? reportStatus, string tab = "cancellations")
     {
-        var cQuery = string.IsNullOrWhiteSpace(cancelStatus) ? "" : $"?status={Uri.EscapeDataString(cancelStatus)}";
-        var rQuery = string.IsNullOrWhiteSpace(reportStatus) ? "" : $"?status={Uri.EscapeDataString(reportStatus)}";
+        var trimmedCancelStatus = string.IsNullOrWhiteSpace(cancelStatus) ? null : cancelStatus.Trim();
+        var trimmedReportStatus = string.IsNullOrWhiteSpace(reportStatus) ? null : reportStatus.Trim();
+
+        var cQuery = trimmedCancelStatus == null ? "" : $"?status={Uri.EscapeDataString(trimmedCancelStatus)}";
+        var rQuery = trimmedReportStatus == null ? "" : $"?status={Uri.EscapeDataString(trimmedReportStatus)}";
+
+        var needPendingCancelCall = trimmedCancelStatus != null
+            && !string.Equals(trimmedCancelStatus, "ChoDuyet", StringComparison.OrdinalIgnoreCase);
+        var needPendingReportCall = trimmedReportStatus != null
+            && !string.Equals(trimmedReportStatus, "ChoXuLy", StringComparison.OrdinalIgnoreCase);
 
         var cancelsTask = api.GetAsync<List<CancellationDto>>($"api/tutoring/cancellations/admin{cQuery}");
         var policyTask = api.GetAsync<CancelPolicyDto>("api/tutoring/cancellations/policy");
         var policyHistoryTask = api.GetAsync<List<CancelPolicyDto>>("api/tutoring/cancellations/admin/policies");
         var reportsTask = api.GetAsync<List<ReportDto>>($"api/moderation/reports{rQuery}");
-        await Task.WhenAll(cancelsTask, policyTask, policyHistoryTask, reportsTask);
+        var pendingCancelsTask = needPendingCancelCall
+            ? api.GetAsync<List<CancellationDto>>("api/tutoring/cancellations/admin?status=ChoDuyet")
+            : null;
+        var pendingReportsTask = needPendingReportCall
+            ? api.GetAsync<List<ReportDto>>("api/moderation/reports?status=ChoXuLy")
+            : null;
+
+        var tasks = new List<Task> { cancelsTask, policyTask, policyHistoryTask, reportsTask };
+        if (pendingCancelsTask != null) tasks.Add(pendingCancelsTask);
+        if (pendingReportsTask != null) tasks.Add(pendingReportsTask);
+        await Task.WhenAll(tasks);
 
         if (!cancelsTask.Result.Success) ViewData["Error"] = cancelsTask.Result.Error;
         else if (!reportsTask.Result.Success) ViewData["Error"] = reportsTask.Result.Error;
+        else if (!policyTask.Result.Success) ViewData["Error"] = policyTask.Result.Error;
         else if (!policyHistoryTask.Result.Success) ViewData["Error"] = policyHistoryTask.Result.Error;
+
+        var cancels = cancelsTask.Result.Success ? (cancelsTask.Result.Value ?? []) : [];
+        var reports = reportsTask.Result.Success ? (reportsTask.Result.Value ?? []) : [];
+
+        var pendingCancelCount = pendingCancelsTask != null
+            ? (pendingCancelsTask.Result.Success && pendingCancelsTask.Result.Value != null
+                ? pendingCancelsTask.Result.Value.Count(x => x.TrangThai == "ChoDuyet")
+                : 0)
+            : cancels.Count(x => x.TrangThai == "ChoDuyet");
+
+        var pendingReportCount = pendingReportsTask != null
+            ? (pendingReportsTask.Result.Success && pendingReportsTask.Result.Value != null
+                ? pendingReportsTask.Result.Value.Count(x => x.TrangThai == "ChoXuLy")
+                : 0)
+            : reports.Count(x => x.TrangThai == "ChoXuLy");
 
         var policy = policyTask.Result.Success && policyTask.Result.Value != null
             ? policyTask.Result.Value
@@ -47,13 +83,15 @@ public sealed class ModerationController(BackendApiClient api) : Controller
         ViewBag.PolicyHistory = policyHistory;
 
         var vm = new AdminModerationVm(
-            cancelsTask.Result.Success ? (cancelsTask.Result.Value ?? []) : [],
+            cancels,
             policy,
             policyHistory,
-            reportsTask.Result.Success ? (reportsTask.Result.Value ?? []) : [],
+            reports,
             string.Equals(tab, "reports", StringComparison.OrdinalIgnoreCase) ? "reports" : "cancellations",
-            cancelStatus,
-            reportStatus);
+            trimmedCancelStatus,
+            trimmedReportStatus,
+            pendingCancelCount,
+            pendingReportCount);
 
         return View(vm);
     }

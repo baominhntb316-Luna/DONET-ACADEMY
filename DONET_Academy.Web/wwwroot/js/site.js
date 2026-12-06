@@ -234,8 +234,15 @@ document.addEventListener('DOMContentLoaded', function () {
   const speechBubble = document.getElementById('mascotBubble');
 
   // Kiểm tra cờ đã tương tác hoặc đã đăng nhập trong session
-  const isInteracted = sessionStorage.getItem('mascot_interacted') === 'true';
-  const isUserLogged = sessionStorage.getItem('mascot_user_logged') === 'true';
+  let isInteracted = false;
+  let isUserLogged = false;
+  try {
+    isInteracted = sessionStorage.getItem('mascot_interacted') === 'true';
+    isUserLogged = sessionStorage.getItem('mascot_user_logged') === 'true';
+  } catch {
+    isInteracted = false;
+    isUserLogged = false;
+  }
 
   if (speechBubble) {
     if (isInteracted || isUserLogged) {
@@ -274,7 +281,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // Bong bóng lời nhắc tắt hoàn toàn không hiện lại
     mascotTrigger.addEventListener('click', (e) => {
       e.stopPropagation();
-      sessionStorage.setItem('mascot_interacted', 'true');
+      try {
+        sessionStorage.setItem('mascot_interacted', 'true');
+      } catch {
+        // Trình duyệt chặn storage
+      }
       if (speechBubble) speechBubble.classList.add('bubble-hidden');
 
       authCapsule.classList.toggle('is-docked');

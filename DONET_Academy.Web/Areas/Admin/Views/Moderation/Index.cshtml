@@ -2,8 +2,8 @@
 @using System.Globalization
 @{
     ViewData["Title"] = "Kiểm Duyệt & Chính Sách Hủy Buổi";
-    var pendingCancels = Model.Cancellations.Count(x => x.TrangThai == "ChoDuyet");
-    var pendingReports = Model.Reports.Count(x => x.TrangThai == "ChoXuLy");
+    var pendingCancels = Model.PendingCancelCount;
+    var pendingReports = Model.PendingReportCount;
     var policyPctStr = Math.Round(Model.ActivePolicy.TiLeHoanTien * 100, 1).ToString("0.##", CultureInfo.InvariantCulture);
 
     string CancelFilterHref(string? status)
@@ -335,6 +335,7 @@
                                     <th>ĐỐI TƯỢNG</th>
                                     <th>TRÍCH DẪN NỘI DUNG</th>
                                     <th>NGƯỜI BÁO CÁO &amp; LÝ DO</th>
+                                    <th>THỜI GIAN TẠO</th>
                                     <th>TRẠNG THÁI</th>
                                     <th class="text-end">XỬ LÝ</th>
                                 </tr>
@@ -357,6 +358,7 @@
                                             <div class="fw-semibold">@r.TenNguoiBaoCao</div>
                                             <div class="text-muted">@r.LyDo</div>
                                         </td>
+                                        <td class="small text-muted text-nowrap">@DisplayFormatHelper.FormatVnDateTime(r.NgayTao)</td>
                                         <td><span class="badge @badge">@DisplayFormatHelper.StatusText(r.TrangThai)</span></td>
                                         <td class="text-end">
                                             @if (r.TrangThai == "ChoXuLy")

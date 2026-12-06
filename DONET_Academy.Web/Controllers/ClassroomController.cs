@@ -139,8 +139,10 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             gioVaoGiaoVienText = s.GioVaoGiaoVien.HasValue ? $"Đã vào {DisplayFormatHelper.FormatVnTimePeriodSeconds(s.GioVaoGiaoVien.Value)}" : "Chưa điểm danh",
             hocSinhDaRoiPhong = s.HocSinhDaRoiPhong,
             thoiGianRoiPhongHocSinh = s.ThoiGianRoiPhongHocSinh,
+            thoiGianRoiPhongHocSinhText = s.ThoiGianRoiPhongHocSinh.HasValue ? $"Rời lúc {DisplayFormatHelper.FormatVnTimePeriod(s.ThoiGianRoiPhongHocSinh.Value)}" : "",
             giaoVienDaRoiPhong = s.GiaoVienDaRoiPhong,
             thoiGianRoiPhongGiaoVien = s.ThoiGianRoiPhongGiaoVien,
+            thoiGianRoiPhongGiaoVienText = s.ThoiGianRoiPhongGiaoVien.HasValue ? $"Rời lúc {DisplayFormatHelper.FormatVnTimePeriod(s.ThoiGianRoiPhongGiaoVien.Value)}" : "",
             hocSinhTamMatKetNoi = s.HocSinhTamMatKetNoi,
             giaoVienTamMatKetNoi = s.GiaoVienTamMatKetNoi,
             batDauThucTeText = s.BatDauThucTe.HasValue ? DisplayFormatHelper.FormatVnDateTime(s.BatDauThucTe.Value) : "—",
@@ -155,8 +157,18 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         if (!res.Success)
         {
             TempData["Error"] = res.Error;
+            return RedirectToAction(nameof(Room), new { id });
         }
-        else if (User.IsInRole(Tv1Roles.Teacher))
+
+        if (res.Value != null &&
+            ((User.IsInRole(Tv1Roles.Student) && !res.Value.GioVaoHocSinh.HasValue) ||
+             (User.IsInRole(Tv1Roles.Teacher) && !res.Value.GioVaoGiaoVien.HasValue)))
+        {
+            TempData["Success"] = "Bạn đã rời phòng chờ trước giờ bắt đầu. Hãy vào lại trước giờ học để điểm danh.";
+            return RedirectByRole();
+        }
+
+        if (User.IsInRole(Tv1Roles.Teacher))
         {
             TempData["Success"] = "Bạn đã tạm rời khỏi phòng dạy. Vui lòng vào lại trong vòng 30 phút; nếu quá hạn hệ thống sẽ tự đóng ca và hoàn tiền cho học sinh theo quy định vi phạm (100% nếu chưa qua 50% thời lượng, 60% nếu đã qua/đủ 50%).";
         }

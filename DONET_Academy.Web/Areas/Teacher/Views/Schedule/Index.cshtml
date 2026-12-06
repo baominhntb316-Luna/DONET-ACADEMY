@@ -10,7 +10,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Quản Lý Lịch Rảnh Dạy 1-1</h2>
-            <p class="text-muted mb-0">Mở khung giờ dạy cho các môn đã được Admin xác minh. Mỗi khung giờ chỉ nhận một học sinh đặt lịch.</p>
+            <p class="text-muted mb-0">Mở khung giờ dạy cho các môn đã được Quản trị viên xác minh. Mỗi khung giờ chỉ nhận một học sinh đặt lịch.</p>
         </div>
         @if (Model.ApprovedSubjects.Count > 0)
         {
@@ -19,7 +19,7 @@
         else
         {
             <span class="badge bg-warning-subtle text-dark border border-warning px-3 py-2 rounded-pill">
-                Hồ sơ hoặc môn dạy của bạn đang chờ Admin phê duyệt
+                Hồ sơ hoặc môn dạy của bạn đang chờ Quản trị viên phê duyệt
             </span>
         }
     </div>
@@ -52,38 +52,45 @@
                     <tbody>
                         @foreach (var s in Model.Slots)
                         {
-                            var badgeClass = s.TrangThai switch
-                            {
-                                "Trong" => "bg-success-subtle text-success border border-success-subtle",
-                                "DaDat" => "bg-warning-subtle text-dark border border-warning",
-                                "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
-                                "HoanThanh" => "bg-info-subtle text-dark border",
-                                _ => "bg-secondary-subtle text-secondary border"
-                            };
+                            var isExpiredEmpty = s.TrangThai == "Trong" && DateTime.SpecifyKind(s.ThoiGianBatDau, DateTimeKind.Utc) <= DateTime.UtcNow;
+                            var badgeClass = isExpiredEmpty
+                                ? "bg-secondary-subtle text-secondary border"
+                                : s.TrangThai switch
+                                {
+                                    "Trong" => "bg-success-subtle text-success border border-success-subtle",
+                                    "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                    "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                    "HoanThanh" => "bg-info-subtle text-dark border",
+                                    _ => "bg-secondary-subtle text-secondary border"
+                                };
+                            var statusText = isExpiredEmpty ? "Đã quá giờ" : DisplayFormatHelper.StatusText(s.TrangThai);
                             <tr>
                                 <td class="small fw-semibold">#LR-@s.MaLichRanh</td>
                                 <td class="fw-bold">@s.TenMonHoc</td>
                                 <td class="small">@DisplayFormatHelper.FormatVnDateTime(s.ThoiGianBatDau)</td>
                                 <td class="small">@(s.ThoiGianBatDau.AddHours(7).Date == s.ThoiGianKetThuc.AddHours(7).Date ? DisplayFormatHelper.FormatVnTimePeriod(s.ThoiGianKetThuc) : DisplayFormatHelper.FormatVnDateTime(s.ThoiGianKetThuc))</td>
                                 <td class="fw-bold">@s.GiaTien.ToString("N0") đ</td>
-                                <td><span class="badge @badgeClass">@DisplayFormatHelper.StatusText(s.TrangThai)</span></td>
+                                <td><span class="badge @badgeClass">@statusText</span></td>
                                 <td class="small">@(string.IsNullOrWhiteSpace(s.TenHocSinhDat) ? "Chưa có" : s.TenHocSinhDat)</td>
                                 <td class="text-end">
                                     @if (s.TrangThai == "Trong")
                                     {
                                         <div class="d-inline-flex gap-2">
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-secondary rounded-pill px-3"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#editSlotModal"
-                                                    data-slot-id="@s.MaLichRanh"
-                                                    data-subject-id="@s.MaMonHoc"
-                                                    data-start-iso="@s.ThoiGianBatDau.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
-                                                    data-end-iso="@s.ThoiGianKetThuc.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
-                                                    data-price="@s.GiaTien.ToString("0")"
-                                                    data-rowversion="@s.RowVersionBase64">
-                                                Sửa
-                                            </button>
+                                            @if (!isExpiredEmpty)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editSlotModal"
+                                                        data-slot-id="@s.MaLichRanh"
+                                                        data-subject-id="@s.MaMonHoc"
+                                                        data-start-iso="@s.ThoiGianBatDau.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
+                                                        data-end-iso="@s.ThoiGianKetThuc.AddHours(7).ToString("yyyy-MM-ddTHH:mm")"
+                                                        data-price="@s.GiaTien.ToString("0")"
+                                                        data-rowversion="@s.RowVersionBase64">
+                                                    Sửa
+                                                </button>
+                                            }
                                             <form method="post" action="/Teacher/Schedule/Delete" class="d-inline" onsubmit="return confirm('Xác nhận xóa khung giờ trống #LR-@s.MaLichRanh?');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@s.MaLichRanh" />
@@ -116,7 +123,7 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
                     <h4 class="fw-bold mb-0">Mở Ca Dạy 1-1 Mới</h4>
-                    <p class="text-muted small mb-0">Chỉ hiển thị các môn học đã được Admin xác minh cho hồ sơ của bạn.</p>
+                    <p class="text-muted small mb-0">Chỉ hiển thị các môn học đã được Quản trị viên xác minh cho hồ sơ của bạn.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>

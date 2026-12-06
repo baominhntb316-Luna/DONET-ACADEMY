@@ -27,14 +27,21 @@
         <div class="row g-4">
             @foreach (var p in Model)
             {
+                var startUtc = DateTime.SpecifyKind(p.ThoiGianBatDau, DateTimeKind.Utc);
+                var endUtc = DateTime.SpecifyKind(p.ThoiGianKetThuc, DateTimeKind.Utc);
+                var isBeforeOpen = DateTime.UtcNow < startUtc.AddMinutes(-15);
+                var canTeacherCancel = DateTime.UtcNow < endUtc;
+                var isClosedAbsent = !p.DaHoanThanhNghiemThu && p.TrangThai == "VangMat";
                 var statusBadge = p.DaHoanThanhNghiemThu
                     ? "bg-success-subtle text-success border border-success-subtle"
-                    : p.TrangThai == "DangDienRa"
-                        ? "bg-primary-subtle text-primary border border-primary-subtle"
-                        : "bg-warning-subtle text-dark border border-warning";
+                    : p.TrangThai == "VangMat"
+                        ? "bg-secondary-subtle text-secondary border"
+                        : p.TrangThai == "DangDienRa"
+                            ? "bg-primary-subtle text-primary border border-primary-subtle"
+                            : "bg-warning-subtle text-dark border border-warning";
                 <div class="col-md-6">
                     <div class="card-donet h-100 d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                             <div>
                                 <div class="small text-muted">Mã phòng: <code>@p.MaPhong</code> · Lịch #@p.MaDatLich</div>
                                 <h5 class="fw-bold mb-0 mt-1">@p.TenMonHoc</h5>
@@ -48,7 +55,18 @@
                             <div>Học phí buổi: <strong class="text-dark">@p.GiaTien.ToString("N0") đ</strong></div>
                             <div>
                                 Phòng trực tuyến:
-                                <a href="/Classroom/Room/@p.MaPhienHoc" class="fw-semibold">Phòng 1-1 DONET (@p.MaPhong)</a>
+                                @if (p.DaHoanThanhNghiemThu)
+                                {
+                                    <a href="/Classroom/Room/@p.MaPhienHoc" class="fw-semibold">Xem tóm tắt buổi dạy (@p.MaPhong)</a>
+                                }
+                                else
+                                {
+                                    <span class="fw-semibold text-dark">Phòng 1-1 DONET (@p.MaPhong)</span>
+                                    @if (!isClosedAbsent && isBeforeOpen)
+                                    {
+                                        <span> · Mở phòng trước 15 phút</span>
+                                    }
+                                }
                             </div>
                             @if (p.GioVaoGiaoVien.HasValue || p.GioVaoHocSinh.HasValue)
                             {
@@ -65,10 +83,18 @@
                         </div>
 
                         <div class="mt-auto pt-3 border-top d-flex flex-wrap gap-2 justify-content-end align-items-center">
-                            @if (!p.DaHoanThanhNghiemThu)
+                            @if (p.DaHoanThanhNghiemThu)
+                            {
+                                <span class="small text-success fw-semibold">Đã chuyển học phí vào ví thành công</span>
+                            }
+                            else if (isClosedAbsent)
+                            {
+                                <a href="/Classroom/Room/@p.MaPhienHoc" class="btn-outline-donet py-1 px-3 small text-decoration-none">Xem chi tiết phiên</a>
+                            }
+                            else
                             {
                                 var duration = p.ThoiGianKetThuc - p.ThoiGianBatDau;
-                                var unlockUtc = DateTime.SpecifyKind(p.ThoiGianBatDau, DateTimeKind.Utc) + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96));
+                                var unlockUtc = startUtc + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96));
                                 var hasPendingCancel = p.DaCoYeuCauHuy && p.TrangThaiYeuCauHuy == "ChoDuyet";
                                 var canComplete = DateTime.UtcNow >= unlockUtc && p.GioVaoGiaoVien.HasValue && !p.GiaoVienDaRoiPhong && !hasPendingCancel;
 
@@ -82,15 +108,18 @@
                                 }
                                 else
                                 {
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-danger rounded-pill px-3"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#cancelTeacherModal"
-                                            data-booking-id="@p.MaDatLich"
-                                            data-subject="@p.TenMonHoc"
-                                            data-student="@p.TenHocSinh">
-                                        Hủy buổi dạy (Hoàn 100%)
-                                    </button>
+                                    @if (canTeacherCancel)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#cancelTeacherModal"
+                                                data-booking-id="@p.MaDatLich"
+                                                data-subject="@p.TenMonHoc"
+                                                data-student="@p.TenHocSinh">
+                                            Hủy buổi dạy (Hoàn 100%)
+                                        </button>
+                                    }
 
                                     @if (canComplete)
                                     {
@@ -118,10 +147,6 @@
                                         </span>
                                     }
                                 }
-                            }
-                            else
-                            {
-                                <span class="small text-success fw-semibold">Đã chuyển học phí vào ví thành công</span>
                             }
                         </div>
                     </div>

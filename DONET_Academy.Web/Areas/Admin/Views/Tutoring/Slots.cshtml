@@ -2,6 +2,9 @@
 @{
     ViewData["Title"] = "Lịch Rảnh & Đặt Lịch 1-1";
     var resetHref = $"/Admin/Tutoring/Slots?tab={Model.ActiveTab}";
+    var slotStatuses = new[] { "Trong", "DaDat", "DangHoc", "HoanThanh", "DaHuy" };
+    var bookingStatuses = new[] { "ChoXacNhan", "DaDat", "DangDienRa", "HoanThanh", "DaHuy" };
+    var activeStatuses = Model.ActiveTab == "bookings" ? bookingStatuses : slotStatuses;
 }
 
 <style>
@@ -47,7 +50,7 @@
     <div class="card-donet mb-4">
         <form method="get" action="/Admin/Tutoring/Slots" class="row g-3 align-items-end">
             <input type="hidden" name="tab" id="tutoringSlotsTabInput" value="@Model.ActiveTab" />
-            <div class="col-md-3">
+            <div class="col-lg-3 col-md-6">
                 <label class="form-label small fw-bold" for="filterTeacher">Giáo viên</label>
                 <select id="filterTeacher" name="teacherId" class="form-select input-apple">
                     <option value="">Tất cả giáo viên</option>
@@ -57,7 +60,7 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-3 col-md-6">
                 <label class="form-label small fw-bold" for="filterSubject">Môn học</label>
                 <select id="filterSubject" name="subjectId" class="form-select input-apple">
                     <option value="">Tất cả môn học</option>
@@ -67,36 +70,27 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-4">
                 <label class="form-label small fw-bold" for="filterStatus">Trạng thái</label>
                 <select id="filterStatus" name="status" class="form-select input-apple">
                     <option value="">Tất cả trạng thái</option>
-                    <optgroup label="Chung">
-                        <option value="DaDat" selected="@(Model.Status == "DaDat")">@DisplayFormatHelper.StatusText("DaDat")</option>
-                        <option value="HoanThanh" selected="@(Model.Status == "HoanThanh")">@DisplayFormatHelper.StatusText("HoanThanh")</option>
-                        <option value="DaHuy" selected="@(Model.Status == "DaHuy")">@DisplayFormatHelper.StatusText("DaHuy")</option>
-                    </optgroup>
-                    <optgroup label="Lịch rảnh giáo viên">
-                        <option value="Trong" selected="@(Model.Status == "Trong")">@DisplayFormatHelper.StatusText("Trong")</option>
-                        <option value="DangHoc" selected="@(Model.Status == "DangHoc")">@DisplayFormatHelper.StatusText("DangHoc")</option>
-                    </optgroup>
-                    <optgroup label="Lịch đã đặt">
-                        <option value="ChoXacNhan" selected="@(Model.Status == "ChoXacNhan")">@DisplayFormatHelper.StatusText("ChoXacNhan")</option>
-                        <option value="DangDienRa" selected="@(Model.Status == "DangDienRa")">@DisplayFormatHelper.StatusText("DangDienRa")</option>
-                    </optgroup>
+                    @foreach (var st in activeStatuses)
+                    {
+                        <option value="@st" selected="@(Model.Status == st)">@DisplayFormatHelper.StatusText(st)</option>
+                    }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-4">
                 <label class="form-label small fw-bold" for="filterFromDate">Từ ngày</label>
                 <input type="date" id="filterFromDate" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-4">
                 <label class="form-label small fw-bold" for="filterToDate">Đến ngày</label>
                 <input type="date" id="filterToDate" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" class="form-control input-apple" />
             </div>
-            <div class="col-md-1 d-flex flex-column gap-2">
-                <button type="submit" class="btn-donet py-2 px-3 w-100">Lọc</button>
-                <a href="@resetHref" id="tutoringSlotsResetLink" class="btn-outline-donet py-1 px-2 small text-center text-decoration-none">Đặt lại</a>
+            <div class="col-12 d-flex flex-wrap gap-2 justify-content-end">
+                <button type="submit" class="btn-donet py-2 px-4">Lọc</button>
+                <a href="@resetHref" id="tutoringSlotsResetLink" class="btn-outline-donet py-2 px-3 text-decoration-none">Đặt lại</a>
             </div>
         </form>
     </div>
@@ -264,7 +258,7 @@
                                             {
                                                 <div class="d-inline-flex flex-wrap justify-content-end gap-2">
                                                     <a href="/Classroom/Room/@b.MaPhienHoc.Value" class="btn btn-sm btn-outline-donet py-1 px-3 text-nowrap text-decoration-none">
-                                                        Mở phòng học
+                                                        Giám sát phòng
                                                     </a>
                                                     <a href="/Admin/Tutoring/Sessions?maDatLich=@b.MaDatLich" class="btn btn-sm btn-outline-secondary rounded-pill px-3 text-nowrap text-decoration-none">
                                                         Xem phiên #@b.MaPhienHoc.Value
@@ -292,11 +286,43 @@
         (function () {
             var tabInput = document.getElementById('tutoringSlotsTabInput');
             var resetLink = document.getElementById('tutoringSlotsResetLink');
+            var statusSelect = document.getElementById('filterStatus');
+            var statusMap = {
+                slots: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(slotStatuses.Select(st => new { value = st, label = DisplayFormatHelper.StatusText(st) }))),
+                bookings: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(bookingStatuses.Select(st => new { value = st, label = DisplayFormatHelper.StatusText(st) })))
+            };
+
+            function rebuildStatusOptions(tabKey) {
+                if (!statusSelect) return;
+                var list = statusMap[tabKey] || statusMap.slots;
+                var prevVal = statusSelect.value || '';
+                while (statusSelect.firstChild) statusSelect.removeChild(statusSelect.firstChild);
+
+                var defaultOpt = document.createElement('option');
+                defaultOpt.value = '';
+                defaultOpt.textContent = 'Tất cả trạng thái';
+                statusSelect.appendChild(defaultOpt);
+
+                var matched = false;
+                list.forEach(function (item) {
+                    var opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.textContent = item.label;
+                    if (item.value === prevVal) {
+                        opt.selected = true;
+                        matched = true;
+                    }
+                    statusSelect.appendChild(opt);
+                });
+                if (!matched) statusSelect.value = '';
+            }
+
             document.querySelectorAll('#tutoringSlotsTabs button[data-bs-toggle="pill"]').forEach(function (btn) {
                 btn.addEventListener('shown.bs.tab', function () {
                     var val = btn.getAttribute('data-tab-value') || 'slots';
                     if (tabInput) tabInput.value = val;
                     if (resetLink) resetLink.href = '/Admin/Tutoring/Slots?tab=' + encodeURIComponent(val);
+                    rebuildStatusOptions(val);
                 });
             });
         })();

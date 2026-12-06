@@ -20,11 +20,11 @@
 
     <div class="card-donet mb-4">
         <form method="get" action="/Admin/Tutoring/Reviews" class="row g-3 align-items-end">
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterReviewBooking">Mã buổi đặt</label>
                 <input type="number" id="filterReviewBooking" name="maDatLich" value="@Model.MaDatLich" min="1" class="form-control input-apple" placeholder="Ví dụ: 15" />
             </div>
-            <div class="col-md-4">
+            <div class="col-lg-3 col-md-6">
                 <label class="form-label small fw-bold" for="filterReviewTeacher">Giáo viên</label>
                 <select id="filterReviewTeacher" name="teacherId" class="form-select input-apple">
                     <option value="">Tất cả giáo viên</option>
@@ -34,7 +34,7 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterMinStars">Số sao từ</label>
                 <select id="filterMinStars" name="minStars" class="form-select input-apple">
                     <option value="">Không giới hạn</option>
@@ -44,7 +44,7 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <label class="form-label small fw-bold" for="filterMaxStars">Đến</label>
                 <select id="filterMaxStars" name="maxStars" class="form-select input-apple">
                     <option value="">Không giới hạn</option>
@@ -54,8 +54,8 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2 d-flex gap-2">
-                <button type="submit" class="btn-donet flex-grow-1 py-2">Lọc</button>
+            <div class="col-lg-3 col-md-12 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn-donet flex-grow-1 py-2 px-3">Lọc</button>
                 <a href="/Admin/Tutoring/Reviews" class="btn-outline-donet py-2 px-3 text-decoration-none">Đặt lại</a>
             </div>
         </form>
@@ -72,7 +72,7 @@
     else
     {
         <div class="card-donet">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Danh Sách Đánh Giá (@Model.Reviews.Count)</h5>
                 <span class="small text-muted">
                     Điểm trung bình theo bộ lọc: <strong>@Model.Reviews.Average(x => x.SoSao).ToString("0.0") / 5</strong>
