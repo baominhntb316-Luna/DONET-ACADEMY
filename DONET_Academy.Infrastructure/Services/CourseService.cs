@@ -133,11 +133,11 @@ public sealed class CourseService(
         if (chiYeuThich) query = query.Where(k => favoriteCourseIds.Contains(k.MaKhoaHoc));
         if (monTrongToHop != null) query = query.Where(k => monTrongToHop.Contains(k.MaMonHoc));
 
-        // Tìm theo tên/mô tả khóa học.
+        // Tìm theo tên khóa học hoặc tên môn. Không tìm trong mô tả: "Hóa" sẽ khớp nhầm chữ "Khóa" có ở hầu hết mô tả.
         var tu = tuKhoa?.Trim();
         if (tu is { Length: > Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa];
         if (!string.IsNullOrEmpty(tu))
-            query = query.Where(k => k.TenKhoaHoc.Contains(tu) || (k.MoTa != null && k.MoTa.Contains(tu)));
+            query = query.Where(k => k.TenKhoaHoc.Contains(tu) || (k.MonHoc != null && k.MonHoc.TenMonHoc.Contains(tu)));
 
         // Sắp xếp: mặc định mới nhất; giá tăng/giảm; tên A–Z. Giá trị lạ → mới nhất.
         var sx = sapXep is "gia-tang" or "gia-giam" or "ten" ? sapXep : null;
