@@ -1,0 +1,6 @@
+@model DONET_Academy.Core.Contracts.WalletLedgerDto
+@{ ViewData["Title"] = "Chi tiết ví"; }
+<div class="container-fluid px-4"><h1>Ví #@Model.Wallet.MaViTien — @Model.Wallet.HoTen</h1><p>Khả dụng: @Model.Wallet.SoDuKhaDung.ToString("N0") · Đóng băng: @Model.Wallet.SoDuDongBang.ToString("N0")</p>
+<a asp-action="Index">Danh sách ví</a><h2>Giao dịch ví</h2><div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã</th><th>Thời gian</th><th>Loại</th><th>Số tiền</th><th>Trước</th><th>Sau</th><th>Trạng thái</th><th>Mô tả</th></tr></thead><tbody>
+@foreach (var x in Model.Ledger) { <tr><td><a asp-action="Transaction" asp-route-id="@x.MaGiaoDichVi">@x.MaGiaoDichVi</a></td><td>@x.NgayTao</td><td>@x.LoaiGiaoDich</td><td>@x.SoTien.ToString("N0")</td><td>@x.SoDuTruoc.ToString("N0")</td><td>@x.SoDuSau.ToString("N0")</td><td>@x.TrangThai</td><td>@x.MoTa</td></tr> }
+</tbody></table></div></div>

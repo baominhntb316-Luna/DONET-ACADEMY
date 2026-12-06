@@ -2017,3 +2017,26 @@ END;
 COMMIT;
 GO
 
+-- Nâng cấp tài chính TV5; các điều kiện cho phép chạy lại trên database hiện có.
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.ChinhSachHoaHong', N'HieuLucDen') IS NULL
+    ALTER TABLE dbo.ChinhSachHoaHong ADD HieuLucDen datetime2 NULL;
+
+IF COL_LENGTH(N'dbo.TaiKhoanNhanTien', N'ProviderToken') IS NULL
+    ALTER TABLE dbo.TaiKhoanNhanTien ADD ProviderToken nvarchar(250) NULL;
+
+IF COL_LENGTH(N'dbo.LenhRutTien', N'AdminXuLy') IS NULL
+    ALTER TABLE dbo.LenhRutTien ADD AdminXuLy int NULL;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE [name] = N'FK_LenhRutTien_NguoiDung_AdminXuLy'
+      AND [parent_object_id] = OBJECT_ID(N'dbo.LenhRutTien')
+)
+    ALTER TABLE dbo.LenhRutTien ADD CONSTRAINT FK_LenhRutTien_NguoiDung_AdminXuLy
+        FOREIGN KEY (AdminXuLy) REFERENCES dbo.NguoiDung(MaNguoiDung);
+
+COMMIT;
+GO
+

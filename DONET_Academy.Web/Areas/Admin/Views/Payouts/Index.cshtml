@@ -11,6 +11,19 @@
         </div>
     </div>
 
+    <form method="get" class="d-flex gap-2 align-items-end mb-3">
+    <div><label class="form-label" for="status">Trạng thái lệnh rút</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">Tất cả</option>
+            @foreach (var state in Enum.GetValues<DONET_Academy.Core.Enums.TrangThaiLenhRut>())
+            {
+                <option value="@((int)state)" selected="@(ViewBag.Status != null && (int)ViewBag.Status == (int)state)">@state</option>
+            }
+        </select>
+    </div>
+
+    <button class="btn btn-outline-secondary" type="submit">Lọc</button>
+</form>
     <div class="card-donet">
         <div class="table-responsive">
             <table class="table align-middle">
@@ -33,7 +46,7 @@
                             <td><strong>@p.HoSoGiaoVien?.NguoiDung?.HoTen</strong></td>
                             <td class="fw-bold text-danger">@p.SoTien.ToString("N0") đ</td>
                             <td>
-                                <div><strong>@p.TaiKhoanNhanTien?.TenNganHang</strong> — @p.TaiKhoanNhanTien?.SoTaiKhoan</div>
+                                <div><strong>@p.TaiKhoanNhanTien?.TenNganHang</strong> — @p.TaiKhoanNhanTien?.SoTaiKhoanAn</div>
                                 <span class="text-muted small">Chủ TK: @p.TaiKhoanNhanTien?.TenChuTaiKhoan (CN: @p.TaiKhoanNhanTien?.ChiNhanh)</span>
                             </td>
                             <td class="small text-muted">@p.NgayYeuCau.AddHours(7).ToString("dd/MM/yyyy HH:mm") (giờ VN)</td>
@@ -61,14 +74,14 @@
                                 }
                                 else
                                 {
-                                    <span class="small text-muted">@(p.NgayXuLy.HasValue ? p.NgayXuLy.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm") + " (giờ VN)" : p.GhiChu)</span>
+                                    <span class="small text-muted">@(p.NgayXuLy.HasValue ? p.NgayXuLy.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm") + " (giờ VN)" : p.GhiChu) — Admin #@(p.AdminXuLy?.ToString() ?? "không có dữ liệu")</span>
                                 }
                             </td>
                         </tr>
                     }
                     @if (!Model.Any())
                     {
-                        <tr><td colspan="7" class="text-center text-muted py-4">Hiện tại không có lệnh rút tiền nào đang chờ xử lý.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Không có lệnh rút tiền phù hợp.</td></tr>
                     }
                 </tbody>
             </table>

@@ -23,9 +23,12 @@ namespace DONET_Academy.Infrastructure.Services
             var now = DateTime.UtcNow.AddHours(7);
             int targetMonth = thang ?? now.Month;
             int targetYear = nam ?? now.Year;
+            if (targetMonth is < 1 or > 12 || targetYear is < 1 or > 9998)
+                throw new ArgumentOutOfRangeException(nameof(thang), "Tháng phải từ 1 đến 12; năm phải từ 1 đến 9998.");
 
-            var monthStartUtc = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
-            var monthEndUtc = monthStartUtc.AddMonths(1);
+            var localStart = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc);
+            var monthStartUtc = localStart == DateTime.MinValue ? DateTime.MinValue : localStart.AddHours(-7);
+            var monthEndUtc = localStart.AddMonths(1).AddHours(-7);
 
             var teacher = await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == maHoSoGiaoVien, ct);
             var wallet = teacher != null
@@ -64,7 +67,7 @@ namespace DONET_Academy.Infrastructure.Services
                 .ToListAsync(ct);
 
             var activePolicy = await _db.ChinhSachHoaHongs
-                .Where(c => c.HieuLuc)
+                .Where(c => c.HieuLuc && c.NgayApDung <= DateTime.UtcNow && (c.HieuLucDen == null || c.HieuLucDen > DateTime.UtcNow))
                 .OrderByDescending(c => c.NgayApDung)
                 .FirstOrDefaultAsync(ct);
 
@@ -102,9 +105,12 @@ namespace DONET_Academy.Infrastructure.Services
             var now = DateTime.UtcNow.AddHours(7);
             int targetMonth = thang ?? now.Month;
             int targetYear = nam ?? now.Year;
+            if (targetMonth is < 1 or > 12 || targetYear is < 1 or > 9998)
+                throw new ArgumentOutOfRangeException(nameof(thang), "Tháng phải từ 1 đến 12; năm phải từ 1 đến 9998.");
 
-            var monthStartUtc = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
-            var monthEndUtc = monthStartUtc.AddMonths(1);
+            var localStart = new DateTime(targetYear, targetMonth, 1, 0, 0, 0, DateTimeKind.Utc);
+            var monthStartUtc = localStart == DateTime.MinValue ? DateTime.MinValue : localStart.AddHours(-7);
+            var monthEndUtc = localStart.AddMonths(1).AddHours(-7);
 
             var ledgersInMonth = await _db.GiaoDichVis
                 .Where(g => g.TrangThai == TrangThaiGiaoDich.ThanhCong
@@ -129,6 +135,19 @@ namespace DONET_Academy.Infrastructure.Services
                 .Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanKhoaHoc || g.LoaiGiaoDich == LoaiGiaoDichVi.ThanhToanPremium)
                 .Sum(g => Math.Abs(g.SoTien));
 
+            var daily = Enumerable.Range(1, DateTime.DaysInMonth(targetYear, targetMonth)).Select(day =>
+            {
+                var date = new DateTime(targetYear, targetMonth, day);
+                var entries = ledgersInMonth.Where(g => g.NgayTao.AddHours(7).Date == date).ToList();
+                var splits = splitsInMonth.Where(s => s.NgayQuyetToan.AddHours(7).Date == date).ToList();
+                var sales = entries.Where(g => g.LoaiGiaoDich is LoaiGiaoDichVi.ThanhToanKhoaHoc or LoaiGiaoDichVi.ThanhToanPremium).Sum(g => Math.Abs(g.SoTien));
+                return new DailyRevenueDto(date,
+                    entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => Math.Abs(g.SoTien)),
+                    splits.Sum(s => s.TienSanNhan) + sales,
+                    entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => Math.Abs(g.SoTien)),
+                    entries.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.RutTien).Sum(g => Math.Abs(g.SoTien)));
+            }).ToList();
+
             return new AdminRevenueSummaryDto
             {
                 Thang = targetMonth,
@@ -136,10 +155,11 @@ namespace DONET_Academy.Infrastructure.Services
                 TongNapTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.NapTien).Sum(g => Math.Abs(g.SoTien)),
                 TongDoanhThuQuyetToan = splitsInMonth.Sum(s => s.TongTien) + courseAndPremiumRevenue,
                 TongPhiNenTang = splitsInMonth.Sum(s => s.TienSanNhan) + courseAndPremiumRevenue,
-                TongChiTraGiaoVien = splitsInMonth.Sum(s => s.TienGiaoVienNhan),
+                TongChiTraGiaoVien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.RutTien).Sum(g => Math.Abs(g.SoTien)),
                 TongHoanTien = ledgersInMonth.Where(g => g.LoaiGiaoDich == LoaiGiaoDichVi.HoanTienHuyLich).Sum(g => Math.Abs(g.SoTien)),
                 SoLenhRutChoDuyet = pendingPayouts.Count,
                 TongTienChoDuyetRut = pendingPayouts.Sum(p => p.SoTien),
+                BaoCaoTheoNgay = daily,
                 LichSuBaoCao = history
             };
         }

@@ -1,0 +1,6 @@
+@model List<DONET_Academy.Core.Contracts.WalletSummaryDto>
+@{ ViewData["Title"] = "Ví tiền"; }
+<div class="container-fluid px-4"><h1>Ví tiền</h1>
+<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Mã ví</th><th>Người dùng</th><th>Số dư khả dụng</th><th>Đóng băng</th><th>Cập nhật</th></tr></thead><tbody>
+@foreach (var x in Model) { <tr><td><a asp-action="Wallet" asp-route-id="@x.MaViTien">@x.MaViTien</a></td><td>@x.HoTen (#@x.MaNguoiDung)</td><td>@x.SoDuKhaDung.ToString("N0")</td><td>@x.SoDuDongBang.ToString("N0")</td><td>@x.NgayCapNhat</td></tr> }
+</tbody></table></div></div>

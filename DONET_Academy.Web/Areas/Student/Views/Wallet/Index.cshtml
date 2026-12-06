@@ -69,6 +69,16 @@
         </div>
     </div>
 
+    <div class="card-donet mb-4">
+        <h5 class="fw-bold mb-3">Giao dịch nạp tiền đang chờ</h5>
+        @foreach (var payment in (Model?.GiaoDichThanhToans ?? Enumerable.Empty<DONET_Academy.Core.Entities.GiaoDichThanhToan>()).Where(p => p.TrangThai == DONET_Academy.Core.Enums.TrangThaiGiaoDich.DangXuLy))
+        {
+            <div class="mb-2">@payment.MaGiaoDichNgoai — @payment.SoTien.ToString("N0") đ
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-code="@payment.MaGiaoDichNgoai" data-amount="@payment.SoTien.ToString(System.Globalization.CultureInfo.InvariantCulture)" onclick="resumeTopup(this)">Xem hướng dẫn</button>
+            </div>
+        }
+    </div>
+
     <!-- Transaction History -->
     <div class="card-donet">
         <h5 class="fw-bold mb-3">Lịch Sử Biến Động Số Dư (GiaoDichVi)</h5>
@@ -93,7 +103,7 @@
                                 || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.HoanTienHuyLich
                                 || gd.LoaiGiaoDich == DONET_Academy.Core.Enums.LoaiGiaoDichVi.QuyetToanDoanhThu;
                             <tr>
-                                <td>#GD-@gd.MaGiaoDichVi</td>
+                                <td><a href="/Student/Wallet/Transaction/@gd.MaGiaoDichVi">#GD-@gd.MaGiaoDichVi</a></td>
                                 <td>@(string.IsNullOrWhiteSpace(gd.MoTa) ? gd.LoaiGiaoDich.ToString() : gd.MoTa)</td>
                                 <td class="@(isCredit ? "text-success" : "text-danger") fw-bold">
                                     @(isCredit ? "+" : "-")@Math.Abs(gd.SoTien).ToString("N0") đ
@@ -135,31 +145,22 @@
                 <h4 class="fw-bold mb-0">Nạp Tiền Vào Ví DONET</h4>
                 <button type="button" class="btn-close-apple" data-bs-dismiss="modal" onclick="closeModal('topupModal')">✕</button>
             </div>
-            <p class="text-muted small mb-4">Cổng mô phỏng VietQR Sandbox (Development). Số dư sẽ được cộng trực tiếp vào ví sau khi xác thực webhook.</p>
-            
-            <div class="mb-3">
-                <label class="form-label small fw-bold">Chọn số tiền nạp:</label>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn-outline-donet flex-grow-1" onclick="selectTopup(100000, this)">100.000 đ</button>
-                    <button type="button" class="btn-outline-donet flex-grow-1" onclick="selectTopup(200000, this)">200.000 đ</button>
-                    <button type="button" class="btn-outline-donet flex-grow-1 active bg-warning text-dark" onclick="selectTopup(500000, this)">500.000 đ</button>
-                </div>
+            <div id="topupSelect">
+                <label for="topupAmount" class="form-label">Số tiền nạp (VNĐ)</label>
+                <input id="topupAmount" type="number" class="form-control mb-3" value="500000" min="10000" max="100000000" step="1" />
+                <button type="button" id="initTopup" onclick="initTopup()" class="btn-donet">Tạo giao dịch</button>
             </div>
-
-            <div class="text-center p-3 bg-light rounded-3 mb-4 border">
-                <div class="small text-muted mb-2">Quét mã VietQR để thanh toán:</div>
-                <div class="bg-white p-3 d-inline-block border rounded">
-                    <div style="width:160px; height:160px; background:#F2EFE9; display:flex; align-items:center; justify-content:center;" class="fw-bold text-muted small">
-                        [Mã VietQR Demo]
-                    </div>
-                </div>
-                <div class="small text-muted mt-2">Nội dung CK: <strong>DONET NAP 101</strong></div>
+            <div id="topupInstructions" hidden>
+                <p>Giao dịch đang chờ thanh toán.</p>
+                <p>Mã giao dịch: <strong id="topupCode"></strong></p>
+                <p>Số tiền: <strong id="topupSum"></strong> VNĐ</p>
+                <p>Nội dung chuyển khoản: <strong id="topupMemo"></strong></p>
+                @if (ViewBag.DemoEnabled == true)
+                {
+                    <button type="button" id="confirmTopup" onclick="confirmTopup()" class="btn-donet">Xác nhận thanh toán mô phỏng</button>
+                }
             </div>
-
-            <div class="d-flex gap-2">
-                <button type="button" class="btn-outline-donet flex-grow-1" data-bs-dismiss="modal" onclick="closeModal('topupModal')">Đóng</button>
-                <button type="button" onclick="executeTopup()" class="btn-donet flex-grow-1">Mô Phỏng Đã Nạp</button>
-            </div>
+            <button type="button" class="btn-outline-donet mt-3" onclick="closeModal('topupModal')">Đóng</button>
         </div>
     </div>
 </div>
@@ -167,49 +168,46 @@
 <div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
-        let selectedTopupAmount = 500000;
-        function selectTopup(amount, btn) {
-            selectedTopupAmount = amount;
-            document.querySelectorAll('#topupModal .btn-outline-donet').forEach(b => {
-                b.classList.remove('active', 'bg-warning', 'text-dark');
-            });
-            if (btn) {
-                btn.classList.add('active', 'bg-warning', 'text-dark');
-            }
+        let pendingTopup = null;
+        let topupBusy = false;
+        function showTopup(code, amount, memo) {
+            pendingTopup = { code, amount };
+            document.getElementById('topupCode').textContent = code;
+            document.getElementById('topupSum').textContent = amount;
+            document.getElementById('topupMemo').textContent = memo;
+            document.getElementById('topupSelect').hidden = true;
+            document.getElementById('topupInstructions').hidden = false;
         }
-        async function executeTopup() {
+        function resumeTopup(button) {
+            showTopup(button.dataset.code, button.dataset.amount, 'DONET NAP ' + button.dataset.code);
+            openModal('topupModal');
+        }
+        async function topupPost(url, data) {
+            const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value }, body: new URLSearchParams(data) });
+            return await response.json();
+        }
+        async function initTopup() {
+            if (topupBusy) return;
+            const button = document.getElementById('initTopup');
+            topupBusy = button.disabled = true;
             try {
-                const initRes = await fetch('/Student/Wallet/InitTopup', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
-                    body: new URLSearchParams({ amount: selectedTopupAmount })
-                });
-                const initData = await initRes.json();
-                if (!initData.success) {
-                    showToast(initData.message || 'Không thể tạo giao dịch nạp tiền.', 'danger');
-                    return;
-                }
-
-                const hookRes = await fetch('/Student/Wallet/SimulateWebhook', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
-                    body: new URLSearchParams({
-                        maGiaoDichCong: initData.maGiaoDichCong,
-                        amount: initData.soTien,
-                        idempotencyKey: initData.maGiaoDichCong
-                    })
-                });
-                const hookData = await hookRes.json();
-                closeModal('topupModal');
-                if (hookData.success) {
-                    showToast(hookData.message, 'success');
-                    setTimeout(() => location.reload(), 800);
-                } else {
-                    showToast(hookData.message || 'Xác thực webhook thất bại.', 'danger');
-                }
-            } catch (err) {
-                showToast('Lỗi kết nối máy chủ khi nạp tiền.', 'danger');
-            }
+                const data = await topupPost('/Student/Wallet/InitTopup', { amount: document.getElementById('topupAmount').value });
+                if (!data.success) { showToast(data.message || 'Không thể tạo giao dịch.', 'danger'); return; }
+                showTopup(data.maGiaoDichCong, data.soTien, data.noiDungChuyenKhoan);
+            } catch { showToast('Lỗi kết nối máy chủ.', 'danger'); }
+            finally { topupBusy = button.disabled = false; }
+        }
+        async function confirmTopup() {
+            if (topupBusy || !pendingTopup) return;
+            const button = document.getElementById('confirmTopup');
+            topupBusy = button.disabled = true;
+            try {
+                const data = await topupPost('/Student/Wallet/SimulateWebhook', { maGiaoDichCong: pendingTopup.code, amount: pendingTopup.amount });
+                if (!data.success) { showToast(data.message || 'Xác nhận thất bại.', 'danger'); return; }
+                showToast(data.message, 'success');
+                location.reload();
+            } catch { showToast('Lỗi kết nối máy chủ.', 'danger'); }
+            finally { topupBusy = button.disabled = false; }
         }
     </script>
 }

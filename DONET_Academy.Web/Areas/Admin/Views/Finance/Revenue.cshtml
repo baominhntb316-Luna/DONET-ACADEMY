@@ -1,0 +1,6 @@
+@model DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto
+@{ ViewData["Title"] = "Doanh thu"; }
+<div class="container-fluid px-4"><h1>Doanh thu</h1><form method="get" asp-action="Revenue" class="mb-3"><div asp-validation-summary="All" class="text-danger"></div><label for="thang">Tháng</label> <input id="thang" name="thang" type="number" min="1" max="12" value="@Context.Request.Query["thang"]" /> <label for="nam">Năm</label> <input id="nam" name="nam" type="number" min="1" max="9998" value="@Context.Request.Query["nam"]" /> <button class="btn btn-primary">Lọc</button></form>
+@if (Model != null) { <h2>Chi tiết tháng @Model.Thang/@Model.Nam</h2><div class="table-responsive"><table class="table table-striped"><thead><tr><th>Ngày</th><th>Nạp tiền</th><th>Phí nền tảng</th><th>Hoàn tiền</th><th>Chi trả giáo viên</th></tr></thead><tbody>
+@foreach (var x in Model.BaoCaoTheoNgay) { <tr><td>@x.Ngay.ToString("dd/MM/yyyy")</td><td>@x.TongNapTien.ToString("N0")</td><td>@x.TongPhiNenTang.ToString("N0")</td><td>@x.TongHoanTien.ToString("N0")</td><td>@x.TongChiTraGiaoVien.ToString("N0")</td></tr> }
+</tbody></table></div> }</div>
