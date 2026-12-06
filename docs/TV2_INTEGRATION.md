@@ -84,7 +84,7 @@ Kết quả: `{ traLoi, laTraLoiDuPhong, quota, monHoc }` — `monHoc` là môn 
 | GET | `courses/{id}/enrollments` | Học viên: giá đã chốt, ngày mua, tiến độ, lần học gần nhất |
 | POST | `courses/{id}/chapters` | Thêm chương (bỏ trống `thuTu` = cuối) |
 | PUT / DELETE | `chapters/{id}` | Sửa / xóa chương rỗng |
-| POST | `chapters/{id}/lessons` | Thêm bài (video phải `https://`; link YouTube tự đổi sang dạng nhúng) |
+| POST | `chapters/{id}/lessons` | Thêm bài (video: link `https://` — YouTube tự đổi sang dạng nhúng — hoặc MP4 có sẵn `/videos/practice/<tên>.mp4`) |
 | PUT / DELETE | `lessons/{id}` | Sửa / xóa bài chưa có học sinh học (→ 409) |
 | GET | `ai-usage?tuNgay=&denNgay=&q=` | Lượt hỏi AI theo học sinh theo ngày (mặc định hôm nay, tối đa 31 ngày) |
 

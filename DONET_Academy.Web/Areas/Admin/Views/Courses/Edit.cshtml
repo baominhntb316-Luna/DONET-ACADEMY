@@ -10,6 +10,13 @@
     var form = new SaveCourseRequest(Model.TenKhoaHoc, Model.MoTa, Model.MaMonHoc, Model.MaKhoiLop, Model.GiaTien, Model.HinhAnh);
 }
 
+<datalist id="practiceVideoList">
+    @foreach (var v in (ViewBag.PracticeVideos as List<string>) ?? new())
+    {
+        <option value="@v"></option>
+    }
+</datalist>
+
 <div class="container-donet-wide py-4">
     <a href="/Admin/Courses" class="text-muted small d-inline-block mb-2">&larr; Danh sách khóa học</a>
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">

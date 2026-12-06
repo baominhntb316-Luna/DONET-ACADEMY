@@ -21,8 +21,8 @@
         </div>
     </div>
     <div class="col-12">
-        <label class="form-label small fw-semibold mb-1">Link video (https — link YouTube thường sẽ tự đổi sang dạng nhúng)</label>
-        <input name="VideoUrl" class="form-control form-control-sm" value="@Model.VideoUrl" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." />
+        <label class="form-label small fw-semibold mb-1">Link video: link YouTube (tự đổi sang dạng nhúng) hoặc chọn video có sẵn /videos/practice/....mp4</label>
+        <input name="VideoUrl" class="form-control form-control-sm" value="@Model.VideoUrl" maxlength="500" list="practiceVideoList" placeholder="https://www.youtube.com/watch?v=... hoặc /videos/practice/dao-ham.mp4" />
     </div>
     <div class="col-12">
         <label class="form-label small fw-semibold mb-1">Nội dung / tóm tắt bài</label>

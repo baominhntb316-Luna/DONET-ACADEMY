@@ -154,8 +154,17 @@ public sealed class CombinationsController(Tv1ApiClient api) : Tv2AdminControlle
 
 /// <summary>Khóa học tri thức: tạo/sửa, chương, bài học, phát hành, theo dõi học viên.</summary>
 [Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]
-public sealed class CoursesController(Tv1ApiClient api) : Tv2AdminControllerBase(api)
+public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env) : Tv2AdminControllerBase(api)
 {
+    /// <summary>Video MP4 có sẵn trong wwwroot/videos/practice — gợi ý cho ô Link video của bài học.</summary>
+    private List<string> PracticeVideos()
+    {
+        var dir = Path.Combine(env.WebRootPath ?? "wwwroot", "videos", "practice");
+        return Directory.Exists(dir)
+            ? Directory.GetFiles(dir, "*.mp4").Select(f => "/videos/practice/" + Path.GetFileName(f)).Order().ToList()
+            : [];
+    }
+
     public async Task<IActionResult> Index()
     {
         var r = await Api.GetAsync<List<AdminCourseListItemDto>>("api/admin/academic/courses");
@@ -223,6 +232,7 @@ public sealed class CoursesController(Tv1ApiClient api) : Tv2AdminControllerBase
             return RedirectToAction(nameof(Index));
         }
         await LoadFormListsAsync();
+        ViewBag.PracticeVideos = PracticeVideos();
         return View(r.Value);
     }
 
