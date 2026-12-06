@@ -11,6 +11,10 @@ function Call([string]$method,[string]$path,$body=$null,[string]$token="",[int]$
   Write-Host "PASS $method $path -> $expect"
   if($res.Content){try{return $res.Content|ConvertFrom-Json}catch{return $res.Content}}
 }
+function ReviewVersion([int]$id) {
+    $rows=Call GET "/api/admin/teachers" $null $admin.accessToken
+    return ($rows | Where-Object id -eq $id).rowVersion ?? "initial"
+}
 # Requires PowerShell 7+ and a running Development backend.
 $admin=Call POST "/api/auth/login" @{username=$AdminEmail;password=$adminPassword;role="Admin"}
 $opts=Call GET "/api/profiles/options"
@@ -24,6 +28,8 @@ $student=Call POST "/api/auth/login" @{username=$studentEmail;password=$pass;rol
 $me=Call GET "/api/auth/me" $null $student.accessToken
 Call GET "/api/admin/users" $null $student.accessToken 403
 Call GET "/api/profiles/me" $null $student.accessToken
+Call PUT "/api/profiles/me" @{hoTen="Test";soDienThoai="abc";timezone="Asia/Ho_Chi_Minh"} $student.accessToken 400
+Call PUT "/api/profiles/me" @{hoTen="Test";soDienThoai="0901234567";timezone="Mars/Olympus"} $student.accessToken 400
 Call PUT "/api/profiles/me" @{hoTen="Updated Smoke Student";soDienThoai="0901234567";timezone="Asia/Ho_Chi_Minh"} $student.accessToken 204
 $profile=Call GET "/api/profiles/me" $null $student.accessToken
 if($profile.hoTen -ne "Updated Smoke Student"){throw "Profile update not persisted"}
@@ -31,7 +37,7 @@ Call POST "/api/auth/register" @{hoTen="Duplicate";email=$studentEmail;soDienTho
 Call POST "/api/auth/register" @{hoTen="Smoke Teacher";email=$teacherEmail;soDienThoai="0901234568";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
 $teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
 $teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
-Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;reason="Bo sung ho so";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=(ReviewVersion $teacherMe.maHoSoGiaoVien);approve=$false;reason="Bo sung ho so";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
 $rejected=Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
 if($rejected.status -ne "TuChoi" -or $rejected.canResubmit){throw "Rejected teacher status invalid"}
 Call POST "/api/profiles/teacher/resubmit" @{bangCapChungChi="New certificate";urlHoSo="https://example.test/new.pdf"} $teacher.accessToken 409
@@ -40,8 +46,16 @@ $teacherEmail="tv1-approved-$suffix@example.test"
 Call POST "/api/auth/register" @{hoTen="Approved Teacher";email=$teacherEmail;soDienThoai="0901234569";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
 $teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
 $teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
-Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$true} $admin.accessToken 204
 Call POST "/api/profiles/teacher/subjects" @{maMonHoc=$opts.subjects[1].id;trinhDo="Thac si";giaTienMoiGio=150000} $teacher.accessToken 201
+$beforeReview=ReviewVersion $teacherMe.maHoSoGiaoVien
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=(ReviewVersion $teacherMe.maHoSoGiaoVien);approve=$true} $admin.accessToken 204
+$pending=Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
+if ($pending.subjects.Count -ne 2 -or @($pending.subjects | Where-Object status -ne "ChoDuyet").Count -ne 0) { throw "Profile approval changed a subject decision" }
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=$beforeReview;approve=$false;revoke=$true;reason="Stale";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 409
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[0].id)/review" @{approve=$true} $admin.accessToken 204
+$reviewRows=Call GET "/api/admin/teachers" $null $admin.accessToken
+$otherSubject=($reviewRows | Where-Object id -eq $teacherMe.maHoSoGiaoVien).subjectReviews | Where-Object id -eq $opts.subjects[1].id
+if ($otherSubject.status -ne "ChoDuyet" -or $otherSubject.qualification -ne "Thac si") { throw "Second subject lost its independent decision or qualification" }
 Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$false} $admin.accessToken 204
 Call POST "/api/profiles/teacher/subjects" @{maMonHoc=$opts.subjects[1].id;trinhDo="Thac si updated";giaTienMoiGio=150000} $teacher.accessToken 204
 Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$true} $admin.accessToken 204
@@ -57,8 +71,8 @@ $allUsers=Call GET "/api/admin/users" $null $admin.accessToken
 if(($allUsers|Where-Object {$_.id -eq $teacherMe.maTaiKhoan}).role -ne "GiaoVien"){throw "Teacher role mismatch"}
 if(($allUsers|Where-Object {$_.email -eq $AdminEmail}).role -ne "Admin"){throw "Admin role mismatch"}
 Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/subjects/$($opts.subjects[1].id)/review" @{approve=$false;revoke=$true;reason="Can bo sung"} $admin.accessToken 204
-Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;reason="Stale reject";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 409
-Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{approve=$false;revoke=$true;reason="Thu hoi";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=(ReviewVersion $teacherMe.maHoSoGiaoVien);approve=$false;reason="Stale reject";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 409
+Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=(ReviewVersion $teacherMe.maHoSoGiaoVien);approve=$false;revoke=$true;reason="Thu hoi";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
 $revoked=Call GET "/api/profiles/teacher/status" $null $teacher.accessToken
 if($revoked.status -ne "TuChoi" -or $revoked.canResubmit){throw "Revoked teacher status incorrect"}
 Call PUT "/api/admin/settings" @{khoa="Announcement";giaTri="Smoke test";moTa="Demo"} $admin.accessToken 204
@@ -121,4 +135,28 @@ Call GET "/api/auth/me" $null $student.accessToken 401
 $student=Call POST "/api/auth/login" @{username=$studentEmail;password=$newPass;role="HocSinh"}
 Call POST "/api/auth/logout" $null $student.accessToken 204
 Call GET "/api/auth/me" $null $student.accessToken 401
+$accountPath="/api/admin/users/$($me.maTaiKhoan)"
+$details=Call GET $accountPath $null $admin.accessToken
+if ($details.emailConfirmed -ne $false -or $details.studentId -ne $me.maHoSoHocSinh) { throw "Wrong account detail" }
+Call PUT "$accountPath/role" @{role="GiaoVien";grant=$true;version=$details.sessionVersion} $admin.accessToken 204
+$asTeacher=Call POST "/api/auth/login" @{username=$studentEmail;password=$newPass;role="GiaoVien"}
+$teacherPortal=Call GET "/api/auth/me" $null $asTeacher.accessToken
+if ($teacherPortal.role -ne "GiaoVien" -or !$teacherPortal.maHoSoGiaoVien) { throw "Cannot use secondary teacher role" }
+Call GET "/api/profiles/study" $null $asTeacher.accessToken 403
+$details=Call GET $accountPath $null $admin.accessToken
+Call PUT "$accountPath/role" @{role="GiaoVien";grant=$false;version=$details.sessionVersion} $admin.accessToken 204
+Call GET "/api/auth/me" $null $asTeacher.accessToken 401
+$customRole="TroGiang"+$suffix.Substring(0,8)
+Call POST "/api/admin/roles" @{name=$customRole;description="Quyền bổ sung"} $admin.accessToken 201
+Call PUT "/api/admin/roles/$customRole" @{description="Trợ giảng"} $admin.accessToken 204
+$details=Call GET $accountPath $null $admin.accessToken
+Call PUT "$accountPath/role" @{role=$customRole;grant=$true;version=$details.sessionVersion} $admin.accessToken 204
+Call PUT "$accountPath/role" @{role="HocSinh";grant=$false;version=$details.sessionVersion} $admin.accessToken 409
+$details=Call GET $accountPath $null $admin.accessToken
+Call PUT "$accountPath/role" @{role="HocSinh";grant=$false;version=$details.sessionVersion} $admin.accessToken 409
+Call DELETE "/api/admin/roles/$customRole" $null $admin.accessToken 409
+Call PUT "$accountPath/role" @{role=$customRole;grant=$false;version=$details.sessionVersion} $admin.accessToken 204
+Call DELETE "/api/admin/roles/$customRole" $null $admin.accessToken 204
+Call DELETE "/api/admin/roles/Admin" $null $admin.accessToken 409
+Call PUT "/api/admin/settings" @{khoa="DemoTerm";giaTri="HK1";moTa="Học kỳ"} $admin.accessToken 204
 Write-Host "TV1 smoke checks completed (demo only)."

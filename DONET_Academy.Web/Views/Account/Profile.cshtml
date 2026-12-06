@@ -6,12 +6,19 @@
 @if(ViewBag.Learning is System.Text.Json.JsonElement learning && learning.TryGetProperty("xp", out var xp)) {
     <p>@xp.GetInt32() XP · @(learning.GetProperty("level").GetString() ?? "Chưa có cấp")</p>
 }
+@if (ViewBag.Study is StudyHistoryDto study)
+{
+    <p>@study.Grade · Chuỗi học hiện tại: <strong>@study.Streak ngày</strong></p>
+    <details><summary>Ngày đã học (@study.Days.Length)</summary>
+        <p>@string.Join(", ", study.Days.Select(day => day.ToString("dd/MM/yyyy")))</p>
+    </details>
+}
 @if(me != null){<p>@me.Email · @me.Role · Mã người dùng: @me.MaNguoiDung</p>}
 <form method="post" action="/Account/UpdateProfile">@Html.AntiForgeryToken()
 <label>Họ tên</label><input class="form-control mb-2" name="HoTen" value="@Model.HoTen" required maxlength="150" />
-<label>Số điện thoại</label><input class="form-control mb-2" name="SoDienThoai" value="@Model.SoDienThoai" maxlength="20" />
+<label>Số điện thoại</label><input class="form-control mb-2" type="tel" name="SoDienThoai" value="@Model.SoDienThoai" maxlength="20" />
 <label>Địa chỉ</label><input class="form-control mb-2" name="DiaChi" value="@Model.DiaChi" maxlength="250" />
-<label>URL ảnh đại diện HTTPS</label><input class="form-control mb-2" name="AnhDaiDien" value="@(Model.AnhDaiDien?.StartsWith("https://")==true ? Model.AnhDaiDien : "")" />
+<label>Ảnh đại diện (URL HTTPS nếu thay ảnh)</label><input class="form-control mb-2" name="AnhDaiDien" value="@Model.AnhDaiDien" />
 <label>Ngày sinh</label><input class="form-control mb-2" type="date" name="NgaySinh" value="@(Model.NgaySinh?.ToString("yyyy-MM-dd"))" />
 <label>Giới tính</label><input class="form-control mb-2" name="GioiTinh" value="@Model.GioiTinh" maxlength="10" />
 <label>Múi giờ</label><input class="form-control mb-2" name="Timezone" value="@Model.Timezone" required />

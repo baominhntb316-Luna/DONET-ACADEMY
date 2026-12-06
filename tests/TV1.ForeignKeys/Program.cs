@@ -1,5 +1,6 @@
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Infrastructure.Data;
+using DONET_Academy.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -92,6 +93,26 @@ await using (var db = new ApplicationDbContext(options))
 {
     var student = await db.HoSoHocSinhs.Include(x => x.GoiPremium).Include(x => x.KhoiLop).SingleAsync();
     Check(student.GoiPremium == null && student.MaGoiPremium == null && student.KhoiLop != null, "Cancel Premium FK broken");
+
+    // A prior completion is counted once even if a later visit updates progress.
+    var today = DateTime.UtcNow.AddHours(7).Date;
+    var start = today.AddHours(-7); // midnight in Vietnam, expressed in UTC
+    db.TienDoBaiHocs.AddRange(
+        new TienDoBaiHoc { MaHoSoHocSinh = 1, MaBaiHoc = 1, DaHoanThanh = true, NgayCapNhat = start.AddDays(-4) },
+        new TienDoBaiHoc { MaHoSoHocSinh = 1, MaBaiHoc = 2, DaHoanThanh = true, NgayHoanThanhLanDau = start.AddDays(-2), NgayCapNhat = start },
+        new TienDoBaiHoc { MaHoSoHocSinh = 1, MaBaiHoc = 3, DaHoanThanh = false, NgayCapNhat = start });
+    await db.SaveChangesAsync();
+    var expired = await StudentStudyHistory.ReadAsync(db, 1, default);
+    Check(expired.Streak == 0 && expired.Days.Length == 2, "Missed day must end the study streak");
+    db.TienDoBaiHocs.Add(new TienDoBaiHoc { MaHoSoHocSinh = 1, MaBaiHoc = 4, DaHoanThanh = true, NgayCapNhat = start.AddSeconds(-1) });
+    await db.SaveChangesAsync();
+    var yesterday = await StudentStudyHistory.ReadAsync(db, 1, default);
+    Check(yesterday.Streak == 2 && yesterday.Days[0] == DateOnly.FromDateTime(today.AddDays(-1)), "Yesterday must keep the streak active");
+    db.TienDoBaiHocs.Add(new TienDoBaiHoc { MaHoSoHocSinh = 1, MaBaiHoc = 5, DaHoanThanh = true, NgayCapNhat = start });
+    await db.SaveChangesAsync();
+    var active = await StudentStudyHistory.ReadAsync(db, 1, default);
+    Check(active.Streak == 3 && active.Grade == "Lop 10", "Midnight in Vietnam must start a new study day");
+    Console.WriteLine("PASS study history, legacy dates, gaps and Vietnam midnight");
 }
 Console.WriteLine("PASS InMemory navigation and optional Premium FK");
 

@@ -183,6 +183,7 @@ namespace DONET_Academy.Core.Entities
 
         public bool DaHoanThanh { get; set; } = false;
         public int ThoiGianHocGiay { get; set; } = 0;
+        public DateTime? NgayHoanThanhLanDau { get; set; }
         public DateTime NgayCapNhat { get; set; } = DateTime.UtcNow;
     }
 
