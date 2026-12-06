@@ -269,6 +269,16 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         if (ten.Length is >= 2 and <= 50 &&
             await db.ToHopMons.AnyAsync(t => t.MaToHopMon != id && t.Loai == LoaiToHop.MacDinh && t.TenToHop.ToLower() == ten.ToLower(), ct))
             errors.Add($"Tổ hợp mặc định \"{ten}\" đã tồn tại.");
+        if (errors.Count == 0)
+        {
+            // Hai tổ hợp mặc định không được trùng bộ môn (không phân biệt thứ tự).
+            var trung = await db.ToHopMons.AsNoTracking()
+                .Where(t => t.MaToHopMon != id && t.Loai == LoaiToHop.MacDinh && t.TrangThai &&
+                            t.ToHop_MonHocs.Count == monIds.Count && t.ToHop_MonHocs.All(x => monIds.Contains(x.MaMonHoc)))
+                .Select(t => t.TenToHop)
+                .FirstOrDefaultAsync(ct);
+            if (trung != null) errors.Add($"Bộ 3 môn này trùng với tổ hợp mặc định \"{trung}\".");
+        }
         return (errors, monIds);
     }
 

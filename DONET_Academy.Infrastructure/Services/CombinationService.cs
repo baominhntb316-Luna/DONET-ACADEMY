@@ -75,6 +75,20 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Tìm tổ hợp đang hoạt động (trừ tổ hợp đang sửa) có đúng bộ môn đã cho; trả về tên hoặc null.</summary>
+    private async Task<string?> TimToHopTrungBoMonAsync(List<int> monIds, int? maToHopDangSua,
+        System.Linq.Expressions.Expression<Func<ToHopMon, bool>> phamVi, CancellationToken ct)
+    {
+        var boMon = monIds.OrderBy(x => x).ToList();
+        var ungVien = await db.ToHopMons.AsNoTracking()
+            .Where(t => t.TrangThai && t.MaToHopMon != maToHopDangSua)
+            .Where(phamVi)
+            .Where(t => t.ToHop_MonHocs.Count == boMon.Count && t.ToHop_MonHocs.All(x => boMon.Contains(x.MaMonHoc)))
+            .Select(t => t.TenToHop)
+            .FirstOrDefaultAsync(ct);
+        return ungVien;
+    }
+
     private async Task<int> ValidateRequestAsync(int maNguoiDung, int? maToHopDangSua, SaveCustomCombinationRequest request, List<string> errors, CancellationToken ct)
     {
         var ten = request.TenToHop?.Trim() ?? string.Empty;
@@ -92,6 +106,16 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
                 ((t.Loai == LoaiToHop.TuTao && t.MaNguoiTao == maNguoiDung) || t.Loai == LoaiToHop.MacDinh) &&
                 t.TenToHop.ToLower() == ten.ToLower(), ct);
             if (trungTen) errors.Add("Tên tổ hợp đã tồn tại (trùng tổ hợp mặc định hoặc tổ hợp bạn đã tạo).");
+        }
+
+        // Không cho tạo tổ hợp trùng BỘ MÔN (không phân biệt thứ tự) với tổ hợp mặc định hoặc tổ hợp mình đã tạo:
+        // tổ hợp trùng không thêm giá trị, chỉ làm danh sách rối và thống kê lệch.
+        if (errors.Count == 0)
+        {
+            var trungBoMon = await TimToHopTrungBoMonAsync(monIds, maToHopDangSua,
+                t => t.Loai == LoaiToHop.MacDinh || (t.Loai == LoaiToHop.TuTao && t.MaNguoiTao == maNguoiDung), ct);
+            if (trungBoMon != null)
+                errors.Add($"Bộ 3 môn này trùng với tổ hợp \"{trungBoMon}\" đã có — hãy chọn tổ hợp đó thay vì tạo mới.");
         }
         return monIds.Count;
     }
