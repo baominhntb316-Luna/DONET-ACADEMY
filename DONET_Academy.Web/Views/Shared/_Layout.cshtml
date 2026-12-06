@@ -257,7 +257,7 @@
                                         <hr class="dropdown-divider" />
                                     </li>
                                     <li>
-                                        <form action="/Account/Logout" method="post" class="px-2">
+                                        <form action="/Account/Logout" method="post" class="px-2" data-bypass-leave-guard="true">
                                             @Html.AntiForgeryToken()
                                             <button type="submit"
                                                 class="dropdown-item small text-danger fw-bold rounded-2">Đăng Xuất</button>
@@ -344,7 +344,11 @@
             setInterval(refreshTv1Count, 30000);
             if (window.EventSource) {
                 const stream = new EventSource('/Account/NotificationStream');
-                stream.onmessage = refreshTv1Count;
+                stream.onmessage = () => {
+                    refreshTv1Count();
+                    refreshDonetWallet();
+                    window.dispatchEvent(new CustomEvent('donet:notification-refresh'));
+                };
                 window.addEventListener('pagehide', () => stream.close(), { once: true });
             }
         </script>

@@ -37,7 +37,7 @@ public interface IWalletService
     // --- 4 hàm lõi giao tiếp chung cho TV2 & TV4 ---
     Task<WalletOperationResult> TruTienMuaKhoaHocAsync(int maHocSinh, int maKhoaHoc, decimal soTien, CancellationToken ct = default);
     Task<WalletOperationResult> TamGiuTienDatLichAsync(int maHocSinh, int maDatLich, decimal soTien, CancellationToken ct = default);
-    Task<WalletOperationResult> HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default);
+    Task<WalletOperationResult> HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default, string? lyDoMoTa = null);
     Task<WalletOperationResult> QuyetToanBuoiHocAsync(int maDatLich, CancellationToken ct = default);
 
     // --- Nghiệp vụ Ví, Nạp tiền VietQR & Webhook ---

@@ -23,8 +23,10 @@ public sealed class FinanceDetailsController(ApplicationDbContext db, ICurrentUs
         var wallet = await db.ViTiens.AsNoTracking().Where(x => x.MaViTien == id)
             .Select(x => new WalletSummaryDto(x.MaViTien, x.MaNguoiDung, x.NguoiDung!.HoTen, x.SoDuKhaDung, x.SoDuDongBang, x.NgayCapNhat)).SingleOrDefaultAsync(ct);
         if (wallet == null) return NotFound();
-        var ledger = await db.GiaoDichVis.AsNoTracking().Where(x => x.MaViTien == id).OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaGiaoDichVi)
-            .Select(x => new LedgerDto(x.MaGiaoDichVi, x.MaViTien, x.SoTien, x.SoDuTruoc, x.SoDuSau, x.LoaiGiaoDich, x.MoTa, x.NgayTao, x.TrangThai)).ToListAsync(ct);
+        var ledger = (await db.GiaoDichVis.AsNoTracking().Where(x => x.MaViTien == id).OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaGiaoDichVi)
+            .Select(x => new LedgerDto(x.MaGiaoDichVi, x.MaViTien, x.SoTien, x.SoDuTruoc, x.SoDuSau, x.LoaiGiaoDich, x.MoTa, x.NgayTao, x.TrangThai)).ToListAsync(ct))
+            .Select(x => x with { MoTa = FormatLedgerDescription(x.MoTa) })
+            .ToList();
         return Ok(new WalletLedgerDto(wallet, ledger));
     }
 
@@ -68,7 +70,15 @@ public sealed class FinanceDetailsController(ApplicationDbContext db, ICurrentUs
             .Select(x => new RefundSourceDto(x.MaYeuCauHuy, x.MaDatLich, x.SoTienDuocHoan, x.ThoiGianHuy, x.TrangThai)).SingleOrDefaultAsync(ct);
         var payout = payoutId == null ? null : await db.LenhRutTiens.AsNoTracking().Where(x => x.MaLenhRut == payoutId && x.HoSoGiaoVien!.MaNguoiDung == userId || x.MaLenhRut == payoutId && isAdmin)
             .Select(x => new PayoutSourceDto(x.MaLenhRut, x.SoTien, x.NgayYeuCau, x.NgayXuLy, x.TrangThai)).SingleOrDefaultAsync(ct);
+        entry = entry with { MoTa = FormatLedgerDescription(entry.MoTa) };
         return Ok(new LedgerDetailDto(entry, payment, course, booking, refund, payout));
+    }
+
+    private static string? FormatLedgerDescription(string? moTa)
+    {
+        if (string.IsNullOrWhiteSpace(moTa)) return moTa;
+        var premiumMatch = Regex.Match(moTa.Trim(), @"^PREMIUM:[^:\s]+:(\d+)$", RegexOptions.IgnoreCase);
+        return premiumMatch.Success ? $"Thanh toán gói Premium #{premiumMatch.Groups[1].Value}" : moTa;
     }
 
     private static int? TagId(string text, string pattern)

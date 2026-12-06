@@ -10,7 +10,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">Quản Lý Lịch Rảnh Dạy 1-1</h2>
-            <p class="text-muted mb-0">Mở khung giờ dạy cho các môn đã được Admin duyệt. Hệ thống chống đặt trùng bằng khóa lạc quan RowVersion.</p>
+            <p class="text-muted mb-0">Mở khung giờ dạy cho các môn đã được Admin xác minh. Mỗi khung giờ chỉ nhận một học sinh đặt lịch.</p>
         </div>
         @if (Model.ApprovedSubjects.Count > 0)
         {
@@ -41,8 +41,8 @@
                         <tr class="text-muted small">
                             <th>MÃ CA</th>
                             <th>MÔN HỌC</th>
-                            <th>BẮT ĐẦU (GIỜ VN)</th>
-                            <th>KẾT THÚC (GIỜ VN)</th>
+                            <th>BẮT ĐẦU</th>
+                            <th>KẾT THÚC</th>
                             <th>HỌC PHÍ</th>
                             <th>TRẠNG THÁI</th>
                             <th>HỌC SINH ĐẶT</th>
@@ -63,10 +63,10 @@
                             <tr>
                                 <td class="small fw-semibold">#LR-@s.MaLichRanh</td>
                                 <td class="fw-bold">@s.TenMonHoc</td>
-                                <td class="small">@s.ThoiGianBatDau.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
-                                <td class="small">@s.ThoiGianKetThuc.AddHours(7).ToString("HH:mm")</td>
+                                <td class="small">@DisplayFormatHelper.FormatVnDateTime(s.ThoiGianBatDau)</td>
+                                <td class="small">@(s.ThoiGianBatDau.AddHours(7).Date == s.ThoiGianKetThuc.AddHours(7).Date ? DisplayFormatHelper.FormatVnTimePeriod(s.ThoiGianKetThuc) : DisplayFormatHelper.FormatVnDateTime(s.ThoiGianKetThuc))</td>
                                 <td class="fw-bold">@s.GiaTien.ToString("N0") đ</td>
-                                <td><span class="badge @badgeClass">@s.TrangThai</span></td>
+                                <td><span class="badge @badgeClass">@DisplayFormatHelper.StatusText(s.TrangThai)</span></td>
                                 <td class="small">@(string.IsNullOrWhiteSpace(s.TenHocSinhDat) ? "Chưa có" : s.TenHocSinhDat)</td>
                                 <td class="text-end">
                                     @if (s.TrangThai == "Trong")
@@ -134,11 +134,11 @@
                 </div>
                 <div class="row g-3 mb-2">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Thời gian bắt đầu (Giờ Việt Nam)</label>
-                        <input type="datetime-local" name="thoiGianBatDau" step="60" class="form-control input-apple" value="@defaultStart" required />
+                        <label class="form-label small fw-bold">Thời gian bắt đầu</label>
+                        <input type="datetime-local" name="thoiGianBatDau" step="60" class="form-control input-apple" value="@defaultStart" data-auto-default-start="true" required />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Thời gian kết thúc (Giờ Việt Nam)</label>
+                        <label class="form-label small fw-bold">Thời gian kết thúc</label>
                         <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" value="@defaultEnd" required />
                     </div>
                 </div>
@@ -146,7 +146,7 @@
                 <div class="mb-4">
                     <label class="form-label small fw-bold">Học phí mỗi buổi (VNĐ)</label>
                     <input type="number" name="giaTien" class="form-control input-apple" value="180000" min="50000" step="10000" required />
-                    <div class="form-text small text-muted">Tiền sẽ được tạm giữ khi học sinh đặt và quyết toán tự động sau nghiệm thu.</div>
+                    <div class="form-text small text-muted">Học phí sẽ được giữ hộ khi học sinh đặt lịch và tự động chuyển vào ví sau khi hoàn thành buổi dạy.</div>
                 </div>
                 <div class="d-flex gap-2 justify-content-end pt-2 border-top">
                     <button type="button" class="btn-outline-donet px-4" data-bs-dismiss="modal">Hủy</button>
@@ -180,11 +180,11 @@
                 </div>
                 <div class="row g-3 mb-2">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Bắt đầu (Giờ Việt Nam)</label>
+                        <label class="form-label small fw-bold">Bắt đầu</label>
                         <input type="datetime-local" name="thoiGianBatDau" step="60" class="form-control input-apple" required />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Kết thúc (Giờ Việt Nam)</label>
+                        <label class="form-label small fw-bold">Kết thúc</label>
                         <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" required />
                     </div>
                 </div>

@@ -166,11 +166,6 @@ public sealed class DashboardApiController(
         var wallet = await db.ViTiens.AsNoTracking().FirstOrDefaultAsync(v => v.MaNguoiDung == userId, ct);
         var vnNow = DateTime.UtcNow.AddHours(7);
         var revenue = await revenueReportService.GetTeacherRevenueSummaryAsync(teacher.MaHoSoGiaoVien, vnNow.Month, vnNow.Year, ct);
-        var activeCommission = await db.ChinhSachHoaHongs
-            .AsNoTracking()
-            .Where(c => c.HieuLuc)
-            .OrderByDescending(c => c.MaChinhSachHoaHong)
-            .FirstOrDefaultAsync(ct);
 
         var reviewCount = await db.DanhGias
             .AsNoTracking()
@@ -219,13 +214,13 @@ public sealed class DashboardApiController(
             teacher.NguoiDung?.HoTen ?? "Giáo viên DONET",
             teacher.GioiThieu,
             teacher.BangCapChungChi,
-            Math.Round(teacher.DanhGiaTB, 2),
+            reviewCount == 0 ? 0.0 : Math.Round(teacher.DanhGiaTB, 2),
             reviewCount,
             teacher.TrangThaiDuyet.ToString(),
             wallet?.SoDuKhaDung ?? 0m,
             revenue.TongThuNhapThang,
             revenue.SoBuoiDayThang,
-            activeCommission?.TiLeSanNhan ?? 0.20,
+            revenue.TiLeSanHienTai,
             openSlotCount,
             approvedSubjects,
             sessionDtos));

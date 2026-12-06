@@ -1,29 +1,57 @@
 @using DONET_Academy.Core.Contracts
 @model List<AdminRoleDto>
 @{ ViewData["Title"] = "Danh mục vai trò"; }
-<div class="container py-4">
-    <a href="/Admin/Users">Danh sách tài khoản</a>
-    <h2 class="mt-3">Danh mục vai trò</h2>
-    @foreach (var role in Model)
-    {
-        <form asp-action="Description" method="post" class="card p-3 mb-3">
-            <input type="hidden" name="name" value="@role.Name" />
-            <label>@role.Name · Mô tả
-                <input class="form-control" name="Description" maxlength="250" value="@role.Description" />
-            </label>
-            <button class="btn btn-outline-primary mt-2 align-self-start">Lưu mô tả</button>
-        </form>
-        @if (role.Name is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin))
-        {
-            <form asp-action="DeleteRole" method="post" class="mb-3">
-                <input type="hidden" name="name" value="@role.Name" />
-                <button class="btn btn-sm btn-outline-danger">Xóa @role.Name</button>
-            </form>
-        }
-    }
-    <form asp-action="CreateRole" method="post" class="d-grid gap-2">
-        <label>Tên vai trò mới<input class="form-control" name="Name" required maxlength="50" /></label>
-        <label>Mô tả<input class="form-control" name="Description" maxlength="250" /></label>
-        <button class="btn btn-primary">Tạo vai trò</button>
-    </form>
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Danh Mục Vai Trò</h2>
+            <p class="text-muted mb-0">Quản lý mô tả vai trò hệ thống và tạo vai trò mở rộng</p>
+        </div>
+        <a href="/Admin/Users" class="btn-outline-donet py-1 px-3 small text-decoration-none">Danh sách tài khoản</a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card-donet">
+                <h5 class="fw-bold mb-3">Danh sách vai trò hiện có</h5>
+                @foreach (var role in Model)
+                {
+                    var roleLabel = DisplayFormatHelper.RoleText(role.Name);
+                    <div class="p-3 bg-light rounded-3 border mb-3">
+                        <form asp-action="Description" method="post">
+                            <input type="hidden" name="name" value="@role.Name" />
+                            <label class="form-label small fw-bold">@roleLabel (@role.Name) · Mô tả</label>
+                            <div class="d-flex gap-2">
+                                <input class="form-control form-control-sm input-apple" name="Description" maxlength="250" value="@role.Description" placeholder="Mô tả vai trò..." />
+                                <button class="btn-outline-donet py-1 px-3 small text-nowrap">Lưu mô tả</button>
+                            </div>
+                        </form>
+                        @if (role.Name is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin))
+                        {
+                            <form asp-action="DeleteRole" method="post" class="mt-2">
+                                <input type="hidden" name="name" value="@role.Name" />
+                                <button class="btn btn-sm btn-outline-danger">Xóa @roleLabel</button>
+                            </form>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card-donet">
+                <h5 class="fw-bold mb-3">Tạo vai trò mới</h5>
+                <form asp-action="CreateRole" method="post" class="d-grid gap-3">
+                    <div>
+                        <label class="form-label small fw-bold">Tên vai trò mới</label>
+                        <input class="form-control input-apple" name="Name" required maxlength="50" placeholder="Ví dụ: TroGiang" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-bold">Mô tả</label>
+                        <input class="form-control input-apple" name="Description" maxlength="250" placeholder="Mô tả quyền hạn..." />
+                    </div>
+                    <button class="btn-donet">Tạo vai trò</button>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
