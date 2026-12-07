@@ -1,0 +1,127 @@
+@model DONET_Academy.Core.Interfaces.AdminRevenueSummaryDto
+@{
+    ViewData["Title"] = "Doanh thu";
+    var selectedThang = ViewBag.Thang?.ToString() ?? (Model != null ? Model.Thang.ToString() : Context.Request.Query["thang"].ToString());
+    var selectedNam = ViewBag.Nam?.ToString() ?? (Model != null ? Model.Nam.ToString() : Context.Request.Query["nam"].ToString());
+    var platformPct = Model != null ? Math.Round(Model.TiLeSanHienTai * 100, 2) : 20.0;
+    var teacherPct = Math.Round(100 - platformPct, 2);
+}
+<div class="container-donet-wide py-4">
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1">Báo Cáo Doanh Thu Hệ Thống</h2>
+        <p class="text-muted mb-0">Tổng hợp nạp tiền, doanh thu toàn sàn, phí nền tảng, thu nhập giáo viên và giải ngân rút tiền theo tháng</p>
+    </div>
+
+    <div class="card-donet mb-4">
+        <form method="get" asp-action="Revenue" class="row g-2 align-items-end">
+            <div asp-validation-summary="All" class="text-danger col-12"></div>
+            <div class="col-auto">
+                <label class="form-label small fw-bold" for="thang">Tháng</label>
+                <input class="form-control form-control-sm input-apple" id="thang" name="thang" type="number" min="1" max="12" value="@selectedThang" style="width: 100px;" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label small fw-bold" for="nam">Năm</label>
+                <input class="form-control form-control-sm input-apple" id="nam" name="nam" type="number" min="1" max="9998" value="@selectedNam" style="width: 120px;" />
+            </div>
+            <div class="col-auto">
+                <button class="btn-donet py-1 px-4 small" type="submit">Lọc</button>
+            </div>
+        </form>
+    </div>
+
+    @if (Model != null)
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FAF8F5;">
+                    <div class="small text-muted">Tổng nạp tiền</div>
+                    <div class="h4 fw-bold text-dark mb-0 mt-1">@Model.TongNapTien.ToString("N0") đ</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FAF8F5;">
+                    <div class="small text-muted">Tổng doanh thu</div>
+                    <div class="h4 fw-bold text-dark mb-0 mt-1">@Model.TongDoanhThuQuyetToan.ToString("N0") đ</div>
+                    <div class="text-muted mt-1" style="font-size: 0.78rem;">Khóa học, gói Premium &amp; buổi dạy 1-1</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FFFBEB; border-color: #FDE68A !important;">
+                    <div class="small fw-semibold" style="color: #92400E;">Phí nền tảng (@platformPct.ToString("0.##")%)</div>
+                    <div class="h4 fw-bold text-dark mb-0 mt-1">@Model.TongPhiNenTang.ToString("N0") đ</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FAF8F5;">
+                    <div class="small text-muted">Thu nhập chia cho GV (@teacherPct.ToString("0.##")%)</div>
+                    <div class="h4 fw-bold text-success mb-0 mt-1">@Model.TongThuNhapGiaoVien.ToString("N0") đ</div>
+                    <div class="text-muted mt-1" style="font-size: 0.78rem;">Phần thu nhập giáo viên nhận từ buổi dạy 1-1</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FAF8F5;">
+                    <div class="small text-muted">Đã giải ngân rút tiền</div>
+                    <div class="h4 fw-bold text-primary mb-0 mt-1">@Model.TongChiTraGiaoVien.ToString("N0") đ</div>
+                    <div class="text-muted mt-1" style="font-size: 0.78rem;">Tổng tiền đã chuyển khoản rút về ngân hàng</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-donet h-100" style="background: #FAF8F5;">
+                    <div class="small text-muted">Tổng hoàn tiền</div>
+                    <div class="h4 fw-bold text-secondary mb-0 mt-1">@Model.TongHoanTien.ToString("N0") đ</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-donet">
+            <h5 class="fw-bold mb-3">Chi tiết tháng @Model.Thang/@Model.Nam</h5>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>NGÀY</th>
+                            <th>NẠP TIỀN</th>
+                            <th>TỔNG DOANH THU</th>
+                            <th>PHÍ NỀN TẢNG</th>
+                            <th>THU NHẬP CHIA GV</th>
+                            <th>ĐÃ GIẢI NGÂN RÚT TIỀN</th>
+                            <th>HOÀN TIỀN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.BaoCaoTheoNgay)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@d.Ngay.ToString("dd/MM/yyyy")</td>
+                                <td>@d.TongNapTien.ToString("N0") đ</td>
+                                <td class="fw-semibold">@d.TongDoanhThuQuyetToan.ToString("N0") đ</td>
+                                <td class="text-success fw-semibold">@d.TongPhiNenTang.ToString("N0") đ</td>
+                                <td class="text-primary fw-semibold">@d.TongThuNhapGiaoVien.ToString("N0") đ</td>
+                                <td>@d.TongChiTraGiaoVien.ToString("N0") đ</td>
+                                <td>@d.TongHoanTien.ToString("N0") đ</td>
+                            </tr>
+                        }
+                        @if (!Model.BaoCaoTheoNgay.Any())
+                        {
+                            <tr><td colspan="7" class="text-center text-muted py-4">Không có dữ liệu doanh thu trong tháng này.</td></tr>
+                        }
+                    </tbody>
+                    @if (Model.BaoCaoTheoNgay.Any())
+                    {
+                        <tfoot>
+                            <tr class="fw-bold table-light border-top">
+                                <td>Tổng cộng</td>
+                                <td>@Model.BaoCaoTheoNgay.Sum(d => d.TongNapTien).ToString("N0") đ</td>
+                                <td>@Model.BaoCaoTheoNgay.Sum(d => d.TongDoanhThuQuyetToan).ToString("N0") đ</td>
+                                <td class="text-success">@Model.BaoCaoTheoNgay.Sum(d => d.TongPhiNenTang).ToString("N0") đ</td>
+                                <td class="text-primary">@Model.BaoCaoTheoNgay.Sum(d => d.TongThuNhapGiaoVien).ToString("N0") đ</td>
+                                <td>@Model.BaoCaoTheoNgay.Sum(d => d.TongChiTraGiaoVien).ToString("N0") đ</td>
+                                <td>@Model.BaoCaoTheoNgay.Sum(d => d.TongHoanTien).ToString("N0") đ</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    }
+</div>

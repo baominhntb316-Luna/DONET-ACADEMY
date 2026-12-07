@@ -1,0 +1,35 @@
+@using DONET_Academy.Core.Contracts
+@model (AdminSubjectDto Subject, List<AdminGradeDto> Grades)
+@{
+    var m = Model.Subject;
+    string[] nhoms = ["Tự nhiên", "Xã hội", "Ngoại ngữ", "Năng khiếu"];
+}
+<div class="row g-2">
+    <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Tên môn *</label>
+        <input name="TenMonHoc" class="form-control form-control-sm" value="@m.TenMonHoc" required minlength="2" maxlength="100" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Nhóm môn</label>
+        <input name="NhomMon" class="form-control form-control-sm" value="@m.NhomMon" maxlength="50" list="nhomMonOptions" />
+        <datalist id="nhomMonOptions">@foreach (var n in nhoms) { <option value="@n"></option> }</datalist>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Khối lớp</label>
+        <select name="MaKhoiLop" class="form-select form-select-sm">
+            <option value="">Mọi khối</option>
+            @foreach (var g in Model.Grades)
+            {
+                <option value="@g.MaKhoiLop" selected="@(m.MaKhoiLop == g.MaKhoiLop)">@g.TenKhoi</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Icon</label>
+        <input name="IconName" class="form-control form-control-sm" value="@m.IconName" maxlength="100" placeholder="vd. calculator" />
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Mô tả</label>
+        <input name="MoTa" class="form-control form-control-sm" value="@m.MoTa" maxlength="250" />
+    </div>
+</div>

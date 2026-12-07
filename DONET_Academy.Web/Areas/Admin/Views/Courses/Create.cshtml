@@ -1,0 +1,19 @@
+@using DONET_Academy.Core.Contracts
+@{
+    ViewData["Title"] = "Tạo khóa học";
+    var draft = ViewBag.Draft as SaveCourseRequest ?? new SaveCourseRequest(string.Empty, null, 0, null, 0, null);
+}
+
+<div class="container-donet-wide py-4" style="max-width:960px">
+    <a href="/Admin/Courses" class="text-muted small d-inline-block mb-2">&larr; Danh sách khóa học</a>
+    <h2 class="fw-bold mb-3">Tạo khóa học mới</h2>
+    <div class="card-donet">
+        <form asp-action="Create" method="post">
+            <partial name="_CourseFields" model="(draft, (List<AdminSubjectDto>)ViewBag.Subjects, (List<AdminGradeDto>)ViewBag.Grades)" />
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn-donet">Tạo khóa học (nháp)</button>
+                <a href="/Admin/Courses" class="btn btn-outline-secondary rounded-pill px-4">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>

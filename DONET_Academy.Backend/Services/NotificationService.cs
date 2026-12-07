@@ -10,13 +10,16 @@ namespace DONET_Academy.Backend.Services;
 
 public sealed class NotificationService(ApplicationDbContext db, IHubContext<NotificationHub> hub, ILogger<NotificationService> logger) : INotificationService
 {
-    public async Task TaoThongBaoAsync(int maNguoiDung, string tieuDe, string noiDung)
+    public async Task TaoThongBaoAsync(int maNguoiDung, string tieuDe, string noiDung, string? linkLienKet = null)
     {
         if (string.IsNullOrWhiteSpace(tieuDe) || tieuDe.Length > 200 || string.IsNullOrWhiteSpace(noiDung) || noiDung.Length > 4000)
             throw new ArgumentException("Nội dung thông báo không hợp lệ.");
+        var normalizedLink = string.IsNullOrWhiteSpace(linkLienKet) ? null : linkLienKet.Trim();
+        if (normalizedLink != null && normalizedLink.Length > 250)
+            throw new ArgumentException("Liên kết thông báo không được vượt quá 250 ký tự.", nameof(linkLienKet));
         if (!await db.NguoiDungs.AnyAsync(x => x.MaNguoiDung == maNguoiDung))
             throw new KeyNotFoundException("Người dùng không tồn tại.");
-        var notice = new ThongBao { MaNguoiDung = maNguoiDung, TieuDe = tieuDe, NoiDung = noiDung };
+        var notice = new ThongBao { MaNguoiDung = maNguoiDung, TieuDe = tieuDe, NoiDung = noiDung, LinkLienKet = normalizedLink };
         db.ThongBaos.Add(notice);
         await db.SaveChangesAsync();
         // Việc gửi realtime không được làm mất thông báo đã lưu.

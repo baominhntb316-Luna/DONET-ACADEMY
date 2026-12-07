@@ -6,7 +6,7 @@ using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Backend.Demo.Admin
 {
-    [Area("Admin"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin"), Route("api/demo/[area]/[controller]/[action]")]
+    [Area("Admin"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin"), Route("api/demo/[area]/[controller]/[action]"), NonController]
     public class PayoutsController : Controller
     {
         private readonly ApplicationDbContext _db;

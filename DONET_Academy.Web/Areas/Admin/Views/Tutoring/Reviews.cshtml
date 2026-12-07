@@ -1,0 +1,132 @@
+@model DONET_Academy.Web.Areas.Admin.Controllers.AdminTutoringReviewsVm
+@{
+    ViewData["Title"] = "Tra Cứu Đánh Giá Buổi Học";
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Tra Cứu Đánh Giá Buổi Học 1-1</h2>
+            <p class="text-muted mb-0">Theo dõi phản hồi và điểm đánh giá của học sinh cho từng buổi học và từng giáo viên</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Admin/Tutoring/Slots" class="btn-outline-donet py-2 px-3 small text-decoration-none">Lịch rảnh &amp; Đặt lịch</a>
+            <a href="/Admin/Tutoring/Sessions" class="btn-outline-donet py-2 px-3 small text-decoration-none">Phiên học 1-1</a>
+            <a href="/Admin/Moderation" class="btn-outline-donet py-2 px-3 small text-decoration-none">Kiểm duyệt &amp; Hủy buổi</a>
+        </div>
+    </div>
+
+    <partial name="_ErrorBanner" />
+
+    <div class="card-donet mb-4">
+        <form method="get" action="/Admin/Tutoring/Reviews" class="row g-3 align-items-end">
+            <div class="col-lg-2 col-md-6">
+                <label class="form-label small fw-bold" for="filterReviewBooking">Mã buổi đặt</label>
+                <input type="number" id="filterReviewBooking" name="maDatLich" value="@Model.MaDatLich" min="1" class="form-control input-apple" placeholder="Ví dụ: 15" />
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <label class="form-label small fw-bold" for="filterReviewTeacher">Giáo viên</label>
+                <select id="filterReviewTeacher" name="teacherId" class="form-select input-apple">
+                    <option value="">Tất cả giáo viên</option>
+                    @foreach (var t in Model.Teachers)
+                    {
+                        <option value="@t.Id" selected="@(Model.TeacherId == t.Id)">@t.Name (#@t.Id)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-6">
+                <label class="form-label small fw-bold" for="filterMinStars">Số sao từ</label>
+                <select id="filterMinStars" name="minStars" class="form-select input-apple">
+                    <option value="">Không giới hạn</option>
+                    @for (var i = 1; i <= 5; i++)
+                    {
+                        <option value="@i" selected="@(Model.MinStars == i)">@i / 5</option>
+                    }
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-6">
+                <label class="form-label small fw-bold" for="filterMaxStars">Đến</label>
+                <select id="filterMaxStars" name="maxStars" class="form-select input-apple">
+                    <option value="">Không giới hạn</option>
+                    @for (var i = 1; i <= 5; i++)
+                    {
+                        <option value="@i" selected="@(Model.MaxStars == i)">@i / 5</option>
+                    }
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-12 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn-donet flex-grow-1 py-2 px-3">Lọc</button>
+                <a href="/Admin/Tutoring/Reviews" class="btn-outline-donet py-2 px-3 text-decoration-none">Đặt lại</a>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.Reviews.Count == 0)
+    {
+        ViewData["EmptyTitle"] = "Chưa có đánh giá nào phù hợp";
+        ViewData["EmptyDescription"] = "Hiện chưa có đánh giá buổi học nào khớp với điều kiện lọc bạn đã chọn.";
+        ViewData["EmptyActionText"] = "Xem tất cả đánh giá";
+        ViewData["EmptyActionUrl"] = "/Admin/Tutoring/Reviews";
+        <partial name="_EmptyState" />
+    }
+    else
+    {
+        <div class="card-donet">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Danh Sách Đánh Giá (@Model.Reviews.Count)</h5>
+                <span class="small text-muted">
+                    Điểm trung bình theo bộ lọc: <strong>@Model.Reviews.Average(x => x.SoSao).ToString("0.0") / 5</strong>
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>MÃ ĐÁNH GIÁ</th>
+                            <th>MÃ BUỔI ĐẶT</th>
+                            <th>MÔN HỌC</th>
+                            <th>GIÁO VIÊN</th>
+                            <th>HỌC SINH</th>
+                            <th>THỜI GIAN BUỔI HỌC</th>
+                            <th>ĐIỂM SAO</th>
+                            <th>BÌNH LUẬN</th>
+                            <th>NGÀY ĐÁNH GIÁ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Reviews)
+                        {
+                            var starBadge = r.SoSao >= 4
+                                ? "bg-success-subtle text-success border border-success-subtle"
+                                : r.SoSao == 3
+                                    ? "bg-warning-subtle text-dark border border-warning"
+                                    : "bg-danger-subtle text-danger border border-danger-subtle";
+                            <tr>
+                                <td class="small fw-semibold">#@r.MaDanhGia</td>
+                                <td class="small">
+                                    <a href="/Admin/Tutoring/Sessions?maDatLich=@r.MaDatLich" class="fw-semibold text-decoration-none">
+                                        #@r.MaDatLich
+                                    </a>
+                                </td>
+                                <td class="fw-semibold">@r.TenMonHoc</td>
+                                <td>
+                                    <div class="fw-semibold text-dark">@(string.IsNullOrWhiteSpace(r.TenGiaoVien) ? "—" : r.TenGiaoVien)</div>
+                                    @if (r.MaHoSoGiaoVien > 0)
+                                    {
+                                        <div class="small text-muted">Mã GV: #@r.MaHoSoGiaoVien</div>
+                                    }
+                                </td>
+                                <td class="small fw-semibold">@r.TenHocSinh</td>
+                                <td class="small text-nowrap">@(r.ThoiGianBatDau.HasValue ? DisplayFormatHelper.FormatVnDateTime(r.ThoiGianBatDau.Value) : "—")</td>
+                                <td><span class="badge @starBadge fw-bold">@r.SoSao / 5</span></td>
+                                <td class="small" style="max-width: 320px;">@(string.IsNullOrWhiteSpace(r.BinhLuan) ? "—" : r.BinhLuan)</td>
+                                <td class="small text-muted text-nowrap">@DisplayFormatHelper.FormatVnDateTime(r.NgayDanhGia)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

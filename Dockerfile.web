@@ -1,0 +1,11 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish DONET_Academy.Web/DONET_Academy.Web.csproj -c Release -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build --chown=app:app /out/ ./
+USER app
+EXPOSE 10000
+CMD ["sh", "-c", "exec dotnet DONET_Academy.Web.dll --urls http://0.0.0.0:${PORT:-10000}"]

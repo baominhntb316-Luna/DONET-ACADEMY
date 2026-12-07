@@ -16,10 +16,10 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             return Fail("Vai trò hoặc mật khẩu xác nhận không hợp lệ.");
         if (input.Role == Tv1Roles.Student &&
             (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == input.MaKhoiLop) ||
-             !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon)))
+             !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon && x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh))) // TV2: chỉ tổ hợp mặc định
             return Fail("Khối lớp hoặc tổ hợp môn không hợp lệ.");
         if (input.Role == Tv1Roles.Teacher &&
-            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc) ||
+            (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc && x.TrangThai) ||
              string.IsNullOrWhiteSpace(input.BangCapChungChi) || !SafeUrl(input.UrlHoSo)))
             return Fail("Môn dạy, bằng cấp hoặc URL hồ sơ HTTPS không hợp lệ.");
         var email = input.Email.Trim().ToLowerInvariant();
@@ -55,7 +55,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
                 var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop, MaCapDo=initialLevel };
                 db.HoSoHocSinhs.Add(student);
                 await db.SaveChangesAsync();
-                db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value });
+                db.HocSinh_ToHops.Add(new HocSinh_ToHop { MaHoSoHocSinh=student.MaHoSoHocSinh, MaToHopMon=input.MaToHopMon!.Value, LaToHopChinh=true }); // TV2: tổ hợp đăng ký là tổ hợp chính
             }
             else
             {
@@ -105,9 +105,16 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         if (!check.Succeeded) return null;
         var principal = await signIn.CreateUserPrincipalAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
+        // A multi-role account signs in to one portal at a time.
+        var assignedClaims = identity.FindAll(identity.RoleClaimType).ToArray();
+        foreach (var claim in assignedClaims)
+            identity.RemoveClaim(claim);
+        identity.AddClaim(new Claim(identity.RoleClaimType, input.Role));
+        foreach (var claim in assignedClaims.Where(c => c.Value is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)))
+            identity.AddClaim(claim);
         identity.AddClaim(new Claim("donet:user", person.MaNguoiDung.ToString()));
-        if (person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
-        if (person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
+        if (input.Role == Tv1Roles.Student && person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
+        if (input.Role == Tv1Roles.Teacher && person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
         return principal;
     }
 

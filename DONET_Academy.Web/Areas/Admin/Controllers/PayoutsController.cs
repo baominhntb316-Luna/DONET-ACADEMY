@@ -1,16 +1,20 @@
 using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
+using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace DONET_Academy.Web.Areas.Admin.Controllers;
 [Area("Admin"), Authorize(Roles=Tv1Roles.Admin)]
-public sealed class PayoutsController(BackendApiClient api):Controller
+public sealed class PayoutsController(BackendApiClient api, IWebHostEnvironment env, IConfiguration config):Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(TrangThaiLenhRut? status)
     {
-        var r=await api.GetAsync<List<LenhRutTien>>("api/tv5/admin/payouts");
+        if(!ModelState.IsValid || (status.HasValue && !Enum.IsDefined(status.Value))) return BadRequest();
+        ViewBag.Status=status;
+        ViewBag.DemoEnabled = env.IsDevelopment() && (config.GetValue<bool?>("Demo:EnableMockPayment") ?? config.GetValue<bool?>("Tv1:SeedDemo") ?? true);
+        var r=await api.GetAsync<List<LenhRutTien>>(status.HasValue ? $"api/tv5/admin/payouts?status={(int)status.Value}" : "api/tv5/admin/payouts");
         if(!r.Success) ViewData["Error"]=r.Error;
         return View(r.Value??new());
     }

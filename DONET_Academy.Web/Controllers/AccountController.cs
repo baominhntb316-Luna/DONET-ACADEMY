@@ -63,6 +63,7 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
             var follows = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/following");
             var learning = await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/tv3/me/missions");
             if (learning.Success) ViewBag.Learning = learning.Value;
+            ViewBag.Study = (await api.GetAsync<StudyHistoryDto>("api/profiles/study")).Value;
             ViewBag.Teachers = teachers.Value ?? new List<LookupDto>();
             ViewBag.Following = follows.Value ?? new List<LookupDto>();
             ViewBag.Premium = (await api.SendAsync<PremiumStatusDto>(HttpMethod.Get, "api/premium/me")).Value;
@@ -180,7 +181,20 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         TempData[result.Success ? "Success" : "Error"]=result.Success ? "Đã đặt lại mật khẩu." : result.Error;
         return result.Success ? RedirectToAction(nameof(Login)) : View(request with { NewPassword="",ConfirmPassword="" });
     }
-    [HttpGet] public IActionResult Denied() => StatusCode(403,"Bạn không có quyền truy cập.");
+    [HttpGet, Authorize]
+    public async Task<IActionResult> WalletBalance()
+    {
+        var result = await api.GetAsync<WalletBalanceMiniDto>("api/dashboard/wallet-balance");
+        if (!result.Success || result.Value == null)
+            return Json(new { soDuKhaDung = 0m, soDuDongBang = 0m, ok = false });
+        return Json(new { soDuKhaDung = result.Value.SoDuKhaDung, soDuDongBang = result.Value.SoDuDongBang, ok = true });
+    }
+
+    [HttpGet] public IActionResult Denied()
+    {
+        Response.StatusCode = 403;
+        return View();
+    }
     private async Task<IActionResult> Perform(HttpMethod method, string path, object? body = null)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Dữ liệu không hợp lệ."; return RedirectToAction(nameof(Profile)); }

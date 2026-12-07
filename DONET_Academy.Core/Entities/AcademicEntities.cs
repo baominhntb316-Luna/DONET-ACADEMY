@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Core.Entities
 {
@@ -32,6 +33,9 @@ namespace DONET_Academy.Core.Entities
         public virtual KhoiLop? KhoiLop { get; set; }
         [MaxLength(100)]
         public string? IconName { get; set; }
+        [MaxLength(50)]
+        public string? NhomMon { get; set; } // TV2: Tự nhiên / Xã hội / Ngoại ngữ...
+        public bool TrangThai { get; set; } = true; // TV2: false = ngừng sử dụng môn
 
         public virtual ICollection<ToHop_MonHoc> ToHop_MonHocs { get; set; } = new List<ToHop_MonHoc>();
         public virtual ICollection<GiaoVien_MonHoc> GiaoVien_MonHocs { get; set; } = new List<GiaoVien_MonHoc>();
@@ -51,6 +55,13 @@ namespace DONET_Academy.Core.Entities
         [MaxLength(250)]
         public string? MoTa { get; set; }
 
+        // TV2: MAC_DINH (hệ thống) / TU_TAO (học sinh tự tạo)
+        public LoaiToHop Loai { get; set; } = LoaiToHop.MacDinh;
+        // TV2: Người tạo (UML: NguoiDung -> ToHopHocTap); NULL với tổ hợp mặc định
+        public int? MaNguoiTao { get; set; }
+        public virtual NguoiDung? NguoiTao { get; set; }
+        public bool TrangThai { get; set; } = true;
+
         public virtual ICollection<ToHop_MonHoc> ToHop_MonHocs { get; set; } = new List<ToHop_MonHoc>();
         public virtual ICollection<HocSinh_ToHop> HocSinh_ToHops { get; set; } = new List<HocSinh_ToHop>();
     }
@@ -63,6 +74,8 @@ namespace DONET_Academy.Core.Entities
 
         public int MaMonHoc { get; set; }
         public virtual MonHoc? MonHoc { get; set; }
+
+        public int ThuTu { get; set; } = 1; // TV2: thứ tự môn trong tổ hợp
     }
 
     [Table("HocSinh_ToHop")]
@@ -75,6 +88,7 @@ namespace DONET_Academy.Core.Entities
         public virtual ToHopMon? ToHopMon { get; set; }
 
         public DateTime NgayChon { get; set; } = DateTime.UtcNow;
+        public bool LaToHopChinh { get; set; } = false; // TV2: mỗi học sinh chỉ 1 tổ hợp chính
     }
 
     [Table("KhoaHocTriThuc")]
@@ -101,6 +115,7 @@ namespace DONET_Academy.Core.Entities
 
         public virtual ICollection<ChuongHoc> ChuongHocs { get; set; } = new List<ChuongHoc>();
         public virtual ICollection<DangKyKhoaHoc> DangKyKhoaHocs { get; set; } = new List<DangKyKhoaHoc>();
+        public virtual ICollection<KhoaHocYeuThich> KhoaHocYeuThichs { get; set; } = new List<KhoaHocYeuThich>();
     }
 
     [Table("ChuongHoc")]
@@ -168,7 +183,20 @@ namespace DONET_Academy.Core.Entities
 
         public bool DaHoanThanh { get; set; } = false;
         public int ThoiGianHocGiay { get; set; } = 0;
+        public DateTime? NgayHoanThanhLanDau { get; set; }
         public DateTime NgayCapNhat { get; set; } = DateTime.UtcNow;
+    }
+
+    [Table("KhoaHocYeuThich")]
+    public class KhoaHocYeuThich
+    {
+        public int MaHoSoHocSinh { get; set; }
+        public virtual HoSoHocSinh? HoSoHocSinh { get; set; }
+
+        public int MaKhoaHoc { get; set; }
+        public virtual KhoaHocTriThuc? KhoaHoc { get; set; }
+
+        public DateTime NgayLuu { get; set; } = DateTime.UtcNow;
     }
 }
 

@@ -26,7 +26,7 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaTaiKhoan { get; set; }
-        [Required, MaxLength(100)]
+        [Required, MaxLength(150)]
         public string TenDangNhap { get; set; } = string.Empty;
         [Required, MaxLength(150)]
         public string Email { get; set; } = string.Empty;
@@ -116,7 +116,8 @@ namespace DONET_Academy.Core.Entities
         public virtual GoiPremium? GoiPremium { get; set; }
         public DateTime? NgayHetHanPremium { get; set; }
 
-        public virtual QuotaAI? QuotaAI { get; set; }
+        /// <summary>Mỗi ngày (giờ VN) một dòng → Admin xem được lịch sử lượt hỏi AI theo ngày.</summary>
+        public virtual ICollection<QuotaAI> QuotaAIs { get; set; } = new List<QuotaAI>();
         public virtual ICollection<HocSinh_ToHop> HocSinh_ToHops { get; set; } = new List<HocSinh_ToHop>();
         public virtual ICollection<DangKyKhoaHoc> DangKyKhoaHocs { get; set; } = new List<DangKyKhoaHoc>();
         public virtual ICollection<TienDoBaiHoc> TienDoBaiHocs { get; set; } = new List<TienDoBaiHoc>();
@@ -184,6 +185,10 @@ namespace DONET_Academy.Core.Entities
         public string TenNganHang { get; set; } = string.Empty;
         [Required, MaxLength(50)]
         public string SoTaiKhoan { get; set; } = string.Empty;
+        [MaxLength(250), System.Text.Json.Serialization.JsonIgnore]
+        public string? ProviderToken { get; set; }
+        [NotMapped]
+        public string SoTaiKhoanAn => SoTaiKhoan.StartsWith("****", StringComparison.Ordinal) ? SoTaiKhoan : SoTaiKhoan.Length <= 4 ? "****" : "****" + SoTaiKhoan[^4..];
         [Required, MaxLength(150)]
         public string TenChuTaiKhoan { get; set; } = string.Empty;
         [MaxLength(150)]

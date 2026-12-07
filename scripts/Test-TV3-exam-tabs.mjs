@@ -76,7 +76,21 @@ export async function checkExamTabs(cookies, attempt, base) {
         assert.equal((await read()).submitted,false);
         assert(await radio(b,1).isChecked());
         assert.equal(await pick(a,0),200);
-        // Server commits the final submit but its response never reaches this browser.
+        // Timeout while offline must lock all answers and wait for reconnection.
+        const c=await context.newPage();
+        await c.route(apiUrl,async route=>{
+            const res=await route.fetch();
+            const json=await res.json();
+            json.expires=new Date(Date.parse(json.serverNow)+1200).toISOString();
+            await route.fulfill({response:res,json});
+        },{times:1});
+        await c.goto(roomUrl,{waitUntil:'commit'});
+        await radio(c,0).waitFor();
+        await c.route(apiUrl+'**',route=>route.abort());
+        await c.getByText('Đang chờ kết nối để xác nhận bài nộp.',{exact:true}).first().waitFor();
+        assert.equal(await radio(c,0).isDisabled(),true);
+
+        // Server commits the final submit but its response never reaches tab b.
         await b.route(apiUrl+'/submit',async route=>{
             const received=await route.fetch(); assert.equal(received.status(),200); await route.abort();
         },{times:1});
@@ -84,6 +98,11 @@ export async function checkExamTabs(cookies, attempt, base) {
         await submit.click();
         await b.getByText('7/10 điểm',{exact:true}).waitFor();
         assert.equal((await read()).submitted,true);
-        console.log('PASS Chrome two tabs, conflict display, offline reload, lost save and submit replies, change during confirmation, 7/10');
+
+        // Once tab c reconnects, it checks the server and navigates straight to the result.
+        await c.unroute(apiUrl+'**');
+        await c.evaluate(()=>window.dispatchEvent(new Event('online')));
+        await c.getByText('7/10 điểm',{exact:true}).waitFor();
+        console.log('PASS Chrome two tabs, conflict display, offline reload, lost save and submit replies, change during confirmation, offline timeout lock & recovery, 7/10');
     } finally { await browser.close(); }
 }

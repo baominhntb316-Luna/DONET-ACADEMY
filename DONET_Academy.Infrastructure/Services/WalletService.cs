@@ -20,6 +20,24 @@ namespace DONET_Academy.Infrastructure.Services
         private static SemaphoreSlim GetLock(int key) =>
             _walletLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
 
+        private static string FormatRefundDescription(string? lyDoMoTa, string defaultMoTa, int maDatLich, int maYeuCauHuy)
+        {
+            if (string.IsNullOrWhiteSpace(lyDoMoTa))
+                return defaultMoTa;
+
+            var trimmed = lyDoMoTa.Trim();
+            if (trimmed.Contains($"[DatLich:#{maDatLich}]", StringComparison.Ordinal))
+            {
+                return trimmed.Contains("[YeuCauHuy:#", StringComparison.Ordinal)
+                    ? trimmed
+                    : $"{trimmed} [YeuCauHuy:#{maYeuCauHuy}]";
+            }
+
+            return trimmed.Contains("[YeuCauHuy:#", StringComparison.Ordinal)
+                ? $"{trimmed} [DatLich:#{maDatLich}]"
+                : $"{trimmed} [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]";
+        }
+
         private async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct)
         {
             if (!_db.Database.IsRelational() || _db.Database.CurrentTransaction != null)
@@ -39,6 +57,28 @@ namespace DONET_Academy.Infrastructure.Services
                 await tx.RollbackAsync(ct);
                 throw;
             }
+        }
+
+        private async Task<ViTien?> GetOrCreateWalletRowAsync(int maNguoiDung, CancellationToken ct = default)
+        {
+            var wallet = await _db.ViTiens
+                .FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDung, ct);
+
+            if (wallet != null) return wallet;
+
+            var userExists = await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct);
+            if (!userExists) return null;
+
+            wallet = new ViTien
+            {
+                MaNguoiDung = maNguoiDung,
+                SoDuKhaDung = 0,
+                SoDuDongBang = 0,
+                NgayCapNhat = DateTime.UtcNow
+            };
+            _db.ViTiens.Add(wallet);
+            await _db.SaveChangesAsync(ct);
+            return wallet;
         }
 
         public async Task<ViTien?> GetOrCreateWalletByUserIdAsync(int maNguoiDung, CancellationToken ct = default)
@@ -208,7 +248,7 @@ namespace DONET_Academy.Infrastructure.Services
             if (hs == null)
                 return WalletOperationResult.Fail("Không tìm thấy hồ sơ học sinh.");
 
-            var wallet = await GetOrCreateWalletByUserIdAsync(hs.MaNguoiDung, ct);
+            var wallet = await GetOrCreateWalletRowAsync(hs.MaNguoiDung, ct);
             if (wallet == null)
                 return WalletOperationResult.Fail("Không tìm thấy ví tiền của học sinh.");
 
@@ -218,6 +258,7 @@ namespace DONET_Academy.Infrastructure.Services
             {
                 return await ExecuteInTransactionAsync(async () =>
                 {
+                    await _db.Entry(wallet).ReloadAsync(ct);
                     if (wallet.SoDuKhaDung < soTien)
                         return WalletOperationResult.Fail($"Số dư khả dụng không đủ (hiện có {wallet.SoDuKhaDung:N0} VNĐ, cần {soTien:N0} VNĐ).");
 
@@ -265,7 +306,7 @@ namespace DONET_Academy.Infrastructure.Services
             if (hs == null)
                 return WalletOperationResult.Fail("Không tìm thấy hồ sơ học sinh.");
 
-            var wallet = await GetOrCreateWalletByUserIdAsync(hs.MaNguoiDung, ct);
+            var wallet = await GetOrCreateWalletRowAsync(hs.MaNguoiDung, ct);
             if (wallet == null)
                 return WalletOperationResult.Fail("Không tìm thấy ví tiền của học sinh.");
 
@@ -275,6 +316,7 @@ namespace DONET_Academy.Infrastructure.Services
             {
                 return await ExecuteInTransactionAsync(async () =>
                 {
+                    await _db.Entry(wallet).ReloadAsync(ct);
                     var existedEscrow = await _db.KhoanTamGius.AnyAsync(k => k.MaDatLich == maDatLich, ct);
                     if (existedEscrow)
                         return WalletOperationResult.Fail($"Đặt lịch #{maDatLich} đã có khoản tạm giữ.");
@@ -327,10 +369,10 @@ namespace DONET_Academy.Infrastructure.Services
             }
         }
 
-        public async Task<WalletOperationResult> HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default)
+        public async Task<WalletOperationResult> HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default, string? lyDoMoTa = null)
         {
             if (soTienHoan < 0)
-                return WalletOperationResult.Fail("Số tiền hoàn không hợp lệ.");
+                return WalletOperationResult.Fail("Số tiền hoàn không hợp lệ hoặc vượt quá khoản tạm giữ.");
 
             var escrow = await _db.KhoanTamGius
                 .FirstOrDefaultAsync(k => k.MaDatLich == maDatLich, ct);
@@ -341,47 +383,66 @@ namespace DONET_Academy.Infrastructure.Services
             if (escrow.DaGiaiPhong)
                 return WalletOperationResult.Fail($"Khoản tạm giữ của đặt lịch #{maDatLich} đã được giải phóng trước đó.");
 
+            if (soTienHoan > escrow.SoTien)
+                return WalletOperationResult.Fail("Số tiền hoàn không hợp lệ hoặc vượt quá khoản tạm giữ.");
+
+            // Nếu hoàn 0đ: chuyển sang quyết toán cho giáo viên & sàn để tiền không bị mất khỏi hệ thống
+            if (soTienHoan == 0)
+                return await QuyetToanBuoiHocAsync(maDatLich, ct);
+
             var datLich = await _db.DatLichs.FirstOrDefaultAsync(d => d.MaDatLich == maDatLich, ct);
             var hs = datLich != null ? await _db.HoSoHocSinhs.FirstOrDefaultAsync(h => h.MaHoSoHocSinh == datLich.MaHoSoHocSinh, ct) : null;
             var maNguoiDungHS = hs?.MaNguoiDung ?? 0;
-            var wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDungHS, ct);
-            if (wallet == null)
+            var studentWallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDungHS, ct);
+            if (studentWallet == null)
                 return WalletOperationResult.Fail("Không tìm thấy ví tiền của học sinh.");
 
-            var gate = GetLock(wallet.MaViTien);
-            await gate.WaitAsync(ct);
-            try
+            // Hoàn toàn bộ (100%): chỉ cần khóa ví học sinh
+            if (soTienHoan == escrow.SoTien)
             {
-                return await ExecuteInTransactionAsync(async () =>
+                var gate = GetLock(studentWallet.MaViTien);
+                await gate.WaitAsync(ct);
+                try
                 {
-                    if (soTienHoan != escrow.SoTien)
-                        return WalletOperationResult.Fail("Chỉ hỗ trợ hoàn toàn bộ; cần quyết toán riêng nếu hoàn một phần.");
-
-                    if (wallet.SoDuDongBang < escrow.SoTien) return WalletOperationResult.Fail("Số dư tạm giữ không khớp.");
-                    escrow.DaGiaiPhong = true;
-                    wallet.SoDuDongBang -= escrow.SoTien;
-
-                    int? ledgerId = null;
-                    if (soTienHoan > 0)
+                    return await ExecuteInTransactionAsync(async () =>
                     {
-                        var soDuTruoc = wallet.SoDuKhaDung;
+                        await _db.Entry(escrow).ReloadAsync(ct);
+                        await _db.Entry(studentWallet).ReloadAsync(ct);
+                        if (escrow.DaGiaiPhong)
+                            return WalletOperationResult.Fail($"Khoản tạm giữ của đặt lịch #{maDatLich} đã được giải phóng trước đó.");
+
+                        if (soTienHoan != escrow.SoTien)
+                            return WalletOperationResult.Fail("Số tiền hoàn không hợp lệ hoặc vượt quá khoản tạm giữ.");
+
+                        if (studentWallet.SoDuDongBang < escrow.SoTien)
+                            return WalletOperationResult.Fail("Số dư tạm giữ không khớp.");
+
+                        escrow.DaGiaiPhong = true;
+                        studentWallet.SoDuDongBang -= escrow.SoTien;
+
+                        var soDuTruoc = studentWallet.SoDuKhaDung;
                         var soDuSau = soDuTruoc + soTienHoan;
-                        wallet.SoDuKhaDung = soDuSau;
+                        studentWallet.SoDuKhaDung = soDuSau;
+
+                        var moTaHoan = FormatRefundDescription(
+                            lyDoMoTa,
+                            $"Hoàn tiền hủy lịch đúng hạn [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]",
+                            maDatLich,
+                            maYeuCauHuy);
 
                         var ledger = new GiaoDichVi
                         {
-                            MaViTien = wallet.MaViTien,
+                            MaViTien = studentWallet.MaViTien,
                             SoTien = soTienHoan,
                             SoDuTruoc = soDuTruoc,
                             SoDuSau = soDuSau,
                             LoaiGiaoDich = LoaiGiaoDichVi.HoanTienHuyLich,
-                            MoTa = $"Hoàn tiền hủy lịch đúng hạn [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]",
+                            MoTa = moTaHoan,
                             NgayTao = DateTime.UtcNow,
                             TrangThai = TrangThaiGiaoDich.ThanhCong
                         };
                         _db.GiaoDichVis.Add(ledger);
                         await _db.SaveChangesAsync(ct);
-                        ledgerId = ledger.MaGiaoDichVi;
 
                         var hoanTien = new HoanTien
                         {
@@ -392,24 +453,160 @@ namespace DONET_Academy.Infrastructure.Services
                             TrangThai = true
                         };
                         _db.HoanTiens.Add(hoanTien);
+
+                        studentWallet.NgayCapNhat = DateTime.UtcNow;
+                        await _db.SaveChangesAsync(ct);
+
+                        return WalletOperationResult.Ok(
+                            $"Đã hoàn {soTienHoan:N0} VNĐ về ví học sinh.",
+                            studentWallet.SoDuKhaDung,
+                            studentWallet.SoDuDongBang,
+                            ledger.MaGiaoDichVi,
+                            maDatLich);
+                    }, ct);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }
+
+            // Hoàn một phần + tất toán phần còn lại cho giáo viên & sàn
+            var slot = datLich != null ? await _db.LichRanhGiaoViens.FirstOrDefaultAsync(l => l.MaLichRanh == datLich.MaLichRanh, ct) : null;
+            var gv = slot != null ? await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == slot.MaHoSoGiaoVien, ct) : null;
+            var teacherWallet = await GetOrCreateWalletRowAsync(gv?.MaNguoiDung ?? 0, ct);
+            if (teacherWallet == null)
+                return WalletOperationResult.Fail("Không tìm thấy ví tiền của giáo viên.");
+
+            var firstId = Math.Min(studentWallet.MaViTien, teacherWallet.MaViTien);
+            var secondId = Math.Max(studentWallet.MaViTien, teacherWallet.MaViTien);
+            var firstGate = GetLock(firstId);
+            var secondGate = firstId == secondId ? null : GetLock(secondId);
+
+            await firstGate.WaitAsync(ct);
+            bool secondAcquired = false;
+            try
+            {
+                if (secondGate != null)
+                {
+                    await secondGate.WaitAsync(ct);
+                    secondAcquired = true;
+                }
+
+                return await ExecuteInTransactionAsync(async () =>
+                {
+                    await _db.Entry(escrow).ReloadAsync(ct);
+                    await _db.Entry(studentWallet).ReloadAsync(ct);
+                    await _db.Entry(teacherWallet).ReloadAsync(ct);
+
+                    if (escrow.DaGiaiPhong || await _db.PhanChiaDoanhThus.AnyAsync(p => p.MaKhoanTamGiu == escrow.MaKhoanTamGiu, ct))
+                        return WalletOperationResult.Fail($"Khoản tạm giữ của đặt lịch #{maDatLich} đã được giải phóng trước đó.");
+
+                    if (soTienHoan <= 0 || soTienHoan >= escrow.SoTien)
+                        return WalletOperationResult.Fail("Số tiền hoàn không hợp lệ hoặc vượt quá khoản tạm giữ.");
+
+                    if (studentWallet.SoDuDongBang < escrow.SoTien)
+                        return WalletOperationResult.Fail("Số dư tạm giữ không khớp.");
+
+                    escrow.DaGiaiPhong = true;
+                    studentWallet.SoDuDongBang -= escrow.SoTien;
+
+                    // 1. Hoàn tiền một phần về ví học sinh
+                    var studentBefore = studentWallet.SoDuKhaDung;
+                    var studentAfter = studentBefore + soTienHoan;
+                    studentWallet.SoDuKhaDung = studentAfter;
+                    studentWallet.NgayCapNhat = DateTime.UtcNow;
+
+                    var moTaHoan = FormatRefundDescription(
+                        lyDoMoTa,
+                        $"Hoàn một phần ({soTienHoan:N0}đ) theo chính sách hủy lịch [DatLich:#{maDatLich}][YeuCauHuy:#{maYeuCauHuy}]",
+                        maDatLich,
+                        maYeuCauHuy);
+
+                    var ledger = new GiaoDichVi
+                    {
+                        MaViTien = studentWallet.MaViTien,
+                        SoTien = soTienHoan,
+                        SoDuTruoc = studentBefore,
+                        SoDuSau = studentAfter,
+                        LoaiGiaoDich = LoaiGiaoDichVi.HoanTienHuyLich,
+                        MoTa = moTaHoan,
+                        NgayTao = DateTime.UtcNow,
+                        TrangThai = TrangThaiGiaoDich.ThanhCong
+                    };
+                    _db.GiaoDichVis.Add(ledger);
+                    await _db.SaveChangesAsync(ct);
+
+                    var hoanTien = new HoanTien
+                    {
+                        MaYeuCauHuy = maYeuCauHuy,
+                        MaGiaoDichVi = ledger.MaGiaoDichVi,
+                        SoTienHoan = soTienHoan,
+                        NgayHoanTien = DateTime.UtcNow,
+                        TrangThai = true
+                    };
+                    _db.HoanTiens.Add(hoanTien);
+
+                    // 2. Tất toán phần còn lại cho giáo viên & sàn theo chính sách hoa hồng
+                    decimal remaining = escrow.SoTien - soTienHoan;
+                    var now = DateTime.UtcNow;
+                    var policy = await _db.ChinhSachHoaHongs
+                        .Where(c => c.HieuLuc && c.NgayApDung <= now && (c.HieuLucDen == null || c.HieuLucDen > now))
+                        .OrderByDescending(c => c.NgayApDung)
+                        .ThenByDescending(c => c.MaChinhSachHoaHong)
+                        .FirstOrDefaultAsync(ct);
+
+                    double tiLeSan = policy?.TiLeSanNhan ?? 0.20;
+                    decimal tienSan = Math.Round(remaining * (decimal)tiLeSan, 0, MidpointRounding.AwayFromZero);
+                    decimal tienGiaoVien = remaining - tienSan;
+
+                    var split = new PhanChiaDoanhThu
+                    {
+                        MaKhoanTamGiu = escrow.MaKhoanTamGiu,
+                        MaChinhSachHoaHong = policy?.MaChinhSachHoaHong,
+                        TongTien = remaining,
+                        TienGiaoVienNhan = tienGiaoVien,
+                        TienSanNhan = tienSan,
+                        TiLeHoaHong = tiLeSan,
+                        NgayQuyetToan = now
+                    };
+                    _db.PhanChiaDoanhThus.Add(split);
+
+                    if (tienGiaoVien > 0)
+                    {
+                        var teacherBefore = teacherWallet.SoDuKhaDung;
+                        var teacherAfter = teacherBefore + tienGiaoVien;
+                        teacherWallet.SoDuKhaDung = teacherAfter;
+                        teacherWallet.NgayCapNhat = now;
+
+                        var teacherLedger = new GiaoDichVi
+                        {
+                            MaViTien = teacherWallet.MaViTien,
+                            SoTien = tienGiaoVien,
+                            SoDuTruoc = teacherBefore,
+                            SoDuSau = teacherAfter,
+                            LoaiGiaoDich = LoaiGiaoDichVi.QuyetToanDoanhThu,
+                            MoTa = $"Quyết toán phần còn lại ({remaining:N0}đ) sau hoàn {soTienHoan:N0}đ [DatLich:#{maDatLich}] ({(1 - tiLeSan) * 100:0.##}% GV / {tiLeSan * 100:0.##}% Sàn)",
+                            NgayTao = now,
+                            TrangThai = TrangThaiGiaoDich.ThanhCong
+                        };
+                        _db.GiaoDichVis.Add(teacherLedger);
                     }
 
-                    wallet.NgayCapNhat = DateTime.UtcNow;
                     await _db.SaveChangesAsync(ct);
 
                     return WalletOperationResult.Ok(
-                        soTienHoan > 0
-                            ? $"Đã hoàn {soTienHoan:N0} VNĐ về ví học sinh."
-                            : "Đã giải phóng khoản tạm giữ (hủy muộn hoàn 0 VNĐ).",
-                        wallet.SoDuKhaDung,
-                        wallet.SoDuDongBang,
-                        ledgerId,
+                        $"Đã hoàn {soTienHoan:N0} VNĐ về ví học sinh và tất toán phần còn lại {remaining:N0} VNĐ.",
+                        studentWallet.SoDuKhaDung,
+                        studentWallet.SoDuDongBang,
+                        ledger.MaGiaoDichVi,
                         maDatLich);
                 }, ct);
             }
             finally
             {
-                gate.Release();
+                if (secondAcquired) secondGate!.Release();
+                firstGate.Release();
             }
         }
 
@@ -434,21 +631,41 @@ namespace DONET_Academy.Infrastructure.Services
             var gvUserId = gv?.MaNguoiDung ?? 0;
 
             var studentWallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == hsUserId, ct);
-            var teacherWallet = await GetOrCreateWalletByUserIdAsync(gvUserId, ct);
+            var teacherWallet = await GetOrCreateWalletRowAsync(gvUserId, ct);
 
             if (studentWallet == null || teacherWallet == null)
                 return WalletOperationResult.Fail("Không tìm thấy ví tiền của học sinh hoặc giáo viên.");
 
-            var gate = GetLock(teacherWallet.MaViTien);
-            await gate.WaitAsync(ct);
+            // Khóa cả 2 ví theo thứ tự MaViTien tăng dần để tránh deadlock và chống race condition số dư đóng băng
+            var firstId = Math.Min(studentWallet.MaViTien, teacherWallet.MaViTien);
+            var secondId = Math.Max(studentWallet.MaViTien, teacherWallet.MaViTien);
+            var firstGate = GetLock(firstId);
+            var secondGate = firstId == secondId ? null : GetLock(secondId);
+
+            await firstGate.WaitAsync(ct);
+            bool secondAcquired = false;
             try
             {
+                if (secondGate != null)
+                {
+                    await secondGate.WaitAsync(ct);
+                    secondAcquired = true;
+                }
+
                 return await ExecuteInTransactionAsync(async () =>
                 {
-                    // Lấy chính sách hoa hồng đang hiệu lực (mặc định theo phan_cong_plan.md: 20% sàn / 80% GV)
+                    await _db.Entry(escrow).ReloadAsync(ct);
+                    await _db.Entry(studentWallet).ReloadAsync(ct);
+                    await _db.Entry(teacherWallet).ReloadAsync(ct);
+                    if (escrow.DaGiaiPhong || await _db.PhanChiaDoanhThus.AnyAsync(p => p.MaKhoanTamGiu == escrow.MaKhoanTamGiu, ct))
+                        return WalletOperationResult.Fail($"Buổi học #{maDatLich} đã được quyết toán trước đó.");
+
+                    // Lấy chính sách hoa hồng đang hiệu lực
+                    var now = DateTime.UtcNow;
                     var policy = await _db.ChinhSachHoaHongs
-                        .Where(c => c.HieuLuc)
+                        .Where(c => c.HieuLuc && c.NgayApDung <= now && (c.HieuLucDen == null || c.HieuLucDen > now))
                         .OrderByDescending(c => c.NgayApDung)
+                        .ThenByDescending(c => c.MaChinhSachHoaHong)
                         .FirstOrDefaultAsync(ct);
 
                     double tiLeSan = policy?.TiLeSanNhan ?? 0.20;
@@ -459,7 +676,7 @@ namespace DONET_Academy.Infrastructure.Services
                     if (studentWallet.SoDuDongBang < escrow.SoTien) return WalletOperationResult.Fail("Số dư tạm giữ không khớp.");
                     escrow.DaGiaiPhong = true;
                     studentWallet.SoDuDongBang -= escrow.SoTien;
-                    studentWallet.NgayCapNhat = DateTime.UtcNow;
+                    studentWallet.NgayCapNhat = now;
 
                     var split = new PhanChiaDoanhThu
                     {
@@ -469,42 +686,51 @@ namespace DONET_Academy.Infrastructure.Services
                         TienGiaoVienNhan = tienGiaoVien,
                         TienSanNhan = tienSan,
                         TiLeHoaHong = tiLeSan,
-                        NgayQuyetToan = DateTime.UtcNow
+                        NgayQuyetToan = now
                     };
                     _db.PhanChiaDoanhThus.Add(split);
 
-                    // Ghi có vào ví giáo viên
-                    var soDuTruoc = teacherWallet.SoDuKhaDung;
-                    var soDuSau = soDuTruoc + tienGiaoVien;
-                    teacherWallet.SoDuKhaDung = soDuSau;
-                    teacherWallet.NgayCapNhat = DateTime.UtcNow;
-
-                    var ledger = new GiaoDichVi
+                    // Ghi có vào ví giáo viên (chỉ ghi bút toán khi phần chia cho giáo viên > 0)
+                    int? ledgerId = null;
+                    if (tienGiaoVien > 0)
                     {
-                        MaViTien = teacherWallet.MaViTien,
-                        SoTien = tienGiaoVien,
-                        SoDuTruoc = soDuTruoc,
-                        SoDuSau = soDuSau,
-                        LoaiGiaoDich = LoaiGiaoDichVi.QuyetToanDoanhThu,
-                        MoTa = $"Quyết toán buổi dạy 1-1 [DatLich:#{maDatLich}] ({(1 - tiLeSan) * 100:0}% GV / {tiLeSan * 100:0}% Sàn)",
-                        NgayTao = DateTime.UtcNow,
-                        TrangThai = TrangThaiGiaoDich.ThanhCong
-                    };
-                    _db.GiaoDichVis.Add(ledger);
+                        var soDuTruoc = teacherWallet.SoDuKhaDung;
+                        var soDuSau = soDuTruoc + tienGiaoVien;
+                        teacherWallet.SoDuKhaDung = soDuSau;
+                        teacherWallet.NgayCapNhat = now;
 
-                    await _db.SaveChangesAsync(ct);
+                        var ledger = new GiaoDichVi
+                        {
+                            MaViTien = teacherWallet.MaViTien,
+                            SoTien = tienGiaoVien,
+                            SoDuTruoc = soDuTruoc,
+                            SoDuSau = soDuSau,
+                            LoaiGiaoDich = LoaiGiaoDichVi.QuyetToanDoanhThu,
+                            MoTa = $"Quyết toán buổi dạy 1-1 [DatLich:#{maDatLich}] ({(1 - tiLeSan) * 100:0.##}% GV / {tiLeSan * 100:0.##}% Sàn)",
+                            NgayTao = now,
+                            TrangThai = TrangThaiGiaoDich.ThanhCong
+                        };
+                        _db.GiaoDichVis.Add(ledger);
+                        await _db.SaveChangesAsync(ct);
+                        ledgerId = ledger.MaGiaoDichVi;
+                    }
+                    else
+                    {
+                        await _db.SaveChangesAsync(ct);
+                    }
 
                     return WalletOperationResult.Ok(
                         $"Quyết toán thành công: GV nhận {tienGiaoVien:N0} VNĐ, Sàn nhận {tienSan:N0} VNĐ.",
                         teacherWallet.SoDuKhaDung,
                         teacherWallet.SoDuDongBang,
-                        ledger.MaGiaoDichVi,
+                        ledgerId,
                         split.MaPhanChia);
                 }, ct);
             }
             finally
             {
-                gate.Release();
+                if (secondAcquired) secondGate!.Release();
+                firstGate.Release();
             }
         }
 
@@ -576,11 +802,11 @@ namespace DONET_Academy.Infrastructure.Services
             if (account == null)
                 return WalletOperationResult.Fail("Không tìm thấy tài khoản ngân hàng.");
 
-            var hasPendingPayout = await _db.LenhRutTiens
-                .AnyAsync(l => l.MaTaiKhoanNhanTien == maTaiKhoanNhanTien && l.TrangThai == TrangThaiLenhRut.ChoDuyet, ct);
+            var hasAnyPayout = await _db.LenhRutTiens
+                .AnyAsync(l => l.MaTaiKhoanNhanTien == maTaiKhoanNhanTien, ct);
 
-            if (hasPendingPayout)
-                return WalletOperationResult.Fail("Không thể xóa tài khoản đang có lệnh rút tiền chờ duyệt.");
+            if (hasAnyPayout)
+                return WalletOperationResult.Fail("Không thể xóa tài khoản ngân hàng đã có lịch sử hoặc lệnh rút tiền (để bảo toàn chứng từ đối soát).");
 
             _db.TaiKhoanNhanTiens.Remove(account);
             await _db.SaveChangesAsync(ct);
@@ -610,37 +836,50 @@ namespace DONET_Academy.Infrastructure.Services
             if (wallet == null)
                 return WalletOperationResult.Fail("Không tìm thấy ví tiền giáo viên.");
 
-            // Tính tổng tiền các lệnh đang chờ duyệt để tránh rút vượt quá số dư
-            var pendingTotal = await _db.LenhRutTiens
-                .Where(l => l.MaHoSoGiaoVien == maHoSoGiaoVien && l.TrangThai == TrangThaiLenhRut.ChoDuyet)
-                .SumAsync(l => l.SoTien, ct);
-
-            if (wallet.SoDuKhaDung - pendingTotal < soTien)
-                return WalletOperationResult.Fail($"Số dư khả dụng còn lại (sau khi trừ {pendingTotal:N0} VNĐ đang chờ duyệt) không đủ để rút {soTien:N0} VNĐ.");
-
-            var lenh = new LenhRutTien
+            var gate = GetLock(wallet.MaViTien);
+            await gate.WaitAsync(ct);
+            try
             {
-                MaHoSoGiaoVien = maHoSoGiaoVien,
-                HoSoGiaoVien = teacher,
-                MaTaiKhoanNhanTien = maTaiKhoanNhanTien,
-                TaiKhoanNhanTien = bankAccount,
-                SoTien = soTien,
-                NgayYeuCau = DateTime.UtcNow,
-                TrangThai = TrangThaiLenhRut.ChoDuyet,
-                GhiChu = string.IsNullOrWhiteSpace(ghiChu) ? "Yêu cầu rút thu nhập giảng dạy" : ghiChu.Trim()
-            };
+                return await ExecuteInTransactionAsync(async () =>
+                {
+                    await _db.Entry(wallet).ReloadAsync(ct);
+                    // Tính tổng tiền các lệnh đang chờ duyệt để tránh rút vượt quá số dư
+                    var pendingTotal = await _db.LenhRutTiens
+                        .Where(l => l.MaHoSoGiaoVien == maHoSoGiaoVien && l.TrangThai == TrangThaiLenhRut.ChoDuyet)
+                        .SumAsync(l => l.SoTien, ct);
 
-            _db.LenhRutTiens.Add(lenh);
-            await _db.SaveChangesAsync(ct);
+                    if (wallet.SoDuKhaDung - pendingTotal < soTien)
+                        return WalletOperationResult.Fail($"Số dư khả dụng còn lại (sau khi trừ {pendingTotal:N0} VNĐ đang chờ duyệt) không đủ để rút {soTien:N0} VNĐ.");
 
-            return WalletOperationResult.Ok(
-                $"Đã tạo lệnh rút tiền #RT-{lenh.MaLenhRut} ({soTien:N0} VNĐ), đang chờ Admin duyệt.",
-                wallet.SoDuKhaDung,
-                wallet.SoDuDongBang,
-                referenceId: lenh.MaLenhRut);
+                    var lenh = new LenhRutTien
+                    {
+                        MaHoSoGiaoVien = maHoSoGiaoVien,
+                        HoSoGiaoVien = teacher,
+                        MaTaiKhoanNhanTien = maTaiKhoanNhanTien,
+                        TaiKhoanNhanTien = bankAccount,
+                        SoTien = soTien,
+                        NgayYeuCau = DateTime.UtcNow,
+                        TrangThai = TrangThaiLenhRut.ChoDuyet,
+                        GhiChu = string.IsNullOrWhiteSpace(ghiChu) ? "Yêu cầu rút thu nhập giảng dạy" : ghiChu.Trim()
+                    };
+
+                    _db.LenhRutTiens.Add(lenh);
+                    await _db.SaveChangesAsync(ct);
+
+                    return WalletOperationResult.Ok(
+                        $"Đã tạo lệnh rút tiền #RT-{lenh.MaLenhRut} ({soTien:N0} VNĐ), đang chờ Admin duyệt.",
+                        wallet.SoDuKhaDung,
+                        wallet.SoDuDongBang,
+                        referenceId: lenh.MaLenhRut);
+                }, ct);
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
-        public async Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default)
+        public async Task<WalletOperationResult> DuyetLenhRutTienAsync(int maLenhRut, bool chapNhan, string? lyDoHoacGhiChu = null, CancellationToken ct = default, int? adminXuLy = null)
         {
             var lenh = await _db.LenhRutTiens
                 .Include(l => l.HoSoGiaoVien)
@@ -648,19 +887,6 @@ namespace DONET_Academy.Infrastructure.Services
 
             if (lenh == null)
                 return WalletOperationResult.Fail($"Không tìm thấy lệnh rút tiền #{maLenhRut}.");
-
-            if (lenh.TrangThai != TrangThaiLenhRut.ChoDuyet)
-                return WalletOperationResult.Fail("Lệnh rút tiền này đã được xử lý trước đó.");
-
-            if (!chapNhan)
-            {
-                lenh.TrangThai = TrangThaiLenhRut.TuChoi;
-                lenh.NgayXuLy = DateTime.UtcNow;
-                lenh.GhiChu = string.IsNullOrWhiteSpace(lyDoHoacGhiChu) ? "Admin từ chối lệnh rút tiền" : lyDoHoacGhiChu.Trim();
-                await _db.SaveChangesAsync(ct);
-
-                return WalletOperationResult.Ok($"Đã từ chối lệnh rút tiền #RT-{maLenhRut}.", referenceId: maLenhRut);
-            }
 
             var gv = await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == lenh.MaHoSoGiaoVien, ct);
             var gvUserId = gv?.MaNguoiDung ?? 0;
@@ -674,6 +900,21 @@ namespace DONET_Academy.Infrastructure.Services
             {
                 return await ExecuteInTransactionAsync(async () =>
                 {
+                    await _db.Entry(lenh).ReloadAsync(ct);
+                    await _db.Entry(wallet).ReloadAsync(ct);
+                    if (lenh.TrangThai != TrangThaiLenhRut.ChoDuyet)
+                        return WalletOperationResult.Fail("Lệnh rút tiền này đã được xử lý trước đó.");
+
+                    if (!chapNhan)
+                    {
+                        lenh.TrangThai = TrangThaiLenhRut.TuChoi;
+                        lenh.AdminXuLy = adminXuLy;
+                        lenh.NgayXuLy = DateTime.UtcNow;
+                        lenh.GhiChu = string.IsNullOrWhiteSpace(lyDoHoacGhiChu) ? "Admin từ chối lệnh rút tiền" : lyDoHoacGhiChu.Trim();
+                        await _db.SaveChangesAsync(ct);
+                        return WalletOperationResult.Ok($"Đã từ chối lệnh rút tiền #RT-{maLenhRut}.", referenceId: maLenhRut);
+                    }
+
                     if (wallet.SoDuKhaDung < lenh.SoTien)
                         return WalletOperationResult.Fail($"Ví giáo viên không đủ số dư khả dụng ({wallet.SoDuKhaDung:N0} VNĐ) để duyệt lệnh {lenh.SoTien:N0} VNĐ.");
 
@@ -684,6 +925,7 @@ namespace DONET_Academy.Infrastructure.Services
                     wallet.NgayCapNhat = DateTime.UtcNow;
 
                     lenh.TrangThai = TrangThaiLenhRut.DaChuyenTien;
+                    lenh.AdminXuLy = adminXuLy;
                     lenh.NgayXuLy = DateTime.UtcNow;
                     if (!string.IsNullOrWhiteSpace(lyDoHoacGhiChu))
                         lenh.GhiChu = lyDoHoacGhiChu.Trim();

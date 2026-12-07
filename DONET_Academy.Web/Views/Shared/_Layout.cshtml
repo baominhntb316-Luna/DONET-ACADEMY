@@ -2,19 +2,29 @@
     var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
-    var isTeacher = currentArea == "Teacher";
-    var isStudent = currentArea == "Student";
-    var isAuthenticatedUser = User.Identity?.IsAuthenticated == true && !User.IsInRole("Admin");
-    var userDisplayName = User.Identity?.Name ?? (isTeacher ? "Giảng Viên" : "Học Sinh");
-    var userHomeDashboard = User.IsInRole("GiaoVien") ? "/Teacher/Dashboard" : "/Student/Dashboard";
+    var isHomePage = currentArea == "" && currentController == "Home";
+    var isAdminUser = User.Identity?.IsAuthenticated == true && User.IsInRole("Admin");
+    var isTeacherRole = User.Identity?.IsAuthenticated == true && User.IsInRole("GiaoVien");
+    var isStudentRole = User.Identity?.IsAuthenticated == true && User.IsInRole("HocSinh");
+    var isAuthenticatedUser = User.Identity?.IsAuthenticated == true && !isAdminUser;
+
+    // Giữ đúng vai trò thật của người dùng đã đăng nhập trên mọi trang kể cả /Student/Community hay /Account/Profile
+    var isTeacher = isAuthenticatedUser ? (!isHomePage && isTeacherRole) : currentArea == "Teacher";
+    var isStudent = isAuthenticatedUser ? (!isHomePage && isStudentRole) : currentArea == "Student";
+    var switcherRole = isAuthenticatedUser ? (isTeacherRole ? "Teacher" : "Student") : (currentArea == "Teacher" ? "Teacher" : "Student");
+
+    var userDisplayName = User.Identity?.Name ?? (isTeacherRole ? "Giảng Viên" : "Học Sinh");
+    var userHomeDashboard = isTeacherRole ? "/Teacher/Dashboard" : isAdminUser ? "/Admin/Dashboard" : "/Student/Dashboard";
+    var isStudentSubActive = currentController is "Combinations" or "Assignments" or "Missions";
 }
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - DONET ACADEMY</title>
-    
+
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/animations.css" asp-append-version="true" />
@@ -29,15 +39,18 @@
             z-index: 1000;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
         }
+
         .brand-logo-img {
-            height: 46px;
+            height: 40px;
             width: auto;
             object-fit: contain;
             transition: transform 0.25s var(--ease-apple);
         }
+
         .brand-logo-img:hover {
             transform: scale(1.03);
         }
+
         .footer-donet {
             background: #FFFFFF;
             border-top: 1px solid var(--card-border);
@@ -45,41 +58,74 @@
             color: var(--text-muted);
             margin-top: 80px;
         }
+
+        @@media (min-width: 1200px) and (max-width: 1399.98px) {
+            .navbar-donet .container-fluid {
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }
+
+            .navbar-donet .brand-logo-img {
+                height: 32px;
+            }
+
+            .navbar-donet .role-tab-link {
+                padding: 5px 8px;
+                font-size: 0.77rem;
+            }
+
+            .navbar-donet .nav-link-dynamic {
+                padding: 5px 7px !important;
+                font-size: 0.79rem;
+            }
+
+            .navbar-donet .mascot-avatar-trigger {
+                width: 38px;
+                height: 38px;
+            }
+
+            .navbar-donet .oriole-rig-header {
+                width: 36px;
+                height: 36px;
+            }
+        }
     </style>
 </head>
-<body class="bg-body-tertiary">
+
+<body>
     <header>
         <nav class="navbar navbar-expand-xl navbar-donet">
-            <div class="container-fluid px-lg-5">
+            <div class="container-fluid px-3 px-xl-4">
                 <!-- Khu vực 1: Logo Brand Chính Thức -->
-                <a class="navbar-brand d-flex align-items-center me-3" href="/">
+                <a class="navbar-brand d-flex align-items-center me-2" href="/">
                     <img src="~/images/donet_logo.png" alt="DONET ACADEMY" class="brand-logo-img" />
                 </a>
 
-                <!-- Khu vực 2: Role Switcher (Chỉ chuyển đổi linh hoạt Học Sinh THPT & Giáo Viên) -->
-                <div class="role-segmented-container me-3 my-1" data-role="@(isTeacher ? "Teacher" : "Student")">
+                <!-- Khu vực 2: Role Switcher (Chuyển đổi linh hoạt Học Sinh & Giáo Viên) -->
+                <div class="role-segmented-container me-2 my-1" data-role="@switcherRole">
                     <div class="role-sliding-pill"></div>
-                    <a href="/Student/Dashboard" class="role-tab-link @(!isTeacher ? "active" : "")">
-                        🎓 Học Sinh THPT
+                    <a href="/Student/Dashboard" class="role-tab-link @(switcherRole == "Student" ? "active" : "")">
+                        Học Sinh
                     </a>
-                    <a href="/Teacher/Dashboard" class="role-tab-link @(isTeacher ? "active" : "")">
-                        👨‍🏫 Giáo Viên
+                    <a href="/Teacher/Dashboard" class="role-tab-link @(switcherRole == "Teacher" ? "active" : "")">
+                        Giáo Viên
                     </a>
                 </div>
 
-                <!-- Khu vực 3: Cụm Bé Chim Hoàng Anh & Auth Capsule (ĐẶT BÊN TRÁI NÚT TRANG CHỦ / MENU ĐIỀU HƯỚNG) -->
+                <!-- Khu vực 3: Cụm Bé Chim Hoàng Anh & Auth Capsule -->
                 <div class="auth-mascot-capsule me-auto my-1" id="authMascotCapsule">
-                    <!-- Bong bóng lời nhắc thông minh: Căn góc 3 giờ, tự động tắt ngay khi hover/click hoặc đã đăng nhập -->
-                    <div class="mascot-speech-bubble @(isAuthenticatedUser ? "bubble-hidden" : "")" id="mascotBubble">
-                        <span class="bubble-text">Học cùng tớ nhé! ✨</span>
+                    <div class="mascot-speech-bubble @(User.Identity?.IsAuthenticated == true ? "bubble-hidden" : "")" id="mascotBubble">
+                        <span class="bubble-text">Học cùng tớ nhé!</span>
                         <div class="bubble-tail"></div>
                     </div>
 
                     <!-- Khung chứa dạng viên nang (Capsule) chứa Bé Chim 2D Rigging và dải nút Auth -->
                     <div class="mascot-dock-container" id="mascotDockContainer">
                         <!-- Bé Chim Hoàng Anh 2D SVG Rigging: Click sẽ yên vị bên trái dải nút -->
-                        <div class="mascot-avatar-trigger oriole-rig-trigger" id="mascotHeaderAvatar" title="Bé Chim Hoàng Anh — Bấm để mở thao tác nhanh">
-                            @await Html.PartialAsync("_MascotOrioleRig", new ViewDataDictionary(ViewData) { { "Size", "header" } })
+                        <div class="mascot-avatar-trigger oriole-rig-trigger" id="mascotHeaderAvatar"
+                            title="Bé Chim Hoàng Anh — Bấm để mở thao tác nhanh">
+                            @await Html.PartialAsync("_MascotOrioleRig", new ViewDataDictionary(ViewData) { { "Size",
+                            "header" } })
                         </div>
 
                         <!-- Dải nút mở rộng khi click hoặc hover -->
@@ -87,14 +133,22 @@
                             @if (isAuthenticatedUser)
                             {
                                 <a href="/Account/Profile" class="btn-auth-switch text-decoration-none">Hồ Sơ</a>
-                                <a href="@userHomeDashboard" class="btn-auth-switch btn-auth-register text-decoration-none">Cổng Học</a>
+                                <a href="@userHomeDashboard"
+                                    class="btn-auth-switch btn-auth-register text-decoration-none">Cổng Học</a>
+                            }
+                            else if (isAdminUser)
+                            {
+                                <a href="/Account/Profile" class="btn-auth-switch text-decoration-none">Hồ Sơ</a>
+                                <a href="/Admin/Dashboard"
+                                    class="btn-auth-switch btn-auth-register text-decoration-none">Quản Trị</a>
                             }
                             else
                             {
                                 <button type="button" class="btn-auth-switch" onclick="openAuthModal('login')">
                                     Đăng Nhập
                                 </button>
-                                <button type="button" class="btn-auth-switch btn-auth-register" onclick="openAuthModal('register')">
+                                <button type="button" class="btn-auth-switch btn-auth-register"
+                                    onclick="openAuthModal('register')">
                                     Đăng Ký
                                 </button>
                             }
@@ -103,103 +157,163 @@
                 </div>
 
                 <!-- Nút Toggler trên màn hình di động -->
-                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false"
+                    aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
 
-                <!-- Khu vực 4: Menu Điều Hướng (Nằm bên phải, không bao giờ bị Bé Chim hay bong bóng che khuất) -->
+                <!-- Khu vực 4: Menu Điều Hướng (Tối ưu 1 hàng gọn gàng trên 1280px–1920px) -->
                 <div class="collapse navbar-collapse" id="navbarMain">
                     <ul class="navbar-nav ms-auto align-items-xl-center gap-1 my-2 my-xl-0">
                         @if (isStudent)
                         {
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Courses" ? "active" : "")" href="/Student/Courses">Khóa Học Tri Thức</a>
+                                <a class="nav-link-dynamic @(currentController == "Courses" ? "active" : "")"
+                                    href="/Student/Courses">Khóa Học</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Exams" ? "active" : "")" href="/Student/Exams">Phòng Luyện Thi</a>
+                                <a class="nav-link-dynamic @(currentController == "Exams" ? "active" : "")"
+                                    href="/Student/Exams">Luyện Thi</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Tutors" ? "active" : "")" href="/Student/Tutors">Gia Sư 1-1</a>
+                                <a class="nav-link-dynamic @(currentController == "Tutors" ? "active" : "")"
+                                    href="/Student/Tutors">Gia Sư 1-1</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Assignments" ? "active" : "")" href="/Student/Assignments">Bài Tập Giao</a>
+                                <a class="nav-link-dynamic @(currentController == "AiTutor" ? "active" : "")"
+                                    href="/Student/AiTutor">AI Tutor</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Missions" ? "active" : "")" href="/Student/Missions">Nhiệm Vụ XP</a>
+                                <a class="nav-link-dynamic @(currentController == "Community" ? "active" : "")"
+                                    href="/Student/Community">Cộng Đồng</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <button type="button"
+                                    class="nav-link-dynamic border-0 bg-transparent dropdown-toggle @(isStudentSubActive ? "active" : "")"
+                                    data-bs-toggle="dropdown" aria-expanded="false">
+                                    Học Tập
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2"
+                                    style="border-radius: 16px;">
+                                    <li><a class="dropdown-item small @(currentController == "Combinations" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Combinations" ? "color: #B45309;" : null)"
+                                            href="/Student/Combinations">Tổ Hợp Môn Của Tôi</a></li>
+                                    <li><a class="dropdown-item small @(currentController == "Assignments" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Assignments" ? "color: #B45309;" : null)"
+                                            href="/Student/Assignments">Bài Tập Giao</a></li>
+                                    <li><a class="dropdown-item small @(currentController == "Missions" ? "fw-bold" : "fw-semibold")"
+                                            style="@(currentController == "Missions" ? "color: #B45309;" : null)"
+                                            href="/Student/Missions">Nhiệm Vụ XP</a></li>
+                                </ul>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "AiTutor" ? "active" : "")" href="/Student/AiTutor">AI Tutor</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Community" ? "active" : "")" href="/Student/Community">Cộng Đồng</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") text-warning fw-bold" href="/Student/Wallet">
-                                    💰 850.000 đ
+                                <a id="donetNavWallet"
+                                    class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") fw-bold"
+                                    style="color: #B45309;" href="/Student/Wallet">
+                                    Ví DONET
                                 </a>
                             </li>
                         }
                         else if (isTeacher)
                         {
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Schedule" ? "active" : "")" href="/Teacher/Schedule">Quản Lý Lịch Dạy</a>
+                                <a class="nav-link-dynamic @(currentController == "Schedule" ? "active" : "")"
+                                    href="/Teacher/Schedule">Lịch Dạy</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Classrooms" ? "active" : "")" href="/Teacher/Classrooms">Lớp Học 1-1</a>
+                                <a class="nav-link-dynamic @(currentController == "Classrooms" ? "active" : "")"
+                                    href="/Teacher/Classrooms">Lớp 1-1</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "ExamBank" ? "active" : "")" href="/Teacher/ExamBank">Soạn Đề & Giao Bài</a>
+                                <a class="nav-link-dynamic @(currentController == "ExamBank" ? "active" : "")"
+                                    href="/Teacher/ExamBank">Đề &amp; Giao Bài</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Grading" ? "active" : "")" href="/Teacher/Grading">Chấm Bài Tập</a>
+                                <a class="nav-link-dynamic @(currentController == "Grading" ? "active" : "")"
+                                    href="/Teacher/Grading">Chấm Bài</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") text-success fw-bold" href="/Teacher/Wallet">
-                                    💼 Ví: 18.500.000 đ
+                                <a class="nav-link-dynamic @(currentController == "Community" ? "active" : "")"
+                                    href="/Student/Community">Cộng Đồng</a>
+                            </li>
+                            <li class="nav-item">
+                                <a id="donetNavWallet"
+                                    class="nav-link-dynamic @(currentController == "Wallet" ? "active" : "") text-success fw-bold"
+                                    href="/Teacher/Wallet">
+                                    Ví GV
                                 </a>
                             </li>
                         }
                         else
                         {
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "Index" ? "active" : "")" href="/">Trang Chủ</a>
+                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "Index" ? "active" : "")"
+                                    href="/">Trang Chủ</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "About" ? "active" : "")" href="/Home/About">Về DONET</a>
+                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "About" ? "active" : "")"
+                                    href="/Home/About">Về DONET</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "Pricing" ? "active" : "")" href="/Home/Pricing">Gói Tri Thức</a>
+                                <a class="nav-link-dynamic @(currentController == "Home" && currentAction == "Pricing" ? "active" : "")"
+                                    href="/Home/Pricing">Gói Tri Thức</a>
                             </li>
                         }
 
                         @if (isAuthenticatedUser)
                         {
-                            <!-- Thông báo thời gian thực (SignalR -> SSE) tích hợp gọn trên Navbar -->
-                            <li class="nav-item ms-xl-2">
-                                <a href="/Account/Notifications" class="nav-link-dynamic d-inline-flex align-items-center gap-1" title="Trung tâm thông báo">
+                            <!-- Thông báo thời gian thực (SSE) tích hợp gọn trên Navbar -->
+                            <li class="nav-item">
+                                <a href="/Account/Notifications"
+                                    class="nav-link-dynamic d-inline-flex align-items-center gap-1 @(currentController == "Account" && currentAction == "Notifications" ? "active" : "")"
+                                    title="Trung tâm thông báo">
                                     <span>Thông báo</span>
-                                    <span id="tv1Unread" class="badge bg-danger rounded-pill d-none" style="font-size: 0.72rem;"></span>
+                                    <span id="tv1Unread" class="badge bg-danger rounded-pill d-none"
+                                        style="font-size: 0.72rem;"></span>
                                 </a>
                             </li>
 
                             <!-- Dropdown Hồ sơ & Đăng xuất chuẩn DONET -->
-                            <li class="nav-item dropdown ms-xl-1">
-                                <button type="button" class="d-inline-flex align-items-center gap-2 p-1 pe-3 bg-white border rounded-pill shadow-sm text-dark dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <span class="badge bg-warning text-dark rounded-circle px-2 py-1 fw-bold">@(string.IsNullOrEmpty(userDisplayName) ? "U" : userDisplayName[..1].ToUpperInvariant())</span>
-                                    <span class="fw-bold small">@userDisplayName</span>
+                            <li class="nav-item dropdown">
+                                <button type="button"
+                                    class="d-inline-flex align-items-center gap-2 p-1 pe-2 bg-white border rounded-pill shadow-sm text-dark dropdown-toggle text-nowrap"
+                                    data-bs-toggle="dropdown" aria-expanded="false">
+                                    <span
+                                        class="badge bg-warning text-dark rounded-circle px-2 py-1 fw-bold">@(string.IsNullOrEmpty(userDisplayName)
+                                    ? "U" : userDisplayName[..1].ToUpperInvariant())</span>
+                                    <span class="fw-bold small"
+                                        style="max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@userDisplayName</span>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" style="border-radius: 16px;">
-                                    <li><a class="dropdown-item small fw-semibold" href="@userHomeDashboard">Bảng Điều Khiển</a></li>
-                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Profile">Hồ Sơ Cá Nhân</a></li>
-                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Notifications">Thông Báo</a></li>
-                                    <li><hr class="dropdown-divider" /></li>
+                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2"
+                                    style="border-radius: 16px;">
+                                    <li><a class="dropdown-item small fw-semibold" href="@userHomeDashboard">Bảng Điều
+                                            Khiển</a></li>
+                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Profile">Hồ Sơ Cá Nhân</a>
+                                    </li>
+                                    <li><a class="dropdown-item small fw-semibold" href="/Account/Notifications">Thông
+                                            Báo</a></li>
                                     <li>
-                                        <form action="/Account/Logout" method="post" class="px-2">
+                                        <hr class="dropdown-divider" />
+                                    </li>
+                                    <li>
+                                        <form action="/Account/Logout" method="post" class="px-2" data-bypass-leave-guard="true">
                                             @Html.AntiForgeryToken()
-                                            <button type="submit" class="dropdown-item small text-danger fw-bold rounded-2">Đăng Xuất</button>
+                                            <button type="submit"
+                                                class="dropdown-item small text-danger fw-bold rounded-2">Đăng Xuất</button>
                                         </form>
                                     </li>
                                 </ul>
+                            </li>
+                        }
+                        else if (isAdminUser)
+                        {
+                            <li class="nav-item ms-xl-1">
+                                <a href="/Admin/Dashboard"
+                                   class="btn-donet py-1 px-3 small text-decoration-none text-nowrap"
+                                   title="Quay lại bảng điều khiển Quản trị">
+                                    Quay lại Quản Trị
+                                </a>
                             </li>
                         }
                     </ul>
@@ -218,9 +332,25 @@
         }
     }
     <main role="main" class="pb-5 page-transition-container">
-        @if (TempData["Success"] is string ok) { <div class="container alert alert-success mt-3">@ok</div> }
-        @if (TempData["Error"] is string fail) { <div class="container alert alert-danger mt-3">@fail</div> }
-        @if (ViewData["Error"] is string viewError) { <div class="container alert alert-danger mt-3">@viewError</div> }
+        @if (TempData["Success"] is string ok)
+        {
+            <div class="container-donet-wide mt-3">
+                <div class="alert alert-success border-0 shadow-sm rounded-4 mb-0">@ok</div>
+            </div>
+        }
+        @if (TempData["Error"] is string fail)
+        {
+            <div class="container-donet-wide mt-3">
+                <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@fail</div>
+            </div>
+        }
+        @if (ViewData["Error"] is string viewError && !string.IsNullOrWhiteSpace(viewError))
+        {
+            ViewData["_LayoutErrorRendered"] = true;
+            <div class="container-donet-wide mt-3">
+                <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@viewError</div>
+            </div>
+        }
         @RenderBody()
     </main>
 
@@ -244,13 +374,32 @@
                             badge.classList.toggle('d-none', count <= 0);
                         }
                     }
-                } catch {}
+                } catch { }
+            }
+            async function refreshDonetWallet() {
+                const el = document.getElementById('donetNavWallet');
+                if (!el) return;
+                try {
+                    const r = await fetch('/Account/WalletBalance', { cache: 'no-store' });
+                    if (r.ok) {
+                        const d = await r.json();
+                        if (d.ok && typeof d.soDuKhaDung === 'number') {
+                            el.textContent = 'Ví: ' + Math.round(d.soDuKhaDung).toLocaleString('vi-VN') + ' đ';
+                        }
+                    }
+                } catch { }
             }
             refreshTv1Count();
+            refreshDonetWallet();
             setInterval(refreshTv1Count, 30000);
             if (window.EventSource) {
                 const stream = new EventSource('/Account/NotificationStream');
-                stream.onmessage = refreshTv1Count;
+                stream.onmessage = (e) => {
+                    if (e?.data !== 'refresh') return;
+                    refreshTv1Count();
+                    refreshDonetWallet();
+                    window.dispatchEvent(new CustomEvent('donet:notification-refresh'));
+                };
                 window.addEventListener('pagehide', () => stream.close(), { once: true });
             }
         </script>
@@ -263,10 +412,12 @@
                 <span class="fw-bold text-dark fs-5">DONET ACADEMY — Nền Tảng Học Tập Trực Tuyến Đa Môn THPT</span>
             </div>
             <p class="small text-muted mb-2 max-w-600 mx-auto">
-                Hệ sinh thái học tập cá nhân hóa chuẩn cấu trúc kỳ thi THPT Quốc gia • Hệ thống video tri thức & ngân hàng đề thi đa tầng • Kết nối gia sư 1-1 chất lượng cao • Trợ lý AI đồng hành 24/7.
+                Hệ sinh thái học tập cá nhân hóa chuẩn cấu trúc kỳ thi THPT Quốc gia • Hệ thống video tri thức & ngân
+                hàng đề thi đa tầng • Kết nối gia sư 1-1 chất lượng cao • Trợ lý AI đồng hành 24/7.
             </p>
             <p class="small text-muted mb-0">
-                &copy; 2026 DONET Academy. Bản quyền thuộc về Hệ thống Giáo dục Trực tuyến DONET. Mọi quyền được bảo lưu.
+                &copy; 2026 DONET Academy. Bản quyền thuộc về Hệ thống Giáo dục Trực tuyến DONET. Mọi quyền được bảo
+                lưu.
             </p>
         </div>
     </footer>
@@ -292,4 +443,5 @@
     }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
+
 </html>

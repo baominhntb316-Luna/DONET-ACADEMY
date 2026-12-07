@@ -1,0 +1,443 @@
+@model DONET_Academy.Core.Contracts.SessionDto
+@{
+    ViewData["Title"] = $"Phòng học 1-1 · {Model.MaPhong}";
+    var startUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc);
+    var openJoinUtc = startUtc.AddMinutes(-15);
+    var isBeforeStart = DateTime.UtcNow < startUtc;
+    var isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc;
+    var joinFailed = ViewData["JoinFailed"] as bool? == true;
+    var isCancelledOrAbsent = Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat";
+    var isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !isCancelledOrAbsent && !Model.HocSinhDaRoiPhong && !isBeforeOpenWindow;
+    var hasBannerError = ViewData["_LayoutErrorRendered"] is true || !string.IsNullOrWhiteSpace(ViewData["Error"] as string);
+
+    var displayName = Uri.EscapeDataString(User.Identity?.Name ?? "Học sinh DONET");
+    var safeRoomSlug = System.Text.RegularExpressions.Regex.Replace(Model.MaPhong ?? $"Room{Model.MaPhienHoc}", @"[^a-zA-Z0-9\-]", "");
+    var jitsiBaseUrl = $"https://meet.jit.si/DONET-Academy-{safeRoomSlug}";
+    var jitsiEmbedUrl = $"{jitsiBaseUrl}#config.prejoinPageEnabled=false&config.startWithAudioMuted=true&config.disableDeepLinking=true&userInfo.displayName={displayName}";
+
+    var statusLabel = Model.DaHoanThanhNghiemThu
+        ? DisplayFormatHelper.StatusText("DaHoanThanh")
+        : (Model.TrangThaiDatLich == "DaHuy" && Model.TrangThai != "VangMat")
+            ? DisplayFormatHelper.StatusText("DaHuy")
+            : Model.TrangThai == "VangMat"
+                ? DisplayFormatHelper.StatusText("VangMat")
+                : Model.HocSinhDaRoiPhong
+                    ? "Tạm rời phòng (chờ vào lại)"
+                    : DisplayFormatHelper.StatusText(Model.TrangThai);
+    var statusBadge = Model.DaHoanThanhNghiemThu
+        ? "bg-success-subtle text-success border border-success-subtle"
+        : (Model.TrangThai == "VangMat" || Model.TrangThaiDatLich == "DaHuy")
+            ? "bg-secondary-subtle text-secondary border"
+            : Model.HocSinhDaRoiPhong
+                ? "bg-warning-subtle text-dark border border-warning"
+                : Model.TrangThai == "DangDienRa"
+                    ? "bg-primary-subtle text-primary border border-primary-subtle"
+                    : "bg-warning-subtle text-dark border border-warning";
+
+    var leaveDeadlineUtc = Model.ThoiGianRoiPhongHocSinh.HasValue
+        ? DateTime.SpecifyKind(Model.ThoiGianRoiPhongHocSinh.Value, DateTimeKind.Utc).AddMinutes(15)
+        : (DateTime?)null;
+}
+
+<div class="container-donet-wide py-4"
+     data-classroom-room="true"
+     data-room-role="student"
+     data-session-id="@Model.MaPhienHoc"
+     data-status-url="/Classroom/Status/@Model.MaPhienHoc"
+     data-keepalive-url="/Classroom/KeepAlive/@Model.MaPhienHoc"
+     data-self-left="@Model.HocSinhDaRoiPhong.ToString().ToLowerInvariant()"
+     data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()"
+     data-has-cancel="@Model.DaCoYeuCauHuy.ToString().ToLowerInvariant()"
+     data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"
+     data-before-open="@isBeforeOpenWindow.ToString().ToLowerInvariant()"
+     data-open-join-utc="@openJoinUtc.ToString("O")"
+     data-classroom-active="@(isActiveInRoom ? "true" : null)"
+     data-leave-beacon-url="@(isActiveInRoom ? $"/Classroom/LeaveBeacon/{Model.MaPhienHoc}" : null)">
+    <partial name="_ErrorBanner" />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            @if (!isActiveInRoom)
+            {
+                <a href="/Student/Tutors?tab=bookings" class="text-muted small text-decoration-none d-inline-block mb-1">&larr; Quay lại lịch học 1-1</a>
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3 class="fw-bold mb-0">Phòng Học 1-1: @Model.TenMonHoc</h3>
+                <span id="sessionHeaderStatusBadge" class="badge @statusBadge">@statusLabel</span>
+                <span class="badge bg-light text-dark border">Mã phòng: @Model.MaPhong</span>
+            </div>
+        </div>
+        @if (isActiveInRoom)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <a href="@jitsiBaseUrl" target="_blank" rel="noopener noreferrer" class="btn-outline-donet py-1 px-3 small text-decoration-none">
+                    Mở phòng học toàn màn hình
+                </a>
+            </div>
+        }
+    </div>
+
+    @if (Model.DaHoanThanhNghiemThu)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="border-color: #BBF7D0; background: #F0FDF4;">
+                    <h5 class="fw-bold text-success mb-2">Buổi học đã hoàn thành.</h5>
+                    <p class="small text-muted mb-3">
+                        Cảm ơn bạn đã tham gia buổi học 1-1 môn <strong>@Model.TenMonHoc</strong> cùng giáo viên <strong>@Model.TenGiaoVien</strong>.
+                        Học phí đã được chuyển cho giáo viên theo quy định.
+                    </p>
+                    <a href="/Student/Tutors?tab=bookings" class="btn-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Đánh giá giáo viên ngay
+                    </a>
+                </div>
+
+                <div class="card-donet mt-4">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Ghi Chú Của Giáo Viên</h6>
+                    @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
+                    {
+                        <div class="p-3 rounded-3 small" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">@Model.GhiChuBuoiHoc</div>
+                    }
+                    else
+                    {
+                        <p class="small text-muted mb-0">Giáo viên chưa để lại ghi chú cho buổi học này.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Tóm Tắt Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                    <hr class="my-3" />
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Điểm Danh</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                            <span>Giáo viên</span>
+                            <span class="badge bg-light text-dark border">@(Model.GioVaoGiaoVien.HasValue ? $"Đã vào {DisplayFormatHelper.FormatVnTimePeriodSeconds(Model.GioVaoGiaoVien.Value)}" : "Chưa ghi nhận")</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                            <span>Học sinh</span>
+                            <span class="badge bg-light text-dark border">@(Model.GioVaoHocSinh.HasValue ? $"Đã vào {DisplayFormatHelper.FormatVnTimePeriodSeconds(Model.GioVaoHocSinh.Value)}" : "Chưa ghi nhận")</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (Model.HocSinhDaRoiPhong)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="border-color: #FCB712; background: #FFFBEB;">
+                    <span class="badge bg-warning text-dark mb-2">Tạm rời phòng học</span>
+                    <h4 class="fw-bold mb-2">Bạn đang ở trạng thái Tạm rời khỏi phòng học</h4>
+                    <p class="small text-dark mb-3">
+                        Nếu rời phòng quá 15 phút mà không vào lại, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.
+                    </p>
+
+                    <div class="p-3 rounded-4 mb-4" style="background: #FFFFFF; border: 1px solid #E6DDCF;">
+                        <div class="small text-muted mb-1">Thời gian còn lại để quay lại phòng học:</div>
+                        <div id="studentLeaveCountdown"
+                             class="fs-3 fw-bold"
+                             style="color: #B45309;"
+                             data-deadline-utc="@(leaveDeadlineUtc?.ToString("O") ?? "")">
+                            15:00
+                        </div>
+                        <div class="small text-muted mt-1">
+                            @if (Model.ThoiGianRoiPhongHocSinh.HasValue)
+                            {
+                                <span>Thời điểm rời phòng: @DisplayFormatHelper.FormatVnTimeSecondsDate(Model.ThoiGianRoiPhongHocSinh.Value)</span>
+                            }
+                        </div>
+                    </div>
+
+                    <form id="studentRejoinForm" method="post" action="/Classroom/Rejoin" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                        <button type="submit" class="btn-donet px-4 py-2 fw-bold" data-loading-text="Đang vào lại phòng...">
+                            Vào lại phòng học
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (isCancelledOrAbsent)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
+                    <span class="badge bg-secondary-subtle text-secondary border mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Buổi học đã hủy" : "Buổi học đã đóng")</span>
+                    <h4 class="fw-bold mb-2">@(Model.TrangThaiDatLich == "DaHuy" ? "Lịch học 1-1 này đã được hủy" : "Phiên học đã đóng do vắng mặt")</h4>
+                    <p class="small text-muted mb-3">
+                        @(Model.TrangThaiDatLich == "DaHuy"
+                            ? "Phòng học không còn hiệu lực vì lịch đặt đã được hủy."
+                            : "Phiên học đã kết thúc theo quy định điểm danh của hệ thống.")
+                    </p>
+                    <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Quay lại danh sách lịch học 1-1
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (isBeforeOpenWindow)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="background: #FAF8F5; border-color: #E6DDCF;">
+                    <span class="badge bg-warning-subtle text-dark border border-warning mb-2">Chưa đến giờ mở lớp</span>
+                    <h4 class="fw-bold mb-2">Phòng học chưa mở điểm danh</h4>
+                    <p class="small text-muted mb-3">
+                        Phòng học sẽ mở điểm danh 15 phút trước giờ bắt đầu (@DisplayFormatHelper.FormatVnDateTime(openJoinUtc)).
+                    </p>
+                    <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Quay lại danh sách lịch học
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (joinFailed)
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="card-donet" style="background: #FEF2F2; border-color: #FECACA;">
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle mb-2">Không thể vào phòng học</span>
+                    <h4 class="fw-bold mb-2">Chưa thể tham gia phòng học 1-1 lúc này</h4>
+                    <p class="small text-muted mb-3">
+                        @(hasBannerError
+                            ? "Vui lòng kiểm tra thông báo ở đầu trang. Bạn có thể quay lại danh sách lịch học 1-1 để theo dõi trạng thái buổi học."
+                            : "Phiên học hiện không khả dụng để điểm danh (có thể đã quá hạn, đã hủy hoặc đang có yêu cầu hủy chờ Quản trị viên xét duyệt).")
+                    </p>
+                    <a href="/Student/Tutors?tab=bookings" class="btn-outline-donet py-2 px-4 small text-decoration-none d-inline-block">
+                        Quay lại danh sách lịch học 1-1
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giờ học:</span><strong class="text-end">@DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong>@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8 col-xl-9">
+                <div class="card-donet p-2 overflow-hidden" style="background: #1C1917; border-color: #292524;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 text-white-50 small">
+                        <span>Phòng học trực tuyến 1-1 DONET</span>
+                        <span>Giờ học: @DisplayFormatHelper.FormatSessionRange(Model.ThoiGianBatDau, Model.ThoiGianKetThuc)</span>
+                    </div>
+                    <div style="position: relative; width: 100%; height: clamp(420px, 68vh, 640px); border-radius: 14px; overflow: hidden; background: #111827;">
+                        <iframe id="donetJitsiFrame"
+                                src="@jitsiEmbedUrl"
+                                title="Phòng học 1-1 DONET @Model.MaPhong"
+                                allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
+                                allowfullscreen
+                                style="width: 100%; height: 100%; border: 0;"></iframe>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4 col-xl-3">
+                <div class="card-donet mb-3">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-3">Thông Tin Buổi Học</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Mã lịch đặt:</span><strong>#@Model.MaDatLich</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Môn học:</span><strong class="text-end">@Model.TenMonHoc</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Giáo viên:</span><strong class="text-end">@Model.TenGiaoVien</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học sinh:</span><strong class="text-end">@Model.TenHocSinh</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span class="text-muted">Học phí tạm giữ:</span><strong class="text-dark">@Model.GiaTien.ToString("N0") đ</strong></div>
+                    </div>
+
+                    <hr class="my-3" />
+
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Trạng Thái Điểm Danh</h6>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                            <span>Giáo viên</span>
+                            @if (Model.GiaoVienDaRoiPhong)
+                            {
+                                <span id="teacherAttendanceBadge" class="badge bg-warning-subtle text-dark border border-warning">Tạm rời phòng</span>
+                            }
+                            else if (Model.GiaoVienTamMatKetNoi)
+                            {
+                                <span id="teacherAttendanceBadge" class="badge bg-warning-subtle text-dark border border-warning">Tạm mất kết nối</span>
+                            }
+                            else if (Model.GioVaoGiaoVien.HasValue)
+                            {
+                                <span id="teacherAttendanceBadge" class="badge bg-success-subtle text-success border border-success-subtle">Đã vào @DisplayFormatHelper.FormatVnTimePeriodSeconds(Model.GioVaoGiaoVien.Value)</span>
+                            }
+                            else
+                            {
+                                <span id="teacherAttendanceBadge" class="badge bg-light text-muted border">Chưa điểm danh</span>
+                            }
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background: #FAF8F5; border: 1px solid #E6DDCF;">
+                            <span>Học sinh</span>
+                            @if (Model.HocSinhDaRoiPhong)
+                            {
+                                <span id="studentAttendanceBadge" class="badge bg-warning-subtle text-dark border border-warning">Tạm rời phòng</span>
+                            }
+                            else if (Model.HocSinhTamMatKetNoi)
+                            {
+                                <span id="studentAttendanceBadge" class="badge bg-warning-subtle text-dark border border-warning">Tạm mất kết nối</span>
+                            }
+                            else if (Model.GioVaoHocSinh.HasValue)
+                            {
+                                <span id="studentAttendanceBadge" class="badge bg-success-subtle text-success border border-success-subtle">Đã vào @DisplayFormatHelper.FormatVnTimePeriodSeconds(Model.GioVaoHocSinh.Value)</span>
+                            }
+                            else
+                            {
+                                <span id="studentAttendanceBadge" class="badge bg-light text-muted border">Chưa điểm danh</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div id="partnerLiveStatusBanner"
+                         class="mt-3 p-2 px-3 rounded-3 small @(Model.GiaoVienDaRoiPhong || Model.GiaoVienTamMatKetNoi ? "" : "d-none")"
+                         data-partner-left="@Model.GiaoVienDaRoiPhong.ToString().ToLowerInvariant()"
+                         data-partner-leave-utc="@(Model.ThoiGianRoiPhongGiaoVien.HasValue ? DateTime.SpecifyKind(Model.ThoiGianRoiPhongGiaoVien.Value, DateTimeKind.Utc).ToString("O") : "")"
+                         style="background: #FFFBEB; border: 1px solid #FDE68A;">
+                        @if (Model.GiaoVienDaRoiPhong)
+                        {
+                            <div class="fw-semibold text-dark">Giáo viên đang tạm rời phòng dạy.</div>
+                            <div class="text-muted">Nếu giáo viên không quay lại trong 30 phút, hệ thống sẽ tự đóng ca và hoàn tiền bảo vệ học sinh.</div>
+                        }
+                        else if (Model.GiaoVienTamMatKetNoi)
+                        {
+                            <div class="fw-semibold text-dark">Giáo viên đang tạm mất kết nối.</div>
+                            <div class="text-muted">Hệ thống đang chờ giáo viên mở lại phòng dạy.</div>
+                        }
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChuBuoiHoc))
+                {
+                    <div class="card-donet mb-3">
+                        <h6 class="fw-bold text-uppercase small text-muted mb-2">Ghi Chú Của Giáo Viên</h6>
+                        <div class="p-2 px-3 rounded-3 small" style="background: #FAF8F5; border: 1px solid #E6DDCF; white-space: pre-wrap;">
+                            @Model.GhiChuBuoiHoc
+                        </div>
+                    </div>
+                }
+
+                <div class="card-donet">
+                    <h6 class="fw-bold text-uppercase small text-muted mb-2">Rời Phòng Tạm Thời</h6>
+                    <p class="small text-muted mb-3">
+                        Khi nhấn rời khỏi phòng học, bạn có tối đa <strong>15 phút</strong> để quay lại. Nếu quá 15 phút không vào lại, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.
+                    </p>
+                    @if (isBeforeStart)
+                    {
+                        <p class="small text-muted mb-3">
+                            <em>Trước giờ bắt đầu ca học, nếu bạn rời khỏi phòng thì trạng thái điểm danh sẽ bị hủy tạm thời — hãy vào lại trước giờ học để giữ điểm danh.</em>
+                        </p>
+                    }
+                    <form id="studentLeaveForm" method="post" action="/Classroom/Leave" data-donet-submit-once="true" data-bypass-leave-guard="true">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.MaPhienHoc" />
+                        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill py-2 fw-semibold" data-loading-text="Đang rời phòng...">
+                            Rời khỏi phòng học
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/modules/tv4-tutoring.js" asp-append-version="true"></script>
+    @if (Model.HocSinhDaRoiPhong)
+    {
+        <script>
+            (function () {
+                const el = document.getElementById('studentLeaveCountdown');
+                if (!el) return;
+                const deadlineIso = el.getAttribute('data-deadline-utc');
+                const deadlineMs = deadlineIso ? Date.parse(deadlineIso) : NaN;
+                if (Number.isNaN(deadlineMs)) return;
+
+                let timer = null;
+                let syncTriggered = false;
+                function tick() {
+                    const diffSec = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+                    const mins = Math.floor(diffSec / 60);
+                    const secs = diffSec % 60;
+                    el.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+                    if (diffSec <= 0) {
+                        el.textContent = '00:00 (Hết hạn 15 phút)';
+                        if (timer) {
+                            clearInterval(timer);
+                            timer = null;
+                        }
+                        if (!syncTriggered) {
+                            syncTriggered = true;
+                            window.setTimeout(function () {
+                                window.dispatchEvent(new CustomEvent('donet:room-force-sync'));
+                            }, 1500);
+                        }
+                    }
+                }
+                tick();
+                if (!syncTriggered) {
+                    timer = setInterval(tick, 1000);
+                }
+            })();
+        </script>
+    }
+}

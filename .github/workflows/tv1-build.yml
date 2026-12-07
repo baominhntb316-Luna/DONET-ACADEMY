@@ -1,7 +1,7 @@
 name: TV1 build and smoke
 on:
   push:
-    branches: [TuanEm, main, TuanEm-tv1-complete, integration-all-members]
+    branches: [TuanEm, main, TuanEm-tv1-complete, integration-all-members, integration-review-20261205, feature/sqlserver-database-p3, integration-p3-merge-check]
   pull_request:
     branches: [main]
 permissions:
@@ -25,6 +25,8 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Development
           DatabaseProvider__Mode: InMemoryDemo
           Tv1__AdminEmail: admin@donet.academy
+          Tv2__Gemini__ApiKey: ''
+          Tv2__LessonMinStudySeconds: '0'
           Backend__BaseUrl: http://127.0.0.1:5129/
         run: |
           set -euo pipefail
@@ -51,6 +53,7 @@ jobs:
           curl -fsS http://127.0.0.1:5128/Admin >/dev/null
           if ! pwsh -NoProfile -File scripts/Test-TV1.ps1 -BaseUrl http://127.0.0.1:5129 -AdminEmail admin@donet.academy; then cat backend.log frontend.log; exit 1; fi
           if ! pwsh -NoProfile -File scripts/Test-TV5.ps1; then cat backend.log frontend.log; exit 1; fi
+          if ! node scripts/Test-Integration-Review.mjs; then cat backend.log frontend.log; exit 1; fi
       - name: TV3 exam and mission integration
         run: node scripts/Test-TV3.mjs --release
       - name: Archive verified source

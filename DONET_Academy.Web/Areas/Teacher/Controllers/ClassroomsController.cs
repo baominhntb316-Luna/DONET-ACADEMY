@@ -19,12 +19,9 @@ public sealed class ClassroomsController(BackendApiClient api) : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Join(int id)
+    public IActionResult Join(int id)
     {
-        var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/join");
-        if (!res.Success) TempData["Error"] = res.Error;
-        else TempData["Success"] = $"Đã điểm danh mở lớp {res.Value?.MaPhong}. Link phòng: {res.Value?.LinkPhongHoc}";
-        return RedirectToAction(nameof(Index));
+        return Redirect($"/Classroom/Room/{id}");
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -32,7 +29,7 @@ public sealed class ClassroomsController(BackendApiClient api) : Controller
     {
         var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/complete", new CompleteSessionRequest(ghiChuBuoiHoc));
         if (!res.Success) TempData["Error"] = res.Error;
-        else TempData["Success"] = "Đã xác nhận hoàn thành nghiệm thu buổi học và quyết toán thu nhập vào ví!";
+        else TempData["Success"] = "Đã xác nhận hoàn thành buổi dạy và nhận học phí vào ví!";
         return RedirectToAction(nameof(Index));
     }
 

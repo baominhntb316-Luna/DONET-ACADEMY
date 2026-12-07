@@ -12,7 +12,9 @@ public sealed class TeacherEligibilityService(ApplicationDbContext db) : ITeache
         var subjectApproved = await db.GiaoVien_MonHocs.AnyAsync(
             x => x.MaHoSoGiaoVien == maHoSoGiaoVien &&
                  x.MaMonHoc == maMonHoc &&
-                 x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet, ct);
+                 x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+                 x.MonHoc != null &&
+                 x.MonHoc.TrangThai, ct);
         if (!subjectApproved) return false;
 
         return await db.HoSoGiaoViens.AnyAsync(

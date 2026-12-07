@@ -16,6 +16,7 @@ namespace DONET_Academy.Core.Entities
         public string? MoTa { get; set; }
         public string? Condition { get; set; }
         public int PhanThuongXP { get; set; } = 50;
+        public int Target { get; set; } = 1;
         [MaxLength(100)]
         public string? IconName { get; set; }
 
@@ -31,6 +32,8 @@ namespace DONET_Academy.Core.Entities
         public virtual MauNhiemVu? MauNhiemVu { get; set; }
 
         public DateTime NgayApDung { get; set; } = DateTime.UtcNow.Date;
+        [MaxLength(150)]
+        public string? ScheduledName { get; set; }
         public string? Condition { get; set; }
         public int Reward { get; set; }
         public int SoLuongYeuCau { get; set; } = 1;
@@ -78,6 +81,7 @@ namespace DONET_Academy.Core.Entities
 
         public int SoLuotToiDaNgay { get; set; } = 20;
         public int SoLuotDaDung { get; set; } = 0;
+        [Timestamp] public byte[]? RowVersion { get; set; }
         public DateTime NgayReset { get; set; } = DateTime.UtcNow.Date;
     }
 

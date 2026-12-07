@@ -1,6 +1,7 @@
 @* Partial View chuẩn trạng thái Lỗi API (Error Banner) — AGENTS.md Rule 13 *@
 @{
-    var message = ViewData["ErrorMessage"] as string ?? ViewData["Error"] as string;
+    var layoutHandled = ViewData["_LayoutErrorRendered"] is true;
+    var message = ViewData["ErrorMessage"] as string ?? (layoutHandled ? null : ViewData["Error"] as string);
 }
 @if (!string.IsNullOrWhiteSpace(message))
 {

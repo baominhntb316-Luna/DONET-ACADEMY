@@ -6,13 +6,14 @@
 }
 
 <div class="container py-5">
+    <partial name="_ErrorBanner" />
     <div class="row justify-content-center">
         <div class="col-lg-8">
             <div class="card-donet">
-                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 pb-3 border-bottom">
                     <div>
                         <h3 class="fw-bold mb-1">Xác Nhận Đặt Lịch Học 1-1</h3>
-                        <p class="small text-muted mb-0">Kiểm tra thông tin ca học và chính sách ký quỹ trước khi xác nhận</p>
+                        <p class="small text-muted mb-0">Kiểm tra thông tin ca học và chính sách tạm giữ học phí trước khi xác nhận</p>
                     </div>
                     <a href="/Student/Tutors" class="btn-outline-donet py-1 px-3 small text-decoration-none">Quay lại</a>
                 </div>
@@ -28,11 +29,11 @@
                             <div class="fw-bold text-dark fs-6">@slot.TenMonHoc</div>
                         </div>
                         <div class="col-sm-6">
-                            <div class="text-muted">Khung giờ học (UTC)</div>
-                            <div class="fw-bold text-dark">@slot.ThoiGianBatDau.ToString("dd/MM/yyyy HH:mm") – @slot.ThoiGianKetThuc.ToString("HH:mm")</div>
+                            <div class="text-muted">Khung giờ học</div>
+                            <div class="fw-bold text-dark">@DisplayFormatHelper.FormatSessionRange(slot.ThoiGianBatDau, slot.ThoiGianKetThuc)</div>
                         </div>
                         <div class="col-sm-6">
-                            <div class="text-muted">Học phí tạm giữ (Escrow)</div>
+                            <div class="text-muted">Học phí tạm giữ</div>
                             <div class="fw-bold fs-5" style="color: #D97706;">@slot.GiaTien.ToString("N0") VNĐ</div>
                         </div>
                     </div>
@@ -41,10 +42,10 @@
                 <div class="p-3 rounded-4 mb-4 small" style="background: #FFFBEB; border: 1px solid #FDE68A;">
                     <div class="fw-bold text-dark mb-1">@policy.TenChinhSach</div>
                     <p class="mb-1 text-muted">
-                        Số tiền <strong>@slot.GiaTien.ToString("N0") đ</strong> sẽ được trừ từ số dư khả dụng sang số dư đóng băng (tạm giữ an toàn) và chỉ quyết toán cho giáo viên khi buổi học hoàn thành nghiệm thu.
+                        Số tiền <strong>@slot.GiaTien.ToString("N0") đ</strong> sẽ được tạm giữ an toàn trong ví DONET và chỉ chuyển cho giáo viên khi buổi học hoàn thành.
                     </p>
                     <p class="mb-0 text-muted">
-                        Hủy trước <strong>@policy.SoGioTruocBuoiHoc giờ</strong>: hoàn <strong>@((policy.TiLeHoanTien * 100).ToString("0"))%</strong> về ví (sau khi Admin duyệt). Hủy muộn hơn mốc này: hoàn 0%.
+                        Hủy trước <strong>@policy.SoGioTruocBuoiHoc giờ</strong>: hoàn <strong>@((policy.TiLeHoanTien * 100).ToString("0"))%</strong> về ví (sau khi Quản trị viên duyệt). Hủy muộn hơn mốc này: hoàn 0%.
                     </p>
                 </div>
 
@@ -54,7 +55,7 @@
                     <input type="hidden" name="rowVersionBase64" value="@slot.RowVersionBase64" />
                     <div class="d-flex flex-wrap gap-2 justify-content-end pt-3 border-top">
                         <a href="/Student/Tutors" class="btn-outline-donet px-4 text-decoration-none">Hủy bỏ</a>
-                        <button type="submit" class="btn-donet px-5 fw-bold" data-loading-text="Đang khóa lịch & ký quỹ...">
+                        <button type="submit" class="btn-donet px-5 fw-bold" data-loading-text="Đang đặt lịch...">
                             Xác Nhận Đặt Lịch &amp; Tạm Giữ @slot.GiaTien.ToString("N0") đ
                         </button>
                     </div>

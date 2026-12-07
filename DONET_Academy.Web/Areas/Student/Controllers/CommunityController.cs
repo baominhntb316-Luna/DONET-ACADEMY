@@ -9,7 +9,7 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 /// <summary>
 /// TV4 (Minh) — Diễn đàn Cộng đồng, Bình luận, Vote 1 phiếu/người & Báo cáo vi phạm (Frontend BFF).
 /// </summary>
-[Area("Student"), Authorize(Roles = Tv1Roles.Student)]
+[Area("Student"), Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher},{Tv1Roles.Admin}")]
 public sealed class CommunityController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(string? search, string sort = "newest", int page = 1)
@@ -45,13 +45,15 @@ public sealed class CommunityController(BackendApiClient api) : Controller
     public async Task<IActionResult> Create(string tieuDe, string noiDung)
     {
         var res = await api.PostAsync<PostListItemDto>("api/community/posts", new CreatePostRequest(tieuDe, noiDung));
-        if (!res.Success)
+        if (!res.Success || res.Value == null)
         {
-            TempData["Error"] = res.Error;
+            TempData["Error"] = string.IsNullOrWhiteSpace(res.Error)
+                ? "Không thể tạo bài viết lúc này. Vui lòng thử lại."
+                : res.Error;
             return RedirectToAction(nameof(Index));
         }
         TempData["Success"] = "Đăng bài thảo luận cộng đồng thành công!";
-        return RedirectToAction(nameof(Details), new { id = res.Value!.MaBaiDang });
+        return RedirectToAction(nameof(Details), new { id = res.Value.MaBaiDang });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -68,7 +70,7 @@ public sealed class CommunityController(BackendApiClient api) : Controller
     {
         var res = await api.DeleteAsync($"api/community/posts/{id}");
         if (!res.Success) TempData["Error"] = res.Error;
-        else TempData["Success"] = "Đã xóa ẩn bài viết thành công.";
+        else TempData["Success"] = "Đã xóa bài viết thành công.";
         return RedirectToAction(nameof(Index));
     }
 

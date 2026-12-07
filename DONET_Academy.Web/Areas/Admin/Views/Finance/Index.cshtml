@@ -1,0 +1,39 @@
+@model List<DONET_Academy.Core.Contracts.WalletSummaryDto>
+@{ ViewData["Title"] = "Ví tiền"; }
+<div class="container-donet-wide py-4">
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1">Danh Sách Ví Tiền Hệ Thống</h2>
+        <p class="text-muted mb-0">Theo dõi số dư khả dụng và số dư tạm giữ của các tài khoản</p>
+    </div>
+    <div class="card-donet">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="text-muted small">
+                        <th>MÃ VÍ</th>
+                        <th>NGƯỜI DÙNG</th>
+                        <th>SỐ DƯ KHẢ DỤNG</th>
+                        <th>TẠM GIỮ</th>
+                        <th>CẬP NHẬT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in Model)
+                    {
+                        <tr>
+                            <td><a asp-action="Wallet" asp-route-id="@x.MaViTien" class="fw-semibold text-decoration-none">#@x.MaViTien</a></td>
+                            <td><strong>@x.HoTen</strong> <span class="text-muted small">(#@x.MaNguoiDung)</span></td>
+                            <td class="fw-semibold text-success">@x.SoDuKhaDung.ToString("N0") đ</td>
+                            <td>@x.SoDuDongBang.ToString("N0") đ</td>
+                            <td class="small text-muted">@DisplayFormatHelper.FormatVnDateTime(x.NgayCapNhat)</td>
+                        </tr>
+                    }
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="5" class="text-center text-muted py-4">Chưa có dữ liệu ví tiền.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

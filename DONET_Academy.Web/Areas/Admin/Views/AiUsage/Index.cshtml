@@ -1,0 +1,82 @@
+@using DONET_Academy.Core.Contracts
+@model AdminAiUsagePageDto?
+@{
+    ViewData["Title"] = "Lượt hỏi AI";
+    var q = ViewBag.Q as string;
+    var tu = Model?.TuNgay ?? DateTime.UtcNow.AddHours(7).Date;
+    var den = Model?.DenNgay ?? tu;
+    var rows = Model?.Dong ?? [];
+}
+
+<div class="container-donet-wide py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">Lượt hỏi AI Tutor theo ngày</h2>
+            <p class="text-muted mb-0 small">Mỗi dòng = 1 học sinh trong 1 ngày (giờ Việt Nam, làm mới lúc 0h). Chỉ tính câu hỏi AI trả lời thành công; câu lỗi đã hoàn lượt. Xem tối đa 31 ngày.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">@(Model?.TongLuot ?? 0) lượt</span>
+            <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">@(Model?.SoHocSinh ?? 0) học sinh</span>
+        </div>
+    </div>
+
+    <div class="card-donet mb-3">
+        <form method="get" action="/Admin/AiUsage" class="d-flex flex-wrap gap-2 align-items-end">
+            <div>
+                <label class="form-label small fw-semibold mb-1">Từ ngày</label>
+                <input type="date" name="tuNgay" class="form-control form-control-sm" value="@tu.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label class="form-label small fw-semibold mb-1">Đến ngày</label>
+                <input type="date" name="denNgay" class="form-control form-control-sm" value="@den.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label class="form-label small fw-semibold mb-1">Học sinh</label>
+                <input name="q" class="form-control form-control-sm" style="width:240px" value="@q" placeholder="Họ tên hoặc email" maxlength="100" />
+            </div>
+            <button class="btn btn-sm btn-dark">Xem</button>
+            <a class="btn btn-sm btn-outline-secondary" href="/Admin/AiUsage">Hôm nay</a>
+        </form>
+    </div>
+
+    <div class="card-donet">
+        @if (rows.Count == 0)
+        {
+            <p class="text-muted small mb-0">Không có lượt hỏi AI nào trong khoảng ngày này.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th>NGÀY</th>
+                            <th>HỌC SINH</th>
+                            <th>EMAIL</th>
+                            <th style="min-width:200px">ĐÃ DÙNG / HẠN MỨC</th>
+                            <th>GÓI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in rows)
+                        {
+                            var pct = r.SoLuotToiDaNgay <= 0 ? 100 : Math.Min(100, r.SoLuotDaDung * 100 / r.SoLuotToiDaNgay);
+                            <tr>
+                                <td class="text-nowrap">@r.Ngay.ToString("dd/MM/yyyy")</td>
+                                <td class="fw-semibold">@r.HoTen</td>
+                                <td class="small">@r.Email</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:8px"><div class="progress-bar @(pct >= 100 ? "bg-danger" : "bg-warning")" style="width:@(pct)%"></div></div>
+                                        <span class="small text-nowrap">@r.SoLuotDaDung/@r.SoLuotToiDaNgay</span>
+                                    </div>
+                                </td>
+                                <td>@if (r.LaPremium) { <span class="badge bg-warning text-dark">Premium</span> } else { <span class="badge bg-light text-dark border">Miễn phí</span> }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

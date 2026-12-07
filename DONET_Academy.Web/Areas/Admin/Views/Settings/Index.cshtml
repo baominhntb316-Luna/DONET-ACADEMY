@@ -2,6 +2,10 @@
 @model List<DONET_Academy.Core.Contracts.SettingDto>
 @{
     ViewData["Title"] = "Cấu Hình Hệ Thống & Chính Sách Sàn";
+    CancelPolicyDto? cancelPolicy = ViewBag.CancelPolicy as CancelPolicyDto;
+    double platformRate = ViewBag.CommissionRate is double r ? r : 0.20;
+    double platformPct = Math.Round(platformRate * 100, 2);
+    double teacherPct = Math.Round(100 - platformPct, 2);
     var settingMeta = new (string Key, string Label, string Placeholder)[]
     {
         ("SiteName", "Tên hiển thị nền tảng (SiteName)", "Ví dụ: DONET ACADEMY — Học tập trực tuyến THPT"),
@@ -10,7 +14,7 @@
     };
 }
 
-<div class="container py-4">
+<div class="container-donet-wide py-4">
     <div class="mb-4">
         <h2 class="fw-bold mb-1">Cấu Hình Hệ Thống &amp; Tham Số Vận Hành</h2>
         <p class="text-muted mb-0">Quản lý cấu hình toàn sàn và điểm kết nối chính sách của các phân hệ nghiệp vụ</p>
@@ -21,11 +25,11 @@
         <div class="col-lg-7">
             <div class="card-donet h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0">Tham Số Hệ Thống (CauHinhHeThong)</h5>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối Backend API</span>
+                    <h5 class="fw-bold mb-0">Tham Số Hệ Thống</h5>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Đang hoạt động</span>
                 </div>
 
-                @foreach (var s in settingMeta)
+                @foreach (var s in settingMeta.Concat(Model.Where(item => !settingMeta.Any(s => s.Key == item.Khoa)).Select(item => (Key: item.Khoa, Label: item.Khoa, Placeholder: ""))))
                 {
                     var item = Model.FirstOrDefault(x => x.Khoa == s.Key);
                     <form class="p-3 bg-light rounded-3 border mb-3" method="post" action="/Admin/Settings/Save">
@@ -43,6 +47,27 @@
                         </div>
                     </form>
                 }
+
+                <form action="/Admin/Settings/Save" method="post" class="p-3 bg-light rounded-3 border">
+                    @Html.AntiForgeryToken()
+                    <div class="fw-bold small text-dark mb-2">Thêm tham số cấu hình mới</div>
+                    <div class="row g-2">
+                        <div class="col-sm-5">
+                            <label class="form-label small text-muted mb-1">Khóa tham số mới</label>
+                            <input class="form-control form-control-sm input-apple" name="Khoa" maxlength="100" placeholder="Ví dụ: MaxUploadMb" required />
+                        </div>
+                        <div class="col-sm-7">
+                            <label class="form-label small text-muted mb-1">Giá trị</label>
+                            <input class="form-control form-control-sm input-apple" name="GiaTri" maxlength="2000" placeholder="Nhập giá trị tham số..." required />
+                        </div>
+                        <div class="col-sm-8">
+                            <input class="form-control form-control-sm input-apple" name="MoTa" maxlength="250" placeholder="Ghi chú mô tả ngắn..." />
+                        </div>
+                        <div class="col-sm-4 text-sm-end">
+                            <button type="submit" class="btn-donet py-1 px-4 small w-100">Lưu tham số</button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </div>
 
@@ -51,33 +76,58 @@
             <div class="d-flex flex-column gap-4">
                 <div class="card-donet">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="fw-bold mb-0">Chính Sách Hủy Buổi 48 Giờ (ChinhSachHuy)</h6>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đã nối API TV4</span>
+                        <h6 class="fw-bold mb-0">Chính Sách Hủy Buổi Học</h6>
+                        @if (cancelPolicy != null)
+                        {
+                            <span class="badge @(cancelPolicy.TrangThai ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary")">@(cancelPolicy.TrangThai ? "Đang hoạt động" : "Tạm ngưng")</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary-subtle text-secondary border">Chưa tải được</span>
+                        }
                     </div>
-                    <p class="small text-muted mb-3">
-                        Quy tắc chuẩn UML: Hủy trước <strong>48 giờ</strong> hoàn <strong>100%</strong> về ví; hủy muộn sau 48 giờ hoàn <strong>0%</strong> (quyết toán đền bù giáo viên).
-                    </p>
-                    <a href="/Admin/Moderation?tab=cancellations" class="btn-donet py-1 px-3 small text-decoration-none">Quản lý Chính sách &amp; Duyệt hủy 48h</a>
+                    @if (cancelPolicy != null)
+                    {
+                        var refundPct = Math.Round(cancelPolicy.TiLeHoanTien * 100, 1);
+                        <div class="small fw-semibold text-dark mb-1">@cancelPolicy.TenChinhSach</div>
+                        <p class="small text-muted mb-3">
+                            @if (refundPct > 0)
+                            {
+                                <span>Quy định hủy lịch: Hủy trước <strong>@cancelPolicy.SoGioTruocBuoiHoc giờ</strong> được hoàn <strong>@refundPct.ToString("0.##")%</strong> học phí về ví; hủy muộn sau mốc <strong>@cancelPolicy.SoGioTruocBuoiHoc giờ</strong> sẽ không hoàn tiền (chuyển đền bù cho giáo viên).</span>
+                            }
+                            else
+                            {
+                                <span>Quy định hủy lịch: Mốc báo hủy tối thiểu <strong>@cancelPolicy.SoGioTruocBuoiHoc giờ</strong> trước buổi học (tỷ lệ hoàn tiền hiện tại: <strong>0%</strong>).</span>
+                            }
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="small text-muted mb-3">
+                            Không tải được chính sách hủy buổi học hiện hành. Vui lòng mở trang Quản lý Chính sách &amp; Duyệt hủy để kiểm tra chi tiết.
+                        </p>
+                    }
+                    <a href="/Admin/Moderation" class="btn-donet py-1 px-3 small text-decoration-none">Quản lý Chính sách &amp; Duyệt hủy</a>
                 </div>
 
                 <div class="card-donet">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="fw-bold mb-0">Chính Sách Hoa Hồng Sàn (ChinhSachHoaHong)</h6>
-                        <span class="badge bg-warning text-dark">Module TV5</span>
+                        <h6 class="fw-bold mb-0">Chính Sách Hoa Hồng Sàn</h6>
+                        <span class="badge bg-warning text-dark">Đang áp dụng</span>
                     </div>
-                    <p class="small text-muted mb-2">
-                        Tỷ lệ chia doanh thu mặc định theo UML: <strong>80% Giáo viên</strong> / <strong>20% Nền tảng</strong>.
+                    <p class="small text-muted mb-3">
+                        Tỷ lệ chia doanh thu hiện tại: <strong>@teacherPct.ToString("0.##")% Giáo viên</strong> / <strong>@platformPct.ToString("0.##")% Nền tảng</strong>.
                     </p>
-                    <div class="small text-muted">Quản lý chi tiết qua module Tài chính TV5 sau khi nâng cấp <code>evolve_01</code>.</div>
+                    <a href="/Admin/Finance/Commission" class="btn-outline-donet py-1 px-3 small text-decoration-none">Cấu hình Chính sách Hoa hồng</a>
                 </div>
 
                 <div class="card-donet">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h6 class="fw-bold mb-0">Kiểm Duyệt Vi Phạm &amp; Cấp Độ XP</h6>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">TV4 Sẵn sàng</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đang hoạt động</span>
                     </div>
                     <p class="small text-muted mb-3">
-                        Xử lý <code>BaoCaoViPham</code> (ẩn mềm bài đăng/bình luận) đã nối trực tiếp Backend API TV4; cấu hình mốc <code>CapDo</code> XP do TV3 đảm nhiệm.
+                        Báo cáo vi phạm (ẩn bài đăng hoặc bình luận) được xử lý trực tiếp tại mục Kiểm duyệt; các mốc cấp độ XP được quản lý trong phần học tập.
                     </p>
                     <a href="/Admin/Moderation?tab=reports" class="btn-outline-donet py-1 px-3 small text-decoration-none">Mở Hàng chờ Báo cáo Vi phạm</a>
                 </div>

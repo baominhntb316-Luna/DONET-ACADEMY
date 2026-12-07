@@ -1,0 +1,38 @@
+@using DONET_Academy.Core.Contracts
+@model SaveLessonRequest
+@{ var freeId = "free" + Guid.NewGuid().ToString("N")[..8]; }
+<div class="row g-2">
+    <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Tiêu đề *</label>
+        <input name="TieuDe" class="form-control form-control-sm" value="@Model.TieuDe" required minlength="2" maxlength="200" />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Phút *</label>
+        <input name="ThoiLuongPhut" type="number" class="form-control form-control-sm" value="@Model.ThoiLuongPhut" min="1" max="600" required />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Thứ tự</label>
+        <input name="ThuTu" type="number" class="form-control form-control-sm" value="@Model.ThuTu" min="1" max="999" placeholder="Cuối" />
+    </div>
+    <div class="col-md-2 d-flex align-items-end">
+        <div class="form-check mb-1">
+            <input class="form-check-input" type="checkbox" name="MienPhiXemTruoc" value="true" checked="@Model.MienPhiXemTruoc" id="@freeId" />
+            <label class="form-check-label small" for="@freeId">Học thử</label>
+        </div>
+    </div>
+    <div class="col-12" data-video-upload>
+        <label class="form-label small fw-semibold mb-1">Link video: dán link YouTube (tự đổi sang dạng nhúng) hoặc tải video từ máy (.mp4/.webm, tối đa 200 MB)</label>
+        <div class="input-group input-group-sm">
+            <input name="VideoUrl" class="form-control form-control-sm" value="@Model.VideoUrl" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." />
+            <label class="btn btn-outline-secondary mb-0" title="Tải video từ máy tính">
+                Tải video lên
+                <input type="file" class="d-none" accept=".mp4,.webm,video/mp4,video/webm" data-video-file />
+            </label>
+        </div>
+        <div class="small mt-1 d-none" data-video-status></div>
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Nội dung / tóm tắt bài</label>
+        <textarea name="NoiDung" class="form-control form-control-sm" rows="3" maxlength="20000">@Model.NoiDung</textarea>
+    </div>
+</div>

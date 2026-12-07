@@ -121,7 +121,17 @@ public sealed record SessionDto(
     DateTime? KetThucThucTe,
     string TrangThai,
     bool DaHoanThanhNghiemThu,
-    string? GhiChuBuoiHoc);
+    string? GhiChuBuoiHoc,
+    bool HocSinhDaRoiPhong = false,
+    DateTime? ThoiGianRoiPhongHocSinh = null,
+    bool GiaoVienDaRoiPhong = false,
+    DateTime? ThoiGianRoiPhongGiaoVien = null,
+    bool HocSinhTamMatKetNoi = false,
+    bool GiaoVienTamMatKetNoi = false,
+    bool DaCoYeuCauHuy = false,
+    string? TrangThaiYeuCauHuy = null,
+    double TiLeSanNhan = 0.20,
+    string? TrangThaiDatLich = null);
 
 public sealed record CompleteSessionRequest([StringLength(500)] string? GhiChuBuoiHoc);
 
@@ -145,7 +155,11 @@ public sealed record CancellationDto(
     bool DungHan,
     string TrangThai,
     bool DaHoanTien,
-    DateTime? NgayHoanTien);
+    DateTime? NgayHoanTien,
+    int SoGioTruocBuoiHoc = 48,
+    double TiLeHoanChinhSach = 1.0,
+    string? TenChinhSachHuy = null,
+    int? MaPhienHoc = null);
 
 public sealed record ReviewCancellationRequest(bool Approve, [StringLength(500)] string? GhiChu);
 
@@ -162,7 +176,11 @@ public sealed record ReviewDto(
     string TenMonHoc,
     int SoSao,
     string? BinhLuan,
-    DateTime NgayDanhGia);
+    DateTime NgayDanhGia,
+    int MaHoSoGiaoVien = 0,
+    string TenGiaoVien = "",
+    int MaHoSoHocSinh = 0,
+    DateTime? ThoiGianBatDau = null);
 
 // --- Module 16: Cộng đồng & Kiểm duyệt Vi phạm ---
 public sealed record CommentDto(

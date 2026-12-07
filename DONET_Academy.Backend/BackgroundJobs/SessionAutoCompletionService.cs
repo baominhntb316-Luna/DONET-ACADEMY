@@ -3,7 +3,7 @@ using DONET_Academy.Core.Interfaces;
 namespace DONET_Academy.Backend.BackgroundJobs;
 
 /// <summary>
-/// BackgroundService tự động nghiệm thu các phiên học 1-1 đã kết thúc quá 2 giờ và không có khiếu nại/yêu cầu hủy.
+/// BackgroundService tự động xử lý các phiên học 1-1 mỗi 15 giây (đóng web quá 10 phút, vắng mặt 15 phút đầu giờ, rời phòng và quá hạn 2 giờ).
 /// </summary>
 public sealed class SessionAutoCompletionService(
     IServiceScopeFactory scopeFactory,
@@ -11,8 +11,8 @@ public sealed class SessionAutoCompletionService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Đợi 1 phút sau khi khởi động rồi quét định kỳ mỗi 15 phút
-        try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); }
+        // Đợi 10 giây sau khi khởi động rồi quét định kỳ mỗi 15 giây
+        try { await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
         while (!stoppingToken.IsCancellationRequested)
@@ -23,7 +23,7 @@ public sealed class SessionAutoCompletionService(
                 var tutoring = scope.ServiceProvider.GetRequiredService<ITutoringService>();
                 var completed = await tutoring.AutoCompleteOverdueSessionsAsync(stoppingToken);
                 if (completed > 0)
-                    logger.LogInformation("Đã tự động nghiệm thu và quyết toán {Count} phiên học 1-1 quá hạn.", completed);
+                    logger.LogInformation("Đã tự động xử lý {Count} phiên học 1-1.", completed);
             }
             catch (OperationCanceledException)
             {
@@ -31,10 +31,10 @@ public sealed class SessionAutoCompletionService(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Lỗi trong tiến trình tự động nghiệm thu phiên học 1-1.");
+                logger.LogWarning(ex, "Lỗi trong tiến trình tự động xử lý phiên học 1-1.");
             }
 
-            try { await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken); }
+            try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }

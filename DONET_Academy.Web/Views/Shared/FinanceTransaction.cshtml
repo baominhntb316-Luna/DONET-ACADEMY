@@ -1,0 +1,69 @@
+@model DONET_Academy.Core.Contracts.LedgerDetailDto
+@{ ViewData["Title"] = "Chi tiết giao dịch"; }
+<div class="container-donet-wide py-4">
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1">Chi Tiết Giao Dịch Ví #GD-@Model.Ledger.MaGiaoDichVi</h2>
+        <p class="text-muted mb-0">Thông tin biến động số dư và chứng từ liên quan</p>
+    </div>
+
+    <div class="card-donet mb-4">
+        <dl class="row mb-0">
+            <dt class="col-sm-3 text-muted small">Ví</dt>
+            <dd class="col-sm-9">#@Model.Ledger.MaViTien</dd>
+
+            <dt class="col-sm-3 text-muted small">Loại giao dịch</dt>
+            <dd class="col-sm-9">@DisplayFormatHelper.TransactionTypeText(Model.Ledger.LoaiGiaoDich)</dd>
+
+            <dt class="col-sm-3 text-muted small">Số tiền</dt>
+            <dd class="col-sm-9 fw-bold">@Model.Ledger.SoTien.ToString("N0") đ</dd>
+
+            <dt class="col-sm-3 text-muted small">Số dư trước / sau</dt>
+            <dd class="col-sm-9">@Model.Ledger.SoDuTruoc.ToString("N0") đ / @Model.Ledger.SoDuSau.ToString("N0") đ</dd>
+
+            <dt class="col-sm-3 text-muted small">Thời gian</dt>
+            <dd class="col-sm-9">@DisplayFormatHelper.FormatVnDateTime(Model.Ledger.NgayTao)</dd>
+
+            <dt class="col-sm-3 text-muted small">Trạng thái</dt>
+            <dd class="col-sm-9"><span class="badge bg-light text-dark border">@DisplayFormatHelper.StatusText(Model.Ledger.TrangThai.ToString())</span></dd>
+
+            <dt class="col-sm-3 text-muted small mb-0">Mô tả</dt>
+            <dd class="col-sm-9 mb-0">@(string.IsNullOrWhiteSpace(Model.Ledger.MoTa) ? "—" : Model.Ledger.MoTa)</dd>
+        </dl>
+    </div>
+
+    @if (Model.Payment is { } p)
+    {
+        <div class="card-donet mb-3">
+            <h5 class="fw-bold mb-2">Thanh toán cổng nạp</h5>
+            <p class="mb-0">#@p.MaGiaoDichThanhToan — @p.MaGiaoDichNgoai — @DisplayFormatHelper.PaymentMethodText(p.PhuongThuc) — @p.SoTien.ToString("N0") đ — @DisplayFormatHelper.StatusText(p.TrangThai.ToString())</p>
+        </div>
+    }
+    @if (Model.Course is { } c)
+    {
+        <div class="card-donet mb-3">
+            <h5 class="fw-bold mb-2">Khóa học</h5>
+            <p class="mb-0">#@c.MaKhoaHoc — @c.TenKhoaHoc — Giá khóa học hiện tại: @c.GiaTien.ToString("N0") đ</p>
+        </div>
+    }
+    @if (Model.Booking is { } b)
+    {
+        <div class="card-donet mb-3">
+            <h5 class="fw-bold mb-2">Đặt lịch học 1-1</h5>
+            <p class="mb-0">#@b.MaDatLich — @b.GiaTien.ToString("N0") đ — @DisplayFormatHelper.FormatVnDateTime(b.ThoiGianDat) — @DisplayFormatHelper.StatusText(b.TrangThai.ToString())</p>
+        </div>
+    }
+    @if (Model.Refund is { } r)
+    {
+        <div class="card-donet mb-3">
+            <h5 class="fw-bold mb-2">Hoàn tiền hủy lịch</h5>
+            <p class="mb-0">#@r.MaYeuCauHuy — đặt lịch #@r.MaDatLich — @r.SoTienDuocHoan.ToString("N0") đ — @DisplayFormatHelper.StatusText(r.TrangThai.ToString())</p>
+        </div>
+    }
+    @if (Model.Payout is { } w)
+    {
+        <div class="card-donet mb-3">
+            <h5 class="fw-bold mb-2">Lệnh rút tiền</h5>
+            <p class="mb-0">#@w.MaLenhRut — @w.SoTien.ToString("N0") đ — @DisplayFormatHelper.FormatVnDateTime(w.NgayYeuCau) — @DisplayFormatHelper.StatusText(w.TrangThai.ToString())</p>
+        </div>
+    }
+</div>

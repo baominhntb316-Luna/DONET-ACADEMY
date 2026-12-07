@@ -13,9 +13,18 @@ public sealed partial class Tv3Controller
     private Task<bool> IsRecipient(int assignment,int student) => db.Set<AssignmentRecipient>().AnyAsync(x=>x.AssignmentId==assignment && x.StudentId==student);
 
     [HttpGet("roster"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> Roster() => Ok(new {
-        students=await db.HoSoHocSinhs.Select(x=>new {id=x.MaHoSoHocSinh,name=x.NguoiDung!.HoTen}).ToListAsync(),
-        teachers=await db.HoSoGiaoViens.Select(x=>new {id=x.MaHoSoGiaoVien,name=x.NguoiDung!.HoTen}).ToListAsync()});
+    public async Task<IActionResult> Roster()
+    {
+        if (!Admin)
+        {
+            var owner = Owner;
+            var isApproved = owner.HasValue && await db.HoSoGiaoViens.AnyAsync(x => x.MaHoSoGiaoVien == owner.Value && x.TrangThaiDuyet == DONET_Academy.Core.Enums.TrangThaiHoSoGiaoVien.DaDuyet);
+            if (!isApproved) return Forbid();
+        }
+        return Ok(new {
+            students=await db.HoSoHocSinhs.Select(x=>new {id=x.MaHoSoHocSinh,name=x.NguoiDung!.HoTen}).ToListAsync(),
+            teachers=await db.HoSoGiaoViens.Select(x=>new {id=x.MaHoSoGiaoVien,name=x.NguoiDung!.HoTen}).ToListAsync()});
+    }
 
     [HttpPost("assignments"), HttpPut("assignments/{id:int}"), Authorize(Roles=Staff)]
     public async Task<IActionResult> Assign(AssignmentInput input,int? id=null)
@@ -25,16 +34,33 @@ public sealed partial class Tv3Controller
         if(input.Due<=DateTimeOffset.UtcNow || string.IsNullOrWhiteSpace(input.Title) || input.Title.Length>200 ||
             input.Students.Length==0 || await db.HoSoHocSinhs.CountAsync(x=>input.Students.Contains(x.MaHoSoHocSinh))!=input.Students.Length)
             return BadRequest();
-        var paper=input.ExamId.HasValue ? await db.BoDes.Where(x=>x.MaBoDe==input.ExamId && x.DaXuatBan &&
-            x.MaMonHoc==input.SubjectId && (Admin || x.OwnerTeacherId==teacher)).Select(x=>x.PublishedPaper).SingleOrDefaultAsync() : null;
-        if(input.ExamId.HasValue && paper==null) return BadRequest();
         var row=id.HasValue ? await db.BaiTapGiaos.FindAsync(id.Value) : new BaiTapGiao();
         if(row==null || (id.HasValue && !Admin && row.MaHoSoGiaoVien!=Owner)) return NotFound();
+        if (id.HasValue && input.Revision != row.Revision) return StaleEditor("Bài giao");
+        if (id.HasValue && input.PreviousExamId != row.MaBoDe)
+            return Conflict(new { message = "Loại bài hoặc đề đã thay đổi. Hãy mở lại bài giao trước khi lưu." });
+        string? paper = null;
+        if (input.ExamId.HasValue)
+        {
+            if (id.HasValue && row.MaBoDe == input.ExamId && row.AssignedPaper != null)
+            {
+                if (row.MaMonHoc != input.SubjectId) return BadRequest("Môn học phải khớp với đề đã giao.");
+                paper = row.AssignedPaper;
+            }
+            else
+            {
+                paper = await db.BoDes.Where(x => x.MaBoDe == input.ExamId && x.DaXuatBan &&
+                    x.MaMonHoc == input.SubjectId && (Admin || x.OwnerTeacherId == teacher))
+                    .Select(x => x.PublishedPaper).SingleOrDefaultAsync();
+                if (paper == null) return BadRequest();
+            }
+        }
         if(id.HasValue)
         {
             if(await db.BaiLams.AnyAsync(x=>x.AssignmentId==id) || await db.NopBaiTaps.AnyAsync(x=>x.MaBaiTapGiao==id))
                 return Conflict("Bài đã có lượt làm hoặc bài nộp.");
             var recipients=await db.Set<AssignmentRecipient>().Where(x=>x.AssignmentId==id).ToListAsync();
+            row.Revision++;
             db.RemoveRange(recipients);
             await db.SaveChangesAsync();
         }
@@ -48,7 +74,7 @@ public sealed partial class Tv3Controller
         row.HanNop=input.Due.UtcDateTime;
         await db.SaveChangesAsync();
         db.AddRange(input.Students.Select(s=>new AssignmentRecipient {AssignmentId=row.MaBaiTapGiao,StudentId=s}));
-        await db.SaveChangesAsync(); return Ok(new {id=row.MaBaiTapGiao});
+        await db.SaveChangesAsync(); return Ok(new {id=row.MaBaiTapGiao, row.Revision});
     }
 
     [HttpGet("assignments")]
@@ -63,7 +89,7 @@ public sealed partial class Tv3Controller
         }
         else if(!Admin) { var owner=Owner; rows=rows.Where(a=>a.MaHoSoGiaoVien==owner); }
         return Ok(await rows.OrderByDescending(a=>a.MaBaiTapGiao).Select(a=>new {id=a.MaBaiTapGiao,title=a.TieuDe,
-            instructions=a.GhiChu,due=a.HanNop,examId=a.MaBoDe,subjectId=a.MaMonHoc,teacherId=a.MaHoSoGiaoVien,
+            instructions=a.GhiChu,due=a.HanNop,examId=a.MaBoDe,subjectId=a.MaMonHoc,teacherId=a.MaHoSoGiaoVien,a.Revision,
             recipients=db.Set<AssignmentRecipient>().Where(r=>r.AssignmentId==a.MaBaiTapGiao && (student==null || r.StudentId==student)).Select(r=>r.StudentId).ToList(),
             attemptId=db.BaiLams.Where(b=>b.AssignmentId==a.MaBaiTapGiao && b.MaHoSoHocSinh==student && b.DaNop).Select(b=>(int?)b.MaBaiLam).FirstOrDefault(),
             submissions=a.NopBaiTaps.Where(s=>student==null || s.MaHoSoHocSinh==student).Select(s=>new {
@@ -105,9 +131,11 @@ public sealed partial class Tv3Controller
     {
         var row=await db.NopBaiTaps.Include(x=>x.BaiTapGiao).FirstOrDefaultAsync(x=>x.MaNopBaiTap==id);
         if(row==null || (!Admin && row.BaiTapGiao?.MaHoSoGiaoVien!=Owner)) return NotFound();
-        if(input.Score is <0 or >10 || input.Comment.Length>500) return BadRequest();
+        if(!Admin && (row.BaiTapGiao==null || !Owner.HasValue || !await teachers.CanTeachAsync(Owner.Value, row.BaiTapGiao.MaMonHoc))) return Forbid();
+        var comment = input.Comment ?? string.Empty;
+        if(input.Score is <0 or >10 || comment.Length>500) return BadRequest();
         if(row.Revision!=input.Revision) return Conflict();
-        row.DiemSo=(double)input.Score; row.NhanXetGiaoVien=input.Comment; row.Revision++;
+        row.DiemSo=(double)input.Score; row.NhanXetGiaoVien=comment; row.Revision++;
         await db.SaveChangesAsync(); return Ok(new {id});
     }
 }

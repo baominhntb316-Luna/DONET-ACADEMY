@@ -3,37 +3,43 @@
     var size = ViewData["Size"]?.ToString() ?? "header"; // "header" (44px) hoặc "hero" (240px)
     var isHero = size == "hero";
     var svgClass = isHero ? "oriole-rig-hero" : "oriole-rig-header";
+    var uid = Guid.NewGuid().ToString("N")[..6];
+    var bodyGradId = $"bodyGrad_{uid}";
+    var bellyGradId = $"bellyGrad_{uid}";
+    var wingGradId = $"wingGrad_{uid}";
+    var capGradId = $"capGrad_{uid}";
+    var shadowId = $"orioleShadow_{uid}";
 }
 
 <div class="oriole-rig-container @svgClass" data-rig-size="@size">
     <svg viewBox="0 0 200 220" class="oriole-svg-canvas" xmlns="http://www.w3.org/2000/svg">
         <defs>
             <!-- Gradients cho cơ thể và đôi cánh -->
-            <radialGradient id="bodyGrad" cx="45%" cy="40%" r="60%">
+            <radialGradient id="@bodyGradId" cx="45%" cy="40%" r="60%">
                 <stop offset="0%" stop-color="#FEF08A" />
                 <stop offset="45%" stop-color="#FBBF24" />
                 <stop offset="85%" stop-color="#F59E0B" />
                 <stop offset="100%" stop-color="#D97706" />
             </radialGradient>
             
-            <linearGradient id="bellyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <linearGradient id="@bellyGradId" x1="0%" y1="0%" x2="0%" y2="100%">
                 <stop offset="0%" stop-color="#FFFBEB" />
                 <stop offset="100%" stop-color="#FEF3C7" />
             </linearGradient>
 
-            <linearGradient id="wingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="@wingGradId" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#FBBF24" />
                 <stop offset="60%" stop-color="#F59E0B" />
                 <stop offset="100%" stop-color="#D97706" />
             </linearGradient>
 
-            <linearGradient id="capGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="@capGradId" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#334155" />
                 <stop offset="100%" stop-color="#0F172A" />
             </linearGradient>
 
             <!-- Bộ lọc đổ bóng nhẹ tự nhiên -->
-            <filter id="orioleShadow" x="-10%" y="-10%" width="120%" height="130%">
+            <filter id="@shadowId" x="-10%" y="-10%" width="120%" height="130%">
                 <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#B45309" flood-opacity="0.25" />
             </filter>
         </defs>
@@ -48,17 +54,17 @@
         </g>
 
         <!-- KHỐI THÂN CHÍNH (SQUASH & STRETCH RIG) -->
-        <g class="oriole-body-group" filter="url(#orioleShadow)">
+        <g class="oriole-body-group" filter="url(#@shadowId)">
             <!-- Thân chim mập mạp hình quả lê tròn -->
             <path d="M 100,55 
                      C 145,55 168,90 168,135 
                      C 168,175 140,202 100,202 
                      C 60,202 32,175 32,135 
                      C 32,90 55,55 100,55 Z" 
-                  fill="url(#bodyGrad)" />
+                  fill="url(#@bodyGradId)" />
 
             <!-- Bụng trắng kem bầu bĩnh -->
-            <ellipse cx="100" cy="148" rx="44" ry="40" fill="url(#bellyGrad)" />
+            <ellipse cx="100" cy="148" rx="44" ry="40" fill="url(#@bellyGradId)" />
 
             <!-- Má hồng đào dễ thương -->
             <ellipse cx="62" cy="128" rx="9" ry="6" fill="#F43F5E" opacity="0.32" />
@@ -70,7 +76,7 @@
                          C 18,125 10,152 24,170 
                          C 34,180 52,165 52,148 
                          C 52,132 48,120 44,115 Z" 
-                      fill="url(#wingGrad)" />
+                      fill="url(#@wingGradId)" />
             </g>
 
             <!-- CÁNH PHẢI (CẦM CUỐN SỔ DONET) -->
@@ -79,7 +85,7 @@
                          C 182,125 190,152 176,170 
                          C 166,180 148,165 148,148 
                          C 148,132 152,120 156,115 Z" 
-                      fill="url(#wingGrad)" />
+                      fill="url(#@wingGradId)" />
                 
                 <!-- Cuốn sổ tri thức xanh của DONET -->
                 <g class="oriole-notebook" transform="rotate(-10 162 150)">
@@ -136,7 +142,7 @@
             <!-- MŨ CỬ NHÂN TỐT NGHIỆP TRÊN ĐẦU (GẬT GÙ THEO ĐẦU) -->
             <g class="oriole-mortarboard" transform="translate(100, 48)">
                 <!-- Đỉnh mũ hình thoi nghiêng nhẹ -->
-                <polygon points="0,-18 52,-4 0,10 -52,-4" fill="url(#capGrad)" />
+                <polygon points="0,-18 52,-4 0,10 -52,-4" fill="url(#@capGradId)" />
                 <!-- Đai mũ tròn -->
                 <path d="M -24,-2 C -24,9 24,9 24,-2 L 20,-8 L -20,-8 Z" fill="#1E293B" />
                 <!-- Nút đỉnh mũ -->

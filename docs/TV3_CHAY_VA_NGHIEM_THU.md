@@ -1,5 +1,20 @@
 # Chạy phần TV3 trên máy cá nhân
 
+Với SQL Server đã có dữ liệu TV3, chạy `scripts/TV3_Upgrade_Logic.sql` sau các bước nâng cấp schema hiện có và trước khi chạy phiên bản mới. Với database dùng EF, áp dụng migration MissionTemplateTarget trước. Nếu database đã chạy bản TV3 có cột DefaultTarget, script chuyển mục tiêu cũ sang Target và dừng nếu hai giá trị tùy chỉnh xung đột. Mỗi nhiệm vụ đã giao giữ mục tiêu riêng của ngày đó. Script khởi tạo phiên bản câu hỏi, giữ tên hiện có cho nhiệm vụ đã giao, đồng bộ cấp theo XP và điều chỉnh tổng điểm của bài đã nộp nếu điểm vượt thang cũ hoặc trả lời đúng hết mà chưa được đủ điểm. Nếu mẫu đã từng đổi tên trước lần nâng cấp, dữ liệu cũ chỉ còn tên hiện tại để khôi phục. Database tạo mới dùng mô hình EF hiện hành.
+
+## Nhiệm vụ học bài và hỏi AI
+
+TV2 có thể inject `IExamActivityService` và gọi `await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct)` với mã hồ sơ của học sinh đang đăng nhập. Hàm chỉ đọc và trả về `true` nếu còn ít nhất một lượt thi tính giờ đang mở, gồm luyện đề và đề được giao. Khi tích hợp AI Tutor, kiểm tra trước khi giữ lượt hỏi hoặc gọi Gemini. Chạy `dotnet run --project tests/TV3.ExamActivity` để kiểm tra các trạng thái của lượt thi.
+
+Quản trị viên vào **Nhiệm vụ ngày**, chọn **Hoàn thành bài học** hoặc **Hỏi AI và nhận câu trả lời**, lưu mẫu rồi giao theo ngày Việt Nam. Màn hình lấy danh sách điều kiện từ API quản trị. TV2 gửi sự kiện `lesson` khi học sinh hoàn thành bài học lần đầu và `ai` sau khi AI trả lời thành công. Học sinh nhận XP sau khi đạt số lần yêu cầu và bấm **Nhận XP**.
+
+Để thử liên module, dùng bản ghép cục bộ chứa cả TV2 và TV3. Trong bản ghép thử, chép `scripts/fixtures/Tv3TestAiGenerator.cs` vào `DONET_Academy.Backend/Services` và thay dòng đăng ký HTTP client cho `IAiTextGenerator` bằng `services.AddSingleton<IAiTextGenerator, Tv3TestAiGenerator>();`. Sau khi build Release, chạy `node scripts/Test-TV3.mjs --release --sql --tv2-fixture`. Bộ giả lập điều khiển thời điểm thành công và hoàn lượt. Các API học tập, chấm tiến độ, nhận XP và SQL Server đều chạy thật. Bản triển khai dùng đăng ký dịch vụ AI của TV2.
+
+Hai lỗi đã tái hiện trên TV2 `cfdb501` khi ghép với main `73a1819` ngày 04/12/2026:
+
+- **Hoàn thành bài học trả HTTP 500 sau khi đã lưu.** Trong `CourseService.CountProgressAsync`, EF không dịch được phép lọc trên thuộc tính của `new CompletedLessonRow(...)`. Dùng phép chiếu gán thuộc tính trong bản ghép thử đã giúp API trả 200. Hoàn thành lại bài đầu vẫn là 1/2. Hoàn thành bài thứ hai rồi nhận thưởng hai lần chỉ cộng 9 XP.
+- **Hai câu trả lời AI thành công có thể chỉ tăng tiến độ một lần.** Cho một yêu cầu chờ, để yêu cầu thứ hai thành công, hoàn lượt đầu rồi gửi thêm một câu thành công. Quota tăng 2 nhưng nhiệm vụ chỉ đạt 1/2. `AiTutorService` dùng `SoLuotDaDung` làm mã sự kiện và tái dùng giá trị sau khi hoàn lượt. Phía phát sự kiện cần cấp mã riêng cho từng lượt thành công và dùng lại đúng mã đó khi gửi lại cùng sự kiện.
+
 ## Kiểm thử bổ sung cho lượt thi nhiều tab và bài tự luận
 
 Trên bản `f261ebc`, hai tab trả lời đúng hai câu trị giá 4 và 3 điểm nhưng kết quả chỉ còn 3/10. Bản sửa lưu từng câu theo đáp án mà tab đã đọc. Khi hai tab sửa cùng một câu, phòng thi hiển thị đáp án hiện tại trên máy chủ để học sinh quyết định có chọn lại hay không. Lúc nộp, máy chủ đối chiếu bản nháp học sinh vừa xác nhận. Nếu một tab khác vừa thay đổi đáp án, học sinh được xem lại trước khi chấm.

@@ -1,5 +1,7 @@
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    string[] tv2Controllers = ["AcademicCatalog", "Combinations", "Courses", "AiUsage"];
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -23,8 +25,9 @@
         .admin-nav-item .nav-link {
             color: #E6DDCF;
             border-radius: var(--radius-full);
-            padding: 8px 18px;
-            font-size: 0.92rem;
+            padding: 7px 12px;
+            font-size: 0.86rem;
+            white-space: nowrap;
             transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .admin-nav-item .nav-link:hover {
@@ -38,6 +41,30 @@
             font-weight: 700;
             box-shadow: 0 4px 14px rgba(250, 126, 10, 0.4);
         }
+        .admin-dropdown-menu {
+            background-color: #FFFFFF;
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 6px;
+            min-width: 210px;
+        }
+        .admin-dropdown-menu .dropdown-item {
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 0.86rem;
+            color: var(--text-main);
+            transition: background-color 0.18s ease, color 0.18s ease;
+        }
+        .admin-dropdown-menu .dropdown-item:hover {
+            background: #FFFBF0;
+            color: #B45309;
+        }
+        .admin-dropdown-menu .dropdown-item.active,
+        .admin-dropdown-menu .dropdown-item:active {
+            background: #FEF3C7;
+            color: #92400E;
+            font-weight: 700;
+        }
         .admin-footer {
             background: #1C1917;
             border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -45,17 +72,53 @@
             padding: 30px 0 20px;
             margin-top: 60px;
         }
+
+        @@media (min-width: 1200px) and (max-width: 1399.98px) {
+            .admin-navbar .container-fluid {
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }
+
+            .admin-navbar .navbar-brand img {
+                height: 34px;
+            }
+
+            .admin-nav-item .nav-link {
+                padding: 6px 8px;
+                font-size: 0.81rem;
+            }
+
+            .admin-user-bar {
+                gap: 6px !important;
+            }
+
+            .admin-user-bar .admin-portal-btn {
+                padding: 4px 10px !important;
+                font-size: 0.78rem !important;
+            }
+
+            .admin-user-bar .admin-profile-btn {
+                padding: 3px 10px 3px 4px !important;
+                gap: 6px !important;
+                font-size: 0.78rem !important;
+            }
+
+            .admin-user-bar .admin-profile-btn .badge {
+                padding: 5px 6px !important;
+                font-size: 0.7rem;
+            }
+        }
     </style>
 </head>
-<body class="bg-body-tertiary">
+<body>
     <header>
-        <nav class="navbar navbar-expand-lg admin-navbar">
-            <div class="container-fluid px-lg-5">
+        <nav class="navbar navbar-expand-xl navbar-dark admin-navbar" data-bs-theme="dark">
+            <div class="container-fluid px-3 px-xl-4">
                 <!-- Brand Official Lockup with Admin Badge -->
-                <a class="navbar-brand d-flex align-items-center gap-2 me-4" href="/Admin/Dashboard">
-                    <img src="~/images/donet_logo.png" alt="DONET ACADEMY" height="42" />
-                    <span class="badge bg-warning text-dark fw-bold px-2 py-1 ms-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                        ADMIN PORTAL
+                <a class="navbar-brand d-flex align-items-center gap-2 me-2 me-xxl-3" href="/Admin/Dashboard">
+                    <img src="~/images/donet_logo.png" alt="DONET ACADEMY" height="40" />
+                    <span class="badge bg-warning text-dark fw-bold px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">
+                        ADMIN
                     </span>
                 </a>
 
@@ -65,56 +128,133 @@
 
                 <div class="collapse navbar-collapse" id="adminNavbar">
                     <!-- Navigation Links Admin -->
-                    <ul class="navbar-nav me-auto align-items-lg-center gap-1">
+                    <ul class="navbar-nav me-auto align-items-xl-center gap-1">
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Dashboard" ? "active" : "")" href="/Admin/Dashboard">
-                                Tổng Quan
+                                Tổng quan
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Users" ? "active" : "")" href="/Admin/Users">
-                                Người Dùng & Quyền
+                                Người dùng
                             </a>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "TeacherVerifications" ? "active" : "")" href="/Admin/TeacherVerifications">
-                                Duyệt Hồ Sơ GV
+                                Duyệt GV
                             </a>
                         </li>
-                        <li class="nav-item admin-nav-item">
-                            <a class="nav-link fw-semibold @(currentController == "Payouts" ? "active" : "")" href="/Admin/Payouts">
-                                Duyệt Rút Tiền
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(tv2Controllers.Contains(currentController) ? "active" : "")"
+                               href="#"
+                               id="adminTrainingDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Đào tạo
                             </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" data-bs-theme="light" aria-labelledby="adminTrainingDropdown">
+                                <li><a class="dropdown-item @(currentController == "AcademicCatalog" ? "active" : "")" href="/Admin/AcademicCatalog">Khối lớp &amp; Môn học</a></li>
+                                <li><a class="dropdown-item @(currentController == "Combinations" ? "active" : "")" href="/Admin/Combinations">Tổ hợp môn</a></li>
+                                <li><a class="dropdown-item @(currentController == "Courses" ? "active" : "")" href="/Admin/Courses">Khóa học &amp; Học viên</a></li>
+                                <li><a class="dropdown-item @(currentController == "AiUsage" ? "active" : "")" href="/Admin/AiUsage">Lượt hỏi AI</a></li>
+                            </ul>
                         </li>
                         <li class="nav-item admin-nav-item">
-                            <a class="nav-link fw-semibold @(currentController == "Moderation" ? "active" : "")" href="/Admin/Moderation">
-                                Kiểm Duyệt &amp; Hủy Lịch
+                            <a class="nav-link fw-semibold @(currentController == "Academics" ? "active" : "")" href="/Admin/Academics">
+                                Học thuật
                             </a>
+                        </li>
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(currentController is "Tutoring" or "Moderation" ? "active" : "")"
+                               href="#"
+                               id="adminTutoringDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Gia sư 1-1
+                            </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" data-bs-theme="light" aria-labelledby="adminTutoringDropdown">
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Slots" ? "active" : "")" href="/Admin/Tutoring/Slots">
+                                        Lịch rảnh &amp; Đặt lịch
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Sessions" ? "active" : "")" href="/Admin/Tutoring/Sessions">
+                                        Phiên học 1-1
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Tutoring" && currentAction == "Reviews" ? "active" : "")" href="/Admin/Tutoring/Reviews">
+                                        Đánh giá buổi học
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider my-1" /></li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Moderation" ? "active" : "")" href="/Admin/Moderation">
+                                        Kiểm duyệt &amp; Hủy buổi
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+                        <li class="nav-item dropdown admin-nav-item">
+                            <a class="nav-link dropdown-toggle fw-semibold @(currentController is "Finance" or "Payouts" ? "active" : "")"
+                               href="#"
+                               id="adminFinanceDropdown"
+                               role="button"
+                               data-bs-toggle="dropdown"
+                               aria-expanded="false">
+                                Tài chính
+                            </a>
+                            <ul class="dropdown-menu admin-dropdown-menu shadow border-0 mt-2" data-bs-theme="light" aria-labelledby="adminFinanceDropdown">
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction is "Index" or "Wallet" or "Transaction" ? "active" : "")" href="/Admin/Finance">
+                                        Ví tiền
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Payments" ? "active" : "")" href="/Admin/Finance/Payments">
+                                        Thanh toán
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Commission" ? "active" : "")" href="/Admin/Finance/Commission">
+                                        Hoa hồng
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Finance" && currentAction == "Revenue" ? "active" : "")" href="/Admin/Finance/Revenue">
+                                        Doanh thu
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider my-1" /></li>
+                                <li>
+                                    <a class="dropdown-item @(currentController == "Payouts" ? "active" : "")" href="/Admin/Payouts">
+                                        Rút tiền
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                         <li class="nav-item admin-nav-item">
                             <a class="nav-link fw-semibold @(currentController == "Settings" ? "active" : "")" href="/Admin/Settings">
-                                Cấu Hình Hệ Thống
+                                Cấu hình
                             </a>
                         </li>
                     </ul>
 
-                    <a class="nav-link" href="/Admin/Academics">Khảo thí và nhiệm vụ</a>
                     <!-- Admin User Bar -->
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle d-none d-xl-inline-block px-3 py-2 rounded-pill">
-                            🟢 Phiên Làm Việc: Bảo Mật SSL
-                        </span>
-
-                        <a href="/" class="btn btn-sm btn-outline-light rounded-pill px-3 py-1 fw-semibold small" target="_blank" title="Mở cổng học sinh/giáo viên trong tab mới">
-                            Xem Cổng Người Dùng ↗
+                    <div class="admin-user-bar d-flex align-items-center gap-2 mt-2 mt-xl-0">
+                        <a href="/" class="admin-portal-btn btn btn-sm btn-outline-light rounded-pill px-3 py-1 fw-semibold small text-nowrap" target="_blank" title="Mở cổng học sinh/giáo viên trong tab mới">
+                            Cổng Người Dùng
                         </a>
 
                         <div class="dropdown">
-                            <button class="btn btn-dark border border-secondary rounded-pill d-flex align-items-center gap-2 p-1 pe-3 shadow-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="admin-profile-btn btn btn-dark border border-secondary rounded-pill d-flex align-items-center gap-2 p-1 pe-3 shadow-sm dropdown-toggle text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <span class="badge bg-warning text-dark rounded-circle p-2">AD</span>
-                                <span class="fw-semibold small text-white">Quản Trị Viên</span>
+                                <span class="fw-semibold small text-white">Quản Trị</span>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" data-bs-theme="light">
                                 <li><a class="dropdown-item small" href="/Admin/Settings">Cài Đặt Hệ Thống</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><form method="post" action="/Admin/Account/Logout">@Html.AntiForgeryToken()<button class="dropdown-item small text-danger fw-semibold">Đăng Xuất Quản Trị</button></form></li>
@@ -127,9 +267,13 @@
     </header>
 
     <main role="main" class="pb-5 pt-3 page-transition-container">
-        @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
-        @if (TempData["Error"] is string fail) { <div class="alert alert-danger">@fail</div> }
-        @if (ViewData["Error"] is string viewError) { <div class="alert alert-danger">@viewError</div> }
+        @if (TempData["Success"] is string ok) { <div class="container-donet-wide mb-3"><div class="alert alert-success border-0 shadow-sm rounded-4 mb-0">@ok</div></div> }
+        @if (TempData["Error"] is string fail) { <div class="container-donet-wide mb-3"><div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@fail</div></div> }
+        @if (ViewData["Error"] is string viewError && !string.IsNullOrWhiteSpace(viewError))
+        {
+            ViewData["_LayoutErrorRendered"] = true;
+            <div class="container-donet-wide mb-3"><div class="alert alert-danger border-0 shadow-sm rounded-4 mb-0">@viewError</div></div>
+        }
         @RenderBody()
     </main>
 

@@ -10,7 +10,7 @@
     var retryId = TempData["PremiumRetryId"] as string;
 }
 
-<div class="container py-5">
+<div class="container-donet-wide py-5">
     <div class="text-center mb-4">
         <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-2">HỘI VIÊN DONET</span>
         <h2 class="display-6 fw-bold mb-2">Chọn gói hội viên phù hợp</h2>
@@ -27,7 +27,7 @@
                     @if (active)
                     {
                         <span class="badge bg-success">Premium đang hoạt động</span>
-                        <span class="small ms-2">Hết hạn: @premium.NgayHetHanPremium?.ToString("dd/MM/yyyy") (UTC)</span>
+                        <span class="small ms-2">Hết hạn: @(premium.NgayHetHanPremium.HasValue ? DisplayFormatHelper.FormatVnDate(premium.NgayHetHanPremium.Value) : "—")</span>
                     }
                     else
                     {
@@ -68,7 +68,7 @@
                 <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
                     <li>&#10003; Hồ sơ học sinh, theo dõi giáo viên</li>
                     <li>&#10003; Tham gia các chức năng học tập, cộng đồng đã triển khai</li>
-                    <li>&#10003; Hạn mức AI cơ bản (dự kiến khi TV2 tích hợp)</li>
+                    <li>&#10003; Hạn mức AI Tutor tiêu chuẩn: <strong>20 lượt hỏi / ngày</strong></li>
                 </ul>
                 <div class="mt-auto">
                     @if (!signedIn)
@@ -100,7 +100,7 @@
             <div class="col-md-6 col-xl-4">
                 <div class="card-donet p-4 text-center h-100">
                     <h5>Chưa có danh sách gói Premium</h5>
-                    <p class="small text-muted">Kiểm tra Backend hoặc tải lại trang.</p>
+                    <p class="small text-muted">Không thể tải dữ liệu lúc này, vui lòng tải lại trang.</p>
                 </div>
             </div>
         }
@@ -120,7 +120,7 @@
                     <ul class="list-unstyled d-flex flex-column gap-2 mb-4 small">
                         <li>&#10003; Trạng thái hội viên Premium trong @p.SoNgay ngày</li>
                         <li>&#10003; Gia hạn cùng gói được cộng thêm thời hạn</li>
-                        <li>&#10003; Hạn mức AI nâng cao (dự kiến khi TV2 tích hợp)</li>
+                        <li>&#10003; Hạn mức AI Tutor nâng cao: <strong>100 lượt hỏi / ngày</strong> (gấp 5 lần)</li>
                         @if (!string.IsNullOrWhiteSpace(p.UuDai))
                         {
                             <li><strong>Ưu đãi công bố:</strong> @p.UuDai</li>
@@ -159,8 +159,7 @@
         }
     </div>
     <div class="alert alert-light border mt-4 small">
-        <strong>Quyền lợi hội viên:</strong> Hai gói mẫu 30 và 90 ngày có cùng loại quyền lợi, khác giá và thời hạn.
-        Trạng thái Premium và thanh toán qua ví đã có trong TV1. Hạn mức AI nâng cao cần TV2 tích hợp;
-        hiện chưa cam kết mở khóa toàn bộ khóa học hoặc đề thi. Các gói không tự động gia hạn.
+        <strong>Quyền lợi hội viên:</strong> Hai gói 30 ngày và 90 ngày mở khóa ngay hạn mức AI Tutor 100 lượt/ngày (thay vì 20 lượt/ngày) ngay khi thanh toán bằng số dư ví DONET.
+        Các gói không tự động gia hạn; khóa học lẻ và buổi gia sư 1-1 thanh toán riêng theo từng dịch vụ.
     </div>
 </div>

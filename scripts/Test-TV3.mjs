@@ -8,11 +8,14 @@ import {resolve} from 'node:path';
 const salt=randomUUID().replaceAll('-','');
 const password='Tv3!'+salt, adminEmail='admin@donet.academy';
 const sql=process.argv.includes('--sql');
+const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
 const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
-    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/'};
+    Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/',
+    Tv2__LessonMinStudySeconds:'0'}; // TV2: tắt luật thời gian học tối thiểu khi test tự động bấm hoàn thành bài
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
+if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
 function host(project,port) {
     const child=spawn('dotnet',[resolve(project,'bin',configuration,'net10.0',project+'.dll'),'--urls','http://127.0.0.1:'+port],
@@ -23,7 +26,9 @@ function host(project,port) {
     return child;
 }
 async function ready(url,child) {
-    for(let i=0;i<100;i++) {
+    // Creating and seeding a fresh LocalDB on CI can take over a minute.
+    const deadline=Date.now()+180000;
+    while(Date.now()<deadline) {
         if(child.exitCode!==null) throw Error('Host exited: '+child.exitCode);
         if(await fetch(url).then(r=>r.ok).catch(()=>false)) return;
         await wait(300);
@@ -60,7 +65,10 @@ try {
         soDienThoai:'0901234568',maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
-    await call(admin,'admin/teachers/'+secondProfile.maHoSoGiaoVien+'/review',{approve:true},'PUT',204);
+    const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
+    const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
+    await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
+    await call(admin,reviewPath+'/subjects/'+subjectId+'/review',{approve:true},'PUT',204);
     const otherEmail='tv3-'+salt+'@example.test';
     await call(null,'auth/register',{role:'HocSinh',email:otherEmail,password,confirmPassword:password,hoTen:'HS kiểm thử',
         soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
@@ -69,6 +77,49 @@ try {
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+    const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    const samples=(await api(student,'exams')).filter(x=>x.title.startsWith('Luyện nhanh · '));
+    assert.equal(samples.length,12);
+    assert.equal(new Set(samples.map(x=>x.subjectId)).size,6);
+    assert((await api(demoStudent,'assignments')).some(x=>x.title==='Hệ số góc tiếp tuyến'));
+    const catalog=await call(student,'academic/courses');
+    const courses=catalog.khoaHocs.filter(c=>c.tenKhoaHoc.startsWith('Ôn tập theo chuyên đề · '));
+    assert.equal(courses.length,6);
+    for(const course of courses) {
+        const detail=await call(student,'academic/courses/'+course.maKhoaHoc);
+        const lessons=detail.chuongs.flatMap(chapter=>chapter.baiHocs);
+        assert.equal(lessons.length,2);
+        for(const entry of lessons) {
+            const lesson=await call(student,'academic/lessons/'+entry.maBaiHoc);
+            assert(lesson.noiDung.includes('Tự luyện:'));
+            // TV2 (fix-25): video bài ôn tập là link nhúng YouTube, không còn file MP4 trong wwwroot.
+            assert.match(lesson.videoUrl,/^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}$/);
+        }
+    }
+    const binary=await api(teacher,'questions',{subjectId,text:'2 là số chẵn.',explanation:'2 chia hết cho 2.',
+        options:['Đúng','Sai'],correct:0,kind:'boolean'});
+    const binaryExam=await api(teacher,'exams',{subjectId,title:'Đề đúng/sai',minutes:5,maxScore:10,
+        items:[{questionId:binary.id,weight:10}]});
+    await api(teacher,'exams/'+binaryExam.id+'/publish',{revision:binaryExam.revision});
+    const binaryAttempt=await api(demoStudent,'exams/'+binaryExam.id+'/attempts',{});
+    const binaryRoom=await api(demoStudent,'attempts/'+binaryAttempt.id);
+    assert.equal(binaryRoom.questions[0].options.length,2);
+    const yes=binaryRoom.questions[0].options.find(o=>o.text==='Đúng');
+    await api(demoStudent,'attempts/'+binaryAttempt.id+'/submit',{answers:[{questionId:binary.id,optionId:yes.id}]});
+    assert.equal((await api(demoStudent,'attempts/'+binaryAttempt.id+'/result')).score,10);
+    const settings=await api(admin,'settings');
+    assert.deepEqual(settings.conditions.map(c=>c.id).sort(),['ai','assignment','exam','lesson']);
+    const learningMissions={};
+    for(const condition of ['lesson','ai']) {
+        const template={name:'Nhiệm vụ '+condition,condition,reward:9,target:2};
+        await api(teacher,'templates',template,'POST',403);
+        const created=await api(admin,'templates',template);
+        await api(admin,'templates/'+created.id,{...template,condition:'unknown'},'PUT',400);
+        learningMissions[condition]=(await api(admin,'daily',{templateId:created.id,day:today})).id;
+        const future=await api(admin,'daily',{templateId:created.id,target:1,day:tomorrow});
+        assert(!(await api(student,'me/missions')).missions.some(m=>m.id===future.id));
+        await api(student,'me/missions/'+learningMissions[condition]+'/claim',{},'POST',409);
+    }
     const warmDay=await api(admin,'daily',{templateId:warmup.id,target:1,day:today});
     const warmTask=await api(teacher,'assignments',{subjectId,students:[me.maHoSoHocSinh],title:'Khởi động',instructions:'Viết mục tiêu học tập',due:new Date(Date.now()+3600000)});
     await api(student,'assignments/'+warmTask.id+'/submissions',{essay:'Ôn tập đề Toán.'});
@@ -83,10 +134,10 @@ try {
     const ids=[];
     for(let i=1;i<=3;i++) ids.push((await api(teacher,'questions',{subjectId,text:i+' + 2 = ?',explanation:'Cộng thêm hai đơn vị.',
         options:[String(i+2),'0','1','2'],correct:0})).id);
-    const {id:exam}=await api(teacher,'exams',{subjectId,title:'Đề kiểm thử',minutes:10,maxScore:10,
+    const {id:exam,revision}=await api(teacher,'exams',{subjectId,title:'Đề kiểm thử',minutes:10,maxScore:10,
         items:ids.map((questionId,i)=>({questionId,weight:[4,3,3][i]}))});
     assert(!(await api(student,'exams')).some(x=>x.id===exam));
-    await api(teacher,'exams/'+exam+'/publish',{});
+    await api(teacher,'exams/'+exam+'/publish',{revision});
     const start=async(body={})=>(await api(student,'exams/'+exam+'/attempts',body)).id;
     const [attempt,replay]=await Promise.all([start(),start()]);assert.equal(attempt,replay);
     const room=await api(student,'attempts/'+attempt);
@@ -151,9 +202,9 @@ try {
     const draftTask={subjectId,students:[me.maHoSoHocSinh],examId:exam,title:'Kiểm tra hạn nộp',instructions:'Làm bài đúng hạn',
         due:new Date(Date.now()+60000)};
     const timed=await api(teacher,'assignments',draftTask);
-    await api(teacher,'assignments/'+timed.id,{...draftTask,due:new Date(Date.now()+3000)},'PUT');
+    const shortened=await api(teacher,'assignments/'+timed.id,{...draftTask,revision:timed.revision,due:new Date(Date.now()+3000)},'PUT');
     const timedAttempt=await start({assignmentId:timed.id});
-    await api(teacher,'assignments/'+timed.id,draftTask,'PUT',409);
+    await api(teacher,'assignments/'+timed.id,{...draftTask,revision:shortened.revision},'PUT',409);
     await wait(3100);
     await api(student,'attempts/'+timedAttempt+'/submit',{answers},'POST',409);
     assert((await api(student,'attempts/'+timedAttempt)).expired);
@@ -194,6 +245,9 @@ try {
     await api(student,path+'/submit',{answers:[answers[0]]},'POST',409);
     await save(change(first,0,first.options[1].id));
     await Promise.all([1,2].map(()=>api(student,path+'/submit',{answers:[],expectedDraft:[...confirmed].reverse()})));
+    const study=await call(student,'profiles/study');
+    assert.equal(study.streak,1);
+    assert.deepEqual(study.days,[today]);
     const concurrentResult=await api(student,path+'/result');
     assert.equal(concurrentResult.score,7);
     assert.deepEqual(concurrentResult.questions.map(q=>q.isCorrect),[true,true,false]);
@@ -264,12 +318,31 @@ try {
         console.log('PASS class of 30, 45 saved choices, 60 submissions, 30 verified results; write and review phase '+
             ((performance.now()-started)/1000).toFixed(2)+'s');
     }
+    const currentMissions=await api(student,'me/missions');
+    for(const id of Object.values(learningMissions))
+        assert.equal(currentMissions.missions.find(m=>m.id===id).count,0);
+    if(testLearning) {
+        // TV2: lượt thi tính giờ mở từ trình duyệt (browserAttempt) chưa nộp → AI Tutor khóa, không trừ lượt; nộp xong hỏi lại được.
+        const quotaUsed=async()=>(await call(student,'academic/ai-tutor/quota')).soLuotDaDung;
+        const usedBefore=await quotaUsed();
+        assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,true);
+        await call(student,'academic/ai-tutor/ask',{cauHoi:'Đang thi'},'POST',403);
+        assert.equal(await quotaUsed(),usedBefore);
+        await api(student,'attempts/'+browserAttempt+'/submit',{answers:[]});
+        assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,false);
+        const {checkLearningMissions,checkOverlappingAi}=await import('./Test-TV3-learning.mjs');
+        await checkLearningMissions({call,student,other,missions:learningMissions});
+        if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
+    }
+    const {checkLogic}=await import('./Test-TV3-logic.mjs');
+    await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
     if(sql) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;
         await ready('http://127.0.0.1:5149/api/profiles/options',host('DONET_Academy.Backend',5149));
         const fresh=await login(otherEmail,'HocSinh');
-        assert.equal((await api(fresh,'me/missions')).xp,110);
+        assert.equal((await api(fresh,'me/missions')).xp,testLearning?128:110);
         assert.equal((await api(fresh,'attempts/'+attempt+'/result')).score,7);
     }
     console.log('PASS: '+(sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);

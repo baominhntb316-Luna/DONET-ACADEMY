@@ -1,58 +1,144 @@
-@model DONET_Academy.Core.Entities.BaiHoc
+@model DONET_Academy.Core.Contracts.LessonDto
 @{
     ViewData["Title"] = Model.TieuDe;
+    // Chỉ nhúng video từ nguồn https (YouTube/Vimeo...) — link khác hiển thị dạng nút mở tab mới.
+    var video = Model.VideoUrl;
+    var embed = !string.IsNullOrWhiteSpace(video) && video.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                (video.Contains("youtube.com/embed/") || video.Contains("player.vimeo.com/"));
+    // Còn bài bị khóa phía sau bài hiện tại → mời đăng ký thay vì hiện "Bài tiếp" dẫn vào trang 403.
+    var allLessons = Model.Chuongs.SelectMany(c => c.BaiHocs).ToList();
+    var currentIdx = allLessons.FindIndex(b => b.MaBaiHoc == Model.MaBaiHoc);
+    var conBaiKhoaPhiaSau = !Model.DaDangKy && allLessons.Skip(currentIdx + 1).Any(b => !b.CoTheXem);
 }
 
 <div class="container-fluid px-lg-5 py-4">
-    <a href="/Student/Courses/Details/@Model.ChuongHoc?.KhoaHoc?.MaKhoaHoc" class="text-muted small d-inline-block mb-3">&larr; Quay lại thông tin khóa học</a>
-    
+    <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="text-muted small d-inline-block py-2 mb-2">&larr; Quay lại thông tin khóa học</a>
+    <form class="d-none" id="tv2AntiforgeryForm">@Html.AntiForgeryToken()</form>
+
     <div class="row g-4">
-        <!-- Video Player Column -->
         <div class="col-lg-9">
             <div class="card-donet p-0 overflow-hidden mb-3">
-                <div class="bg-dark d-flex align-items-center justify-content-center text-white" style="height: 480px; background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
-                    <div class="text-center">
-                        <div class="spinner-donet mb-3"></div>
-                        <h4 class="fw-bold mb-1">@Model.TieuDe</h4>
-                        <p class="text-muted small mb-3">Thời lượng video: @Model.ThoiLuongPhut phút</p>
-                        <button onclick="showToast('Bắt đầu phát video bài giảng HD...', 'info')" class="btn-donet">Phát Video Bài Học</button>
+                @if (video != null && System.Text.RegularExpressions.Regex.IsMatch(video, @"^/uploads/videos/[a-z0-9-]+\.(mp4|webm)$"))
+                {
+                    <video class="w-100" controls preload="metadata" playsinline aria-label="@Model.TieuDe" src="@video"></video>
+                }
+                else if (embed)
+                {
+                    <div class="ratio ratio-16x9 bg-dark">
+                        <iframe src="@video" title="@Model.TieuDe" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
                     </div>
-                </div>
+                }
+                else
+                {
+                    <div class="d-flex align-items-center justify-content-center text-white w-100" style="height: clamp(220px, 32vw, 420px); background: linear-gradient(135deg, #1C1917 0%, #2E2925 100%);">
+                        <div class="text-center px-3">
+                            <h4 class="fw-bold mb-1 text-white">@Model.TieuDe</h4>
+                            <p class="small mb-3" style="color:#D6D3D1;">Thời lượng: @Model.ThoiLuongPhut phút</p>
+                            @if (!string.IsNullOrWhiteSpace(video) && video.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <a href="@video" target="_blank" rel="noopener noreferrer" class="btn-donet text-decoration-none">Mở video bài giảng</a>
+                            }
+                            else
+                            {
+                                <span class="small" style="color:#D6D3D1;">Video bài giảng đang được cập nhật — xem phần tóm tắt bên dưới.</span>
+                            }
+                        </div>
+                    </div>
+                }
                 <div class="p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <h3 class="fw-bold mb-0">@Model.TieuDe</h3>
-                        <button onclick="showToast('Đã đánh dấu hoàn thành bài học! +20 XP', 'success')" class="btn-donet py-1 px-3 small">Đánh dấu hoàn thành</button>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <a href="/Student/AiTutor?baiHoc=@Model.MaBaiHoc" class="btn-outline-donet py-1 px-3 small text-decoration-none"
+                               title="AI Tutor trả lời dựa trên nội dung bài này">Hỏi AI về bài này</a>
+                            @if (Model.DaDangKy)
+                            {
+                                var choHoc = !Model.DaHoanThanh && Model.GiayConLaiDeHoanThanh > 0;
+                                <button type="button" class="btn-donet py-1 px-3 small" id="tv2CompleteBtn"
+                                        data-lesson-id="@Model.MaBaiHoc" data-wait-seconds="@(Model.DaHoanThanh ? 0 : Model.GiayConLaiDeHoanThanh)"
+                                        disabled="@(Model.DaHoanThanh || choHoc ? "disabled" : null)"
+                                        title="@(choHoc ? "Học đủ thời gian tối thiểu rồi mới đánh dấu hoàn thành được" : null)">
+                                    @(Model.DaHoanThanh ? "Đã hoàn thành ✓" : choHoc ? $"Hoàn thành sau {Model.GiayConLaiDeHoanThanh / 60}:{Model.GiayConLaiDeHoanThanh % 60:00}" : "Đánh dấu hoàn thành")
+                                </button>
+                            }
+                            else
+                            {
+                                <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Đăng ký để lưu tiến độ</a>
+                            }
+                        </div>
                     </div>
-                    <p class="text-muted">Chương: @Model.ChuongHoc?.TenChuong | Khóa học: @Model.ChuongHoc?.KhoaHoc?.TenKhoaHoc</p>
+                    <p class="text-muted">Chương: @Model.TenChuong | Khóa học: @Model.TenKhoaHoc</p>
+                    @if (Model.DaDangKy)
+                    {
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>Tiến độ khóa học</span><strong id="tv2ProgressText">@Model.PhanTramHoanThanh%</strong>
+                            </div>
+                            <div class="progress" style="height: 6px;">
+                                <div class="progress-bar bg-warning" id="tv2ProgressBar" role="progressbar" style="width: @Model.PhanTramHoanThanh%"></div>
+                            </div>
+                        </div>
+                    }
                     <div class="border-top pt-3 mt-3">
-                        <h5 class="fw-bold">Tài liệu đính kèm & Tóm tắt kiến thức</h5>
-                        <p class="text-muted small">Tải sơ đồ tư duy Mindmap PDF và bộ câu hỏi trắc nghiệm tự luyện sau video này.</p>
-                        <button class="btn-outline-donet py-1 px-3 small">Tải File PDF Tóm Tắt (3.2 MB)</button>
+                        <h5 class="fw-bold">Tóm tắt kiến thức</h5>
+                        <p class="text-muted" style="white-space: pre-line;">@(string.IsNullOrWhiteSpace(Model.NoiDung) ? "Nội dung tóm tắt đang được cập nhật." : Model.NoiDung)</p>
+                    </div>
+                    <div class="d-flex justify-content-between pt-3 border-top">
+                        @if (Model.MaBaiTruoc.HasValue)
+                        {
+                            <a href="/Student/Courses/Learn/@Model.MaBaiTruoc?khoaHoc=@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">&larr; Bài trước</a>
+                        }
+                        else { <span></span> }
+                        @if (Model.MaBaiSau.HasValue)
+                        {
+                            <a href="/Student/Courses/Learn/@Model.MaBaiSau?khoaHoc=@Model.MaKhoaHoc" class="btn-outline-donet py-1 px-3 small">Bài tiếp &rarr;</a>
+                        }
+                        else if (conBaiKhoaPhiaSau)
+                        {
+                            <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="btn-donet py-1 px-3 small text-decoration-none">Đăng ký để học tiếp</a>
+                        }
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Sidebar Playlist Column -->
         <div class="col-lg-3">
             <div class="card-donet">
                 <h5 class="fw-bold mb-3">Danh Sách Bài Học</h5>
-                <div class="list-group list-group-flush">
-                    <a href="#" class="list-group-item active bg-warning border-0 text-dark rounded mb-2">
-                        <div class="fw-bold small">Đang học: @Model.TieuDe</div>
-                        <span class="small">18 phút</span>
-                    </a>
-                    <a href="#" class="list-group-item list-group-item-action border-0 rounded mb-2">
-                        <div class="fw-bold small">Bài tiếp: Bài tập vận dụng cao</div>
-                        <span class="small text-muted">25 phút</span>
-                    </a>
-                    <a href="#" class="list-group-item list-group-item-action border-0 rounded">
-                        <div class="fw-bold small">Trắc nghiệm nhanh 10 câu</div>
-                        <span class="small text-muted">15 phút</span>
-                    </a>
-                </div>
+                @foreach (var ch in Model.Chuongs)
+                {
+                    <div class="small fw-bold text-muted mt-2 mb-1">@ch.TenChuong</div>
+                    <div class="list-group list-group-flush">
+                        @foreach (var b in ch.BaiHocs)
+                        {
+                            var current = b.MaBaiHoc == Model.MaBaiHoc;
+                            if (b.CoTheXem)
+                            {
+                                <a href="/Student/Courses/Learn/@b.MaBaiHoc?khoaHoc=@Model.MaKhoaHoc"
+                                   class="list-group-item list-group-item-action border-0 rounded mb-1 @(current ? "active bg-warning text-dark" : "")"
+                                   data-outline-lesson="@b.MaBaiHoc">
+                                    <div class="fw-bold small">
+                                        <span class="tv2-done-mark text-success @(b.DaHoanThanh ? "" : "d-none")">&#10003;</span>
+                                        @b.TieuDe
+                                    </div>
+                                    <span class="small @(current ? "" : "text-muted")">@b.ThoiLuongPhut phút</span>
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="list-group-item border-0 rounded mb-1 text-muted" title="Đăng ký khóa học để mở khóa">
+                                    <div class="small">@b.TieuDe <span class="badge bg-light text-muted border ms-1">Khóa</span></div>
+                                    <span class="small">@b.ThoiLuongPhut phút</span>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
             </div>
         </div>
     </div>
 </div>
 
+@section Scripts {
+    <script src="~/js/modules/tv2-courses.js" asp-append-version="true"></script>
+}
