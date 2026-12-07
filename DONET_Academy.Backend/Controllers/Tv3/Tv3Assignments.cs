@@ -36,6 +36,7 @@ public sealed partial class Tv3Controller
             return BadRequest();
         var row=id.HasValue ? await db.BaiTapGiaos.FindAsync(id.Value) : new BaiTapGiao();
         if(row==null || (id.HasValue && !Admin && row.MaHoSoGiaoVien!=Owner)) return NotFound();
+        if (id.HasValue && input.Revision != row.Revision) return StaleEditor("Bài giao");
         if (id.HasValue && input.PreviousExamId != row.MaBoDe)
             return Conflict(new { message = "Loại bài hoặc đề đã thay đổi. Hãy mở lại bài giao trước khi lưu." });
         string? paper = null;
@@ -59,6 +60,7 @@ public sealed partial class Tv3Controller
             if(await db.BaiLams.AnyAsync(x=>x.AssignmentId==id) || await db.NopBaiTaps.AnyAsync(x=>x.MaBaiTapGiao==id))
                 return Conflict("Bài đã có lượt làm hoặc bài nộp.");
             var recipients=await db.Set<AssignmentRecipient>().Where(x=>x.AssignmentId==id).ToListAsync();
+            row.Revision++;
             db.RemoveRange(recipients);
             await db.SaveChangesAsync();
         }
@@ -72,7 +74,7 @@ public sealed partial class Tv3Controller
         row.HanNop=input.Due.UtcDateTime;
         await db.SaveChangesAsync();
         db.AddRange(input.Students.Select(s=>new AssignmentRecipient {AssignmentId=row.MaBaiTapGiao,StudentId=s}));
-        await db.SaveChangesAsync(); return Ok(new {id=row.MaBaiTapGiao});
+        await db.SaveChangesAsync(); return Ok(new {id=row.MaBaiTapGiao, row.Revision});
     }
 
     [HttpGet("assignments")]
@@ -87,7 +89,7 @@ public sealed partial class Tv3Controller
         }
         else if(!Admin) { var owner=Owner; rows=rows.Where(a=>a.MaHoSoGiaoVien==owner); }
         return Ok(await rows.OrderByDescending(a=>a.MaBaiTapGiao).Select(a=>new {id=a.MaBaiTapGiao,title=a.TieuDe,
-            instructions=a.GhiChu,due=a.HanNop,examId=a.MaBoDe,subjectId=a.MaMonHoc,teacherId=a.MaHoSoGiaoVien,
+            instructions=a.GhiChu,due=a.HanNop,examId=a.MaBoDe,subjectId=a.MaMonHoc,teacherId=a.MaHoSoGiaoVien,a.Revision,
             recipients=db.Set<AssignmentRecipient>().Where(r=>r.AssignmentId==a.MaBaiTapGiao && (student==null || r.StudentId==student)).Select(r=>r.StudentId).ToList(),
             attemptId=db.BaiLams.Where(b=>b.AssignmentId==a.MaBaiTapGiao && b.MaHoSoHocSinh==student && b.DaNop).Select(b=>(int?)b.MaBaiLam).FirstOrDefault(),
             submissions=a.NopBaiTaps.Where(s=>student==null || s.MaHoSoHocSinh==student).Select(s=>new {

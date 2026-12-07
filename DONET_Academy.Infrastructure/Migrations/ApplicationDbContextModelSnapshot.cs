@@ -322,6 +322,9 @@ namespace DONET_Academy.Infrastructure.Migrations
                     b.Property<int>("MaMonHoc")
                         .HasColumnType("int");
 
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
                     b.Property<string>("TieuDe")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -519,6 +522,9 @@ namespace DONET_Academy.Infrastructure.Migrations
 
                     b.Property<string>("PublishedPaper")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
 
                     b.Property<int>("SoCauHoi")
                         .HasColumnType("int");

@@ -2107,3 +2107,32 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206164537_Tv3ExamAndAssignmentRevision'
+)
+BEGIN
+    ALTER TABLE [BoDe] ADD [Revision] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206164537_Tv3ExamAndAssignmentRevision'
+)
+BEGIN
+    ALTER TABLE [BaiTapGiao] ADD [Revision] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261206164537_Tv3ExamAndAssignmentRevision'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261206164537_Tv3ExamAndAssignmentRevision', N'10.0.14');
+END;
+
+COMMIT;
+GO
+

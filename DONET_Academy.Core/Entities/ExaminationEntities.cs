@@ -11,6 +11,7 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaBoDe { get; set; }
+        public int Revision { get; set; }
         [Required, MaxLength(200)]
         public string TieuDe { get; set; } = string.Empty;
         public int MaMonHoc { get; set; }
@@ -131,6 +132,7 @@ namespace DONET_Academy.Core.Entities
     {
         [Key]
         public int MaBaiTapGiao { get; set; }
+        public int Revision { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public string? AssignedPaper { get; set; }
         public int? MaBoDe { get; set; }
