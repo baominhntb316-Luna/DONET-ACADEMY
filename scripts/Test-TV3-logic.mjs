@@ -240,7 +240,7 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
     } finally {await browser.close();}
 }
 
-async function checkTemplateInBrowser({base,password}) {
+async function checkTemplateInBrowser({base,password,adminEmail}) {
     const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
     const browser=await chromium.launch({channel:'chrome',args:['--no-proxy-server']});
     try {
@@ -248,7 +248,7 @@ async function checkTemplateInBrowser({base,password}) {
         await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
         const login=base+'/Admin/Account/Login';
         const csrf=(await (await page.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
-        const response=await page.request.post(login,{form:{username:'admin@donet.academy',password,role:'Admin',
+        const response=await page.request.post(login,{form:{username:adminEmail,password,role:'Admin',
             __RequestVerificationToken:csrf},maxRedirects:0});
         assert.equal(response.status(),302);
         await page.goto(base+'/Admin/Academics',{waitUntil:'commit'});

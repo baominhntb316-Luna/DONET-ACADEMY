@@ -6,7 +6,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {resolve} from 'node:path';
 
 const salt=randomUUID().replaceAll('-','');
-const password='Tv3!'+salt, adminEmail='admin@donet.academy';
+const password='Tv3!'+salt, adminEmail='bootstrap-'+salt+'@example.test';
 const sql=process.argv.includes('--sql');
 const postgres=process.argv.includes('--postgres');
 const relational=sql || postgres;
@@ -346,7 +346,7 @@ try {
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
     await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
-        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail}:null});
     if(relational) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;

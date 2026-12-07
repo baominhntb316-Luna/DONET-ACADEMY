@@ -69,11 +69,10 @@ public static class Tv1Seed
         }
         await db.SaveChangesAsync();
         // No default passwords. Demo accounts are development-only.
-        var adminEmail = config["Tv1:AdminEmail"];
+        var adminEmail = config["Tv1:AdminEmail"]?.Trim().ToLowerInvariant();
         var adminPassword = config["Tv1:AdminPassword"];
         if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword) && await users.FindByEmailAsync(adminEmail) == null)
         {
-            adminEmail = adminEmail.Trim().ToLowerInvariant();
             var role = await db.VaiTros.SingleAsync(x => x.TenVaiTro == Tv1Roles.Admin);
             var account = await db.TaiKhoans.Include(x => x.NguoiDung).SingleOrDefaultAsync(x => x.Email == adminEmail);
             if (account != null && !await db.TaiKhoan_VaiTros.AnyAsync(x => x.MaTaiKhoan == account.MaTaiKhoan && x.MaVaiTro == role.MaVaiTro))
@@ -83,6 +82,7 @@ public static class Tv1Seed
                 account = new TaiKhoan { TenDangNhap = adminEmail, Email = adminEmail, MatKhauHash = "IDENTITY_MANAGED" };
                 account.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { VaiTro = role });
                 account.NguoiDung = new NguoiDung { HoTen = "Quản trị viên" };
+                db.TaiKhoans.Add(account);
             }
             var user = new ApplicationUser { UserName = adminEmail, Email = adminEmail, HoTen = "Quản trị viên", NguoiDung = account.NguoiDung ?? throw new InvalidOperationException("Thiếu hồ sơ admin"), LockoutEnabled = true, EmailConfirmed = true };
             Ensure(await users.CreateAsync(user, adminPassword));
