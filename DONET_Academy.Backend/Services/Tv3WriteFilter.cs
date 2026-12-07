@@ -29,7 +29,7 @@ public sealed class Tv3WriteFilter(Tv3Transaction transaction, ICurrentUserServi
                 return finished.Exception == null && finished.Result is OkObjectResult or OkResult;
             }, ct);
         }
-        catch (SqlException error) when (error.Number == 51000)
+        catch (Exception error) when (error is SqlException { Number: 51000 } or Npgsql.PostgresException { SqlState: "55P03" })
         {
             logger.LogWarning(error, "TV3 write lock unavailable for {Action}. Trace {TraceId}",
                 context.ActionDescriptor.DisplayName, context.HttpContext.TraceIdentifier);
@@ -54,8 +54,22 @@ public sealed class Tv3Transaction(ApplicationDbContext db)
             return;
         }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockAsync("TV3:write", student.HasValue ? "Shared" : "Exclusive", ct);
-        if (student.HasValue) await LockAsync($"TV3:student:{student}", "Exclusive", ct);
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '15s'", ct);
+            if (student is int id)
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(815722, 0)", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(815723, {id})", ct);
+            }
+            else
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(815722, 0)", ct);
+        }
+        else
+        {
+            await LockAsync("TV3:write", student.HasValue ? "Shared" : "Exclusive", ct);
+            if (student.HasValue) await LockAsync($"TV3:student:{student}", "Exclusive", ct);
+        }
         if (await write()) await transaction.CommitAsync(ct);
     }
 

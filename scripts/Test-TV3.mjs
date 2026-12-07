@@ -8,13 +8,23 @@ import {resolve} from 'node:path';
 const salt=randomUUID().replaceAll('-','');
 const password='Tv3!'+salt, adminEmail='admin@donet.academy';
 const sql=process.argv.includes('--sql');
+const postgres=process.argv.includes('--postgres');
+const relational=sql || postgres;
 const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
-const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
+const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:postgres?'Postgres':sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
     Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/',
     Tv2__LessonMinStudySeconds:'0'}; // TV2: tắt luật thời gian học tối thiểu khi test tự động bấm hoàn thành bài
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
+if (postgres) {
+    // Create a fresh database per run on a local disposable PostgreSQL server.
+    const url = new URL(process.env.TV3_POSTGRES_URL);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1'].includes(url.hostname))
+        throw Error('TV3_POSTGRES_URL must point to a local PostgreSQL test server.');
+    url.pathname = '/tv3_test_' + salt;
+    env.ConnectionStrings__DefaultConnection = url.toString();
+}
 if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
 function host(project,port) {
@@ -332,12 +342,12 @@ try {
         assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,false);
         const {checkLearningMissions,checkOverlappingAi}=await import('./Test-TV3-learning.mjs');
         await checkLearningMissions({call,student,other,missions:learningMissions});
-        if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
+        if(relational) await checkOverlappingAi(call,other,learningMissions.ai);
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
     await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
         browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
-    if(sql) {
+    if(relational) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;
         await ready('http://127.0.0.1:5149/api/profiles/options',host('DONET_Academy.Backend',5149));
@@ -345,6 +355,6 @@ try {
         assert.equal((await api(fresh,'me/missions')).xp,testLearning?128:110);
         assert.equal((await api(fresh,'attempts/'+attempt+'/result')).score,7);
     }
-    console.log('PASS: '+(sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);
+    console.log('PASS: '+(postgres?'PostgreSQL':sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);
 } catch(error) { for(const h of hosts) console.error(h.lastLog().split('fail:').at(-1).slice(0,2800)); throw error; }
 finally { for(const h of hosts) h.kill(); }

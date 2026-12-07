@@ -5,18 +5,18 @@ using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Infrastructure.Data;
 
-internal static class PracticeLibrarySeeder
+public static class PracticeLibrarySeeder
 {
     private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
         string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task,
         string? Video = null, int? Phut = null);
 
-    public static void Seed(ApplicationDbContext db)
+    public static void Seed(ApplicationDbContext db, bool includeDemoAssignments = true)
     {
         using var stream = typeof(PracticeLibrarySeeder).Assembly.GetManifestResourceStream("PracticeUnits.json")!;
         var units = JsonSerializer.Deserialize<Unit[]>(stream, JsonSerializerOptions.Web)!;
-        var student = db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
-            .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault();
+        var student = includeDemoAssignments ? db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
+            .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault() : null;
         var grades = db.KhoiLops.Where(g => g.ThuTu == 12).Select(g => (int?)g.MaKhoiLop).SingleOrDefault();
 
         // Video bài giảng lấy từ YouTube (trường "video" trong PracticeUnits.json). DB cũ còn trỏ tới file MP4 mẫu
@@ -50,11 +50,11 @@ internal static class PracticeLibrarySeeder
                     MaKhoiLop = grades, MoTa = string.Join(" · ", group.Select(u => u.Title)), ChuongHocs = [chapter] });
             }
 
-            var teacher = db.GiaoVien_MonHocs.Where(x => x.MaMonHoc == subject.MaMonHoc &&
+            var teacher = includeDemoAssignments ? db.GiaoVien_MonHocs.Where(x => x.MaMonHoc == subject.MaMonHoc &&
                 x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
                 x.HoSoGiaoVien!.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
                 x.HoSoGiaoVien.NguoiDung!.TaiKhoan!.Email == "binh.teacher@donet.academy")
-                .Select(x => (int?)x.MaHoSoGiaoVien).SingleOrDefault();
+                .Select(x => (int?)x.MaHoSoGiaoVien).SingleOrDefault() : null;
             foreach (var u in group)
             {
                 var title = "Luyện nhanh · " + u.Title;

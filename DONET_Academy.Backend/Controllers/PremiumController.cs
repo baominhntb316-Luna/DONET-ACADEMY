@@ -32,7 +32,7 @@ public sealed class PremiumController(ApplicationDbContext db, ICurrentUserServi
         }
         catch (PremiumWalletException ex) { return Conflict(new { message = ex.Message }); }
         catch (DbUpdateConcurrencyException) { return Conflict(new { message = "Ví hoặc hồ sơ vừa thay đổi. Thử lại cùng mã yêu cầu." }); }
-        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 1205)
+        catch (Exception ex) when (ex.GetBaseException() is Microsoft.Data.SqlClient.SqlException { Number: 1205 } or Npgsql.PostgresException { SqlState: "40001" or "40P01" })
         { return Conflict(new { message = "Giao dịch đồng thời. Thử lại cùng mã yêu cầu." }); }
     }
 
@@ -45,7 +45,7 @@ public sealed class PremiumController(ApplicationDbContext db, ICurrentUserServi
         }
         catch (PremiumWalletException ex) { return Conflict(new { message = ex.Message }); }
         catch (DbUpdateConcurrencyException) { return Conflict(new { message = "Gói vừa thay đổi. Hãy tải lại trang." }); }
-        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 1205)
+        catch (Exception ex) when (ex.GetBaseException() is Microsoft.Data.SqlClient.SqlException { Number: 1205 } or Npgsql.PostgresException { SqlState: "40001" or "40P01" })
         { return Conflict(new { message = "Giao dịch đồng thời. Hãy tải lại trang." }); }
     }
 

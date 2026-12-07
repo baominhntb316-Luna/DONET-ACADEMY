@@ -18,10 +18,10 @@ public static class Tv1Seed
         else
         {
             if (!db.Database.GetMigrations().Any())
-                throw new InvalidOperationException("Chưa có migration. Chạy scripts/New-P3Migration.ps1 trước khi dùng SQL Server.");
+                throw new InvalidOperationException("Chưa tìm thấy migration cho nhà cung cấp cơ sở dữ liệu đã chọn.");
             if (config.GetValue<bool>("Tv1:CreateSchema"))
             {
-                if (!development) throw new InvalidOperationException("Production: áp dụng migration đã review trước khi khởi động.");
+                if (!development && !db.Database.IsNpgsql()) throw new InvalidOperationException("Production: áp dụng migration đã review trước khi khởi động.");
                 // Never migrate an old EnsureCreated database over existing tables.
                 if (await db.Database.CanConnectAsync() && !(await db.Database.GetAppliedMigrationsAsync()).Any())
                 {
@@ -29,8 +29,10 @@ public static class Tv1Seed
                     try
                     {
                         await using var cmd = db.Database.GetDbConnection().CreateCommand();
-                        cmd.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> '__EFMigrationsHistory'";
-                        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0)
+                        cmd.CommandText = db.Database.IsNpgsql()
+                            ? """SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name <> '__EFMigrationsHistory'"""
+                            : "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> '__EFMigrationsHistory'";
+                        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0 && !(await db.Database.GetAppliedMigrationsAsync()).Any())
                             throw new InvalidOperationException("Database cũ chưa có lịch sử migration. Sao lưu và dùng database mới (DONET_Academy_V2_DB); không xóa dữ liệu cũ.");
                     }
                     finally { await db.Database.CloseConnectionAsync(); }
@@ -42,7 +44,9 @@ public static class Tv1Seed
         }
 
         await using var seedTransaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+            ? await db.Database.BeginTransactionAsync(db.Database.IsNpgsql() ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.Serializable) : null;
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(815721, 1)");
         ReferenceDataSeeder.Seed(db);
         if (development && config.GetValue<bool>("Tv1:SeedDemo"))
         {
@@ -55,6 +59,9 @@ public static class Tv1Seed
                 await db.SaveChangesAsync();
             }
         }
+        else if (config.GetValue<bool>("Tv1:SeedPracticeLibrary"))
+            PracticeLibrarySeeder.Seed(db, includeDemoAssignments: false);
+
         foreach (var name in new[] { Tv1Roles.Student, Tv1Roles.Teacher, Tv1Roles.Admin })
         {
             if (!await roles.RoleExistsAsync(name)) Ensure(await roles.CreateAsync(new ApplicationRole { Name = name }));
