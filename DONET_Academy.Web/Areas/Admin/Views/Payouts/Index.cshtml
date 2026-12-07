@@ -97,7 +97,7 @@
     </div>
 </div>
 
-<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
+<div id="finance-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
         async function processPayout(id, approve) {
@@ -110,7 +110,7 @@
             const url = approve ? '/Admin/Payouts/Approve' : '/Admin/Payouts/Reject';
             const res = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#finance-antiforgery input').value },
                 body
             });
             const data = await res.json();

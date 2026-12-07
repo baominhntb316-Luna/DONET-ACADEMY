@@ -6,7 +6,7 @@ using DONET_Academy.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Controllers;
-public sealed class HomeController(Tv1ApiClient api) : Controller
+public sealed class HomeController(IdentityApiClient api) : Controller
 {
     public sealed record HomeData(List<MonHoc> Subjects,List<KhoaHocTriThuc> Courses,List<HoSoGiaoVien> Teachers);
     public async Task<IActionResult> Index()
@@ -24,7 +24,7 @@ public sealed class HomeController(Tv1ApiClient api) : Controller
     {
         var result = await api.SendAsync<List<PremiumDto>>(HttpMethod.Get,"api/premium",anonymous:true);
         if (!result.Success) ViewData["Error"] = result.Error;
-        if (User.IsInRole(Tv1Roles.Student))
+        if (User.IsInRole(AppRoles.Student))
         {
             var status = await api.GetAsync<PremiumStatusDto>("api/premium/me");
             ViewBag.Premium = status.Value;

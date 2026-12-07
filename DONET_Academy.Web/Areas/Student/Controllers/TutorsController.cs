@@ -10,7 +10,7 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 /// <summary>
 /// TV4 (Minh) — Tìm Gia sư 1-1, Đặt lịch + Escrow, Phiên học, Hủy 48h & Đánh giá (Frontend BFF).
 /// </summary>
-[Area("Student"), Authorize(Roles = Tv1Roles.Student)]
+[Area("Student"), Authorize(Roles = AppRoles.Student)]
 public sealed class TutorsController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab, int? subjectId = null)

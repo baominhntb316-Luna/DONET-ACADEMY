@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Areas.Teacher.Controllers;
 
-[Area("Teacher"), Authorize(Roles = Tv1Roles.Teacher)]
+[Area("Teacher"), Authorize(Roles = AppRoles.Teacher)]
 public sealed class ExamBankController : Controller
 {
-    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "bank");
+    public IActionResult Index() => View("~/Views/Shared/ExaminationApp.cshtml", "bank");
 }

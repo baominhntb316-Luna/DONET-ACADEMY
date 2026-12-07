@@ -13,7 +13,7 @@ namespace DONET_Academy.Backend.Extensions;
 /// </summary>
 public static class TeamModuleExtensions
 {
-    public static IServiceCollection AddTv1Module(this IServiceCollection services)
+    public static IServiceCollection AddIdentityModule(this IServiceCollection services)
     {
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<AccountService>();
@@ -25,7 +25,7 @@ public static class TeamModuleExtensions
         return services;
     }
 
-    public static IServiceCollection AddTv2Module(this IServiceCollection services)
+    public static IServiceCollection AddAcademicModule(this IServiceCollection services)
     {
         // TV2: Tổ hợp môn, Khóa học tri thức + Tiến độ, AI Tutor + Quota ngày
         services.AddScoped<ICombinationService, CombinationService>();
@@ -35,34 +35,34 @@ public static class TeamModuleExtensions
         services.AddSingleton(sp =>
         {
             var config = sp.GetRequiredService<IConfiguration>();
-            return new Tv2AiTutorOptions
+            return new AiTutorOptions
             {
                 QuotaFree = config.GetValue("Tv2:AiQuotaFree", 20),
                 QuotaPremium = config.GetValue("Tv2:AiQuotaPremium", 100)
             };
         });
-        services.AddSingleton(sp => new Tv2CourseOptions
+        services.AddSingleton(sp => new CourseOptions
         {
             ThoiGianHocToiDaGiay = sp.GetRequiredService<IConfiguration>().GetValue("Tv2:LessonMinStudySeconds", 120)
         });
         // Phải NGẮN hơn timeout Web → Backend (20s, DONET_Academy.Web/Program.cs): Gemini chậm thì Backend tự trả lời
         // dự phòng (hoàn lượt, báo rõ ràng) thay vì để Web hết giờ trước và báo nhầm "không kết nối được Backend".
-        services.AddHttpClient<IAiTextGenerator, Tv2GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(17));
-        // Mua khóa học dùng IWalletService do TV5 đăng ký (AddTv5Module).
+        services.AddHttpClient<IAiTextGenerator, GeminiTextGenerator>(c => c.Timeout = TimeSpan.FromSeconds(17));
+        // Mua khóa học dùng IWalletService do TV5 đăng ký (AddFinanceModule).
         return services;
     }
 
-    public static IServiceCollection AddTv3Module(this IServiceCollection services)
+    public static IServiceCollection AddExaminationModule(this IServiceCollection services)
     {
         services.AddScoped<IExamActivityService, ExamActivityService>();
         services.AddScoped<MissionProgressService>();
         services.AddScoped<AttemptCompletion>();
-        services.AddScoped<Tv3Transaction>();
+        services.AddScoped<ExaminationTransaction>();
         services.AddHostedService<ExpiredDraftWorker>();
         return services;
     }
 
-    public static IServiceCollection AddTv4Module(this IServiceCollection services)
+    public static IServiceCollection AddTutoringModule(this IServiceCollection services)
     {
         // TV4 (Minh): Gia sư 1-1, Lịch rảnh, Đặt lịch + Escrow, Phiên học, Hủy 48h, Đánh giá, Cộng đồng & Kiểm duyệt
         services.AddScoped<ITutoringService, TutoringService>();
@@ -73,7 +73,7 @@ public static class TeamModuleExtensions
         return services;
     }
 
-    public static IServiceCollection AddTv5Module(this IServiceCollection services)
+    public static IServiceCollection AddFinanceModule(this IServiceCollection services)
     {
         services.AddScoped<IWalletService, WalletService>();
         services.AddScoped<IRevenueReportService, RevenueReportService>();

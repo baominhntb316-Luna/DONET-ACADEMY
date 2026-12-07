@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DONET_Academy.Backend.Controllers;
 
-[ApiController, Route("api/admin"), Authorize(Roles = Tv1Roles.Admin)]
+[ApiController, Route("api/admin"), Authorize(Roles = AppRoles.Admin)]
 public sealed class AdminRolesController(ApplicationDbContext db, ICurrentUserService current) : ControllerBase
 {
     // Expose a comparison value for the admin screen, never the underlying authentication stamp.
@@ -25,7 +25,7 @@ public sealed class AdminRolesController(ApplicationDbContext db, ICurrentUserSe
     public async Task<IActionResult> Roles(CancellationToken ct) => Ok(await db.VaiTros
         .OrderBy(r => r.TenVaiTro).Select(r => new AdminRoleDto(r.TenVaiTro, r.MoTa)).ToListAsync(ct));
 
-    private static bool IsPortal(string name) => name is Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin;
+    private static bool IsPortal(string name) => name is AppRoles.Student or AppRoles.Teacher or AppRoles.Admin;
 
     [HttpPost("roles")]
     public async Task<IActionResult> CreateRole(AdminRoleDto request, CancellationToken ct)
@@ -113,14 +113,14 @@ public sealed class AdminRolesController(ApplicationDbContext db, ICurrentUserSe
         if (change.Grant)
         {
             if (membership != null && domainLink != null) return NoContent();
-            if (domainRole.TenVaiTro == Tv1Roles.Student && person.HoSoHocSinh == null)
+            if (domainRole.TenVaiTro == AppRoles.Student && person.HoSoHocSinh == null)
             {
                 if (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == change.GradeId, ct)) return BadRequest("Hãy chọn khối lớp.");
                 var level = await db.CapDos.Where(x => x.DiemXPToiThieu <= 0)
                     .OrderByDescending(x => x.DiemXPToiThieu).Select(x => (int?)x.MaCapDo).FirstOrDefaultAsync(ct);
                 db.HoSoHocSinhs.Add(new HoSoHocSinh { MaNguoiDung = person.MaNguoiDung, MaKhoiLop = change.GradeId, MaCapDo = level });
             }
-            if (domainRole.TenVaiTro == Tv1Roles.Teacher && person.HoSoGiaoVien == null)
+            if (domainRole.TenVaiTro == AppRoles.Teacher && person.HoSoGiaoVien == null)
                 db.HoSoGiaoViens.Add(new HoSoGiaoVien { MaNguoiDung = person.MaNguoiDung });
             if (membership == null) db.UserRoles.Add(new IdentityUserRole<int> { UserId = user.Id, RoleId = role.Id });
             if (domainLink == null) db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan = accountId, MaVaiTro = domainRole.MaVaiTro });
@@ -128,21 +128,21 @@ public sealed class AdminRolesController(ApplicationDbContext db, ICurrentUserSe
         else
         {
             if (membership == null && domainLink == null) return NoContent();
-            if (domainRole.TenVaiTro == Tv1Roles.Admin && person.MaNguoiDung == current.GetCurrentUserId())
+            if (domainRole.TenVaiTro == AppRoles.Admin && person.MaNguoiDung == current.GetCurrentUserId())
                 return Conflict("Không thể tự gỡ quyền quản trị.");
             var otherRoles = assigned.Where(r => r.RoleId != role.Id).Select(r => r.RoleId).ToArray();
             if (membership != null && IsPortal(domainRole.TenVaiTro) &&
                 !await db.Roles.AnyAsync(r => otherRoles.Contains(r.Id) &&
-                    (r.Name == Tv1Roles.Student || r.Name == Tv1Roles.Teacher || r.Name == Tv1Roles.Admin), ct))
+                    (r.Name == AppRoles.Student || r.Name == AppRoles.Teacher || r.Name == AppRoles.Admin), ct))
                 return Conflict("Tài khoản cần ít nhất một vai trò đăng nhập.");
-            if (domainRole.TenVaiTro == Tv1Roles.Teacher && person.HoSoGiaoVien?.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet)
+            if (domainRole.TenVaiTro == AppRoles.Teacher && person.HoSoGiaoVien?.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet)
                 return Conflict("Thu hồi quyền dạy trong mục Duyệt hồ sơ để xử lý các lịch đã đặt trước khi gỡ vai trò.");
             if (membership != null) db.UserRoles.Remove(membership);
             if (domainLink != null) db.TaiKhoan_VaiTros.Remove(domainLink);
         }
 
         // Changing membership must also invalidate any outstanding review of this profile.
-        if (domainRole.TenVaiTro == Tv1Roles.Teacher && person.HoSoGiaoVien is { } teacher &&
+        if (domainRole.TenVaiTro == AppRoles.Teacher && person.HoSoGiaoVien is { } teacher &&
             db.Entry(teacher).State != EntityState.Added)
         {
             db.Entry(teacher).Property(x => x.TrangThaiDuyet).IsModified = true;

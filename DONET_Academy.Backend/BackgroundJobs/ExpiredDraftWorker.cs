@@ -34,7 +34,7 @@ public sealed class ExpiredDraftWorker(IServiceScopeFactory scopes, ILogger<Expi
         {
             using var scope = scopes.CreateScope();
             var services = scope.ServiceProvider;
-            await services.GetRequiredService<Tv3Transaction>().RunAsync(candidate.Student, async () =>
+            await services.GetRequiredService<ExaminationTransaction>().RunAsync(candidate.Student, async () =>
             {
                 var row = await services.GetRequiredService<ApplicationDbContext>().BaiLams.FindAsync([candidate.Id], ct);
                 if (row == null || row.DaNop || row.DraftAnswers == null) return false;

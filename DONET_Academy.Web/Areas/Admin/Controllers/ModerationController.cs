@@ -20,7 +20,7 @@ public sealed record AdminModerationVm(
 /// <summary>
 /// TV4 (Minh) — Trung tâm Admin duyệt Hủy buổi, cấu hình Chính sách hủy &amp; Kiểm duyệt Báo cáo vi phạm (Frontend BFF).
 /// </summary>
-[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]
+[Area("Admin"), Authorize(Roles = AppRoles.Admin)]
 public sealed class ModerationController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(string? cancelStatus, string? reportStatus, string tab = "cancellations")

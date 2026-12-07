@@ -32,7 +32,7 @@ else if (mode is not ("SqlServer" or "InMemoryDemo")) throw new InvalidOperation
 if (demo && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("InMemoryDemo chỉ dùng Development.");
 builder.Services.AddDbContext<ApplicationDbContext>(o =>
 {
-    if (demo) o.UseInMemoryDatabase("DONET_TV1");
+    if (demo) o.UseInMemoryDatabase("DONET_Academy_InMemory");
     else o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Thiếu connection string."));
 });
 builder.Services.AddIdentityCore<ApplicationUser>(o =>
@@ -44,17 +44,17 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     o.Lockout.AllowedForNewUsers = true;
 }).AddRoles<ApplicationRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddSignInManager().AddDefaultTokenProviders();
-builder.Services.AddAuthentication("Tv1Bearer").AddBearerToken("Tv1Bearer", o =>
+builder.Services.AddAuthentication("DonetBearer").AddBearerToken("DonetBearer", o =>
 {
     o.BearerTokenExpiration = TimeSpan.FromHours(3);
 });
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddTv1Module();
-builder.Services.AddTv2Module();
-builder.Services.AddTv3Module();
-builder.Services.AddTv4Module();
-builder.Services.AddTv5Module();
+builder.Services.AddIdentityModule();
+builder.Services.AddAcademicModule();
+builder.Services.AddExaminationModule();
+builder.Services.AddTutoringModule();
+builder.Services.AddFinanceModule();
 builder.Services.AddSignalR();
 builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddProblemDetails();
@@ -64,7 +64,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddFixedWindowLimiter("auth", x => { x.PermitLimit = 30; x.Window = TimeSpan.FromMinutes(1); x.QueueLimit = 0; });
 });
 var app = builder.Build();
-using (var scope = app.Services.CreateScope()) await Tv1Seed.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Environment.IsDevelopment());
+using (var scope = app.Services.CreateScope()) await DatabaseSeeder.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Environment.IsDevelopment());
 
 if (!demo)
 {

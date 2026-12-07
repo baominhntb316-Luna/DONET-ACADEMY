@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DONET_Academy.Web.Areas.Student.Controllers;
 
 /// <summary>TV2 — Tổ hợp môn của học sinh (Frontend BFF, form POST + TempData).</summary>
-[Area("Student"), Authorize(Roles = Tv1Roles.Student)]
+[Area("Student"), Authorize(Roles = AppRoles.Student)]
 public sealed class CombinationsController(BackendApiClient api) : Controller
 {
     private const string Base = "api/academic/combinations";
@@ -17,7 +17,7 @@ public sealed class CombinationsController(BackendApiClient api) : Controller
         if (!res.Success || res.Value == null)
         {
             ViewData["Error"] = res.Error;
-            return View(new MyCombinationsPageDto([], [], Tv2Rules.SoMonToHopTuTao, Tv2Rules.SoToHopTuTaoToiDa));
+            return View(new MyCombinationsPageDto([], [], AcademicRules.SoMonToHopTuTao, AcademicRules.SoToHopTuTaoToiDa));
         }
         ViewBag.EditId = edit;
         return View(res.Value);
@@ -45,7 +45,7 @@ public sealed class CombinationsController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(string tenToHop, string? moTa, int[] maMonHocs)
     {
-        if (Tv2Rules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
+        if (AcademicRules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
         {
             TempData["Error"] = loi;
             return RedirectToAction(nameof(Index));
@@ -59,7 +59,7 @@ public sealed class CombinationsController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(int id, string tenToHop, string? moTa, int[] maMonHocs)
     {
-        if (Tv2Rules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
+        if (AcademicRules.KiemTraThongTinToHop(tenToHop, moTa) is { } loi)
         {
             TempData["Error"] = loi;
             return RedirectToAction(nameof(Index), new { edit = id });

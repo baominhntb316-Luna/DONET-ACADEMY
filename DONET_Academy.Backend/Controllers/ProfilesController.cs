@@ -46,11 +46,11 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         await db.SaveChangesAsync();
         return NoContent();
     }
-    [HttpGet("study"), Authorize(Roles = Tv1Roles.Student)]
+    [HttpGet("study"), Authorize(Roles = AppRoles.Student)]
     public async Task<StudyHistoryDto> Study(CancellationToken ct) =>
         await StudentStudyHistory.ReadAsync(db, current.GetCurrentStudentId(), ct);
 
-    [HttpGet("teacher/status"), Authorize(Roles = Tv1Roles.Teacher)]
+    [HttpGet("teacher/status"), Authorize(Roles = AppRoles.Teacher)]
     public async Task<IActionResult> GetTeacherProfileStatus()
     {
         var id=current.GetCurrentTeacherId();
@@ -64,7 +64,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         (teacher.TrangThaiDuyet == TrangThaiHoSoGiaoVien.ChoDuyet && string.IsNullOrEmpty(teacher.BangCapChungChi)) ||
         (teacher.TrangThaiDuyet == TrangThaiHoSoGiaoVien.TuChoi && !(teacher.NgayDuocThiLai > DateTime.UtcNow));
 
-    [HttpPost("teacher/resubmit"), Authorize(Roles = Tv1Roles.Teacher)]
+    [HttpPost("teacher/resubmit"), Authorize(Roles = AppRoles.Teacher)]
     public async Task<IActionResult> Resubmit(TeacherProfileRequest request)
     {
         if (!AccountService.SafeUrl(request.UrlHoSo)) return BadRequest("URL hồ sơ phải là HTTPS.");
@@ -77,7 +77,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         try { await db.SaveChangesAsync(); } catch (DbUpdateConcurrencyException) { return Conflict("Hồ sơ vừa thay đổi."); }
         return NoContent();
     }
-    [HttpPost("teacher/subjects"), Authorize(Roles = Tv1Roles.Teacher)]
+    [HttpPost("teacher/subjects"), Authorize(Roles = AppRoles.Teacher)]
     public async Task<IActionResult> AddSubject(TeacherSubjectRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.TrinhDo) || !await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc) || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio)) return BadRequest();
@@ -96,7 +96,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         try { await db.SaveChangesAsync(); } catch (DbUpdateException) { return Conflict("Môn vừa được đăng ký."); }
         return StatusCode(201);
     }
-    [HttpGet("following"), Authorize(Roles = Tv1Roles.Student)]
+    [HttpGet("following"), Authorize(Roles = AppRoles.Student)]
     public async Task<IActionResult> Following()
     {
         int id = current.GetCurrentStudentId();
@@ -104,7 +104,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     }
     [HttpGet("teachers"), AllowAnonymous]
     public async Task<IActionResult> Teachers() => Ok(await db.HoSoGiaoViens.Where(x => x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet && x.NguoiDung!.TaiKhoan!.TrangThai).Select(x => new LookupDto(x.MaHoSoGiaoVien, x.NguoiDung!.HoTen)).ToListAsync());
-    [HttpPut("following/{teacherId:int}"), Authorize(Roles = Tv1Roles.Student)]
+    [HttpPut("following/{teacherId:int}"), Authorize(Roles = AppRoles.Student)]
     public async Task<IActionResult> Follow(int teacherId)
     {
         int id = current.GetCurrentStudentId();
@@ -114,7 +114,7 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
         try { await db.SaveChangesAsync(); } catch (DbUpdateException) { return Conflict("Thao tác đồng thời, vui lòng tải lại."); }
         return NoContent();
     }
-    [HttpDelete("following/{teacherId:int}"), Authorize(Roles = Tv1Roles.Student)]
+    [HttpDelete("following/{teacherId:int}"), Authorize(Roles = AppRoles.Student)]
     public async Task<IActionResult> Unfollow(int teacherId)
     {
         var follow = await db.TheoDois.FindAsync(current.GetCurrentStudentId(), teacherId);

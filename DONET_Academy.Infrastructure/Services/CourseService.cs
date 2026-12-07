@@ -23,7 +23,7 @@ public sealed class CourseService(
     INotificationService notificationService,
     MissionProgressService missions,
     ILogger<CourseService> logger,
-    Tv2CourseOptions courseOptions) : ICourseService
+    CourseOptions courseOptions) : ICourseService
 {
     private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung)
     {
@@ -136,7 +136,7 @@ public sealed class CourseService(
 
         // Tìm theo tên khóa học hoặc tên môn. Không tìm trong mô tả: "Hóa" sẽ khớp nhầm chữ "Khóa" có ở hầu hết mô tả.
         var tu = tuKhoa?.Trim();
-        if (tu is { Length: > Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa];
+        if (tu is { Length: > AcademicRules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..AcademicRules.DoDaiTuKhoaTimKhoaHocToiDa];
         if (!string.IsNullOrEmpty(tu))
             query = query.Where(k => k.TenKhoaHoc.Contains(tu) || (k.MonHoc != null && k.MonHoc.TenMonHoc.Contains(tu)));
 
@@ -172,7 +172,7 @@ public sealed class CourseService(
         var items = rows.Select(r =>
         {
             var enrolled = myCourseIds.Contains(r.MaKhoaHoc);
-            var pct = enrolled ? Tv2Shared.Percent(doneByCourse.GetValueOrDefault(r.MaKhoaHoc), r.SoBai) : 0;
+            var pct = enrolled ? AcademicShared.Percent(doneByCourse.GetValueOrDefault(r.MaKhoaHoc), r.SoBai) : 0;
             return new CourseListItemDto(r.MaKhoaHoc, r.TenKhoaHoc, r.MoTa, r.MaMonHoc, r.TenMon, r.MaKhoiLop, r.TenKhoi,
                 r.GiaTien, r.HinhAnh, r.SoChuong, r.SoBai, r.TongPhut, enrolled, pct, favoriteCourseIds.Contains(r.MaKhoaHoc));
         }).ToList();
@@ -195,16 +195,16 @@ public sealed class CourseService(
             toHopCuaToi, toHopLoc?.MaToHopMon, string.IsNullOrEmpty(tu) ? null : tu, sx);
     }
 
-    public async Task<Tv2ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<CourseDetailDto>> GetDetailAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
     {
         var course = await LoadCourseTreeAsync(maKhoaHoc, ct);
-        if (course == null) return Tv2ServiceResult<CourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (course == null) return ServiceResult<CourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var enrollment = await db.DangKyKhoaHocs.AsNoTracking()
             .FirstOrDefaultAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == maKhoaHoc && d.TrangThai, ct);
         var enrolled = enrollment != null;
         if (!course.DaPhatHanh && !enrolled)
-            return Tv2ServiceResult<CourseDetailDto>.Fail("Khóa học đã ngừng phát hành.", 404);
+            return ServiceResult<CourseDetailDto>.Fail("Khóa học đã ngừng phát hành.", 404);
 
         var completed = enrolled ? await CompletedLessonIdsAsync(maHoSoHocSinh, maKhoaHoc, ct) : new HashSet<int>();
         var outline = BuildOutline(course, enrolled, completed);
@@ -214,7 +214,7 @@ public sealed class CourseService(
         var isFavorite = await db.KhoaHocYeuThichs.AsNoTracking()
             .AnyAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
 
-        return Tv2ServiceResult<CourseDetailDto>.Ok(new CourseDetailDto(
+        return ServiceResult<CourseDetailDto>.Ok(new CourseDetailDto(
             course.MaKhoaHoc,
             course.TenKhoaHoc,
             course.MoTa,
@@ -227,17 +227,17 @@ public sealed class CourseService(
             enrollment?.SoTienThanhToan,
             done,
             total,
-            Tv2Shared.Percent(done, total),
+            AcademicShared.Percent(done, total),
             course.ChuongHocs.SelectMany(c => c.BaiHocs).Sum(b => b.ThoiLuongPhut),
             outline,
             isFavorite));
     }
 
-    public async Task<Tv2ServiceResult<CourseFavoriteResultDto>> ToggleFavoriteAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<CourseFavoriteResultDto>> ToggleFavoriteAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
     {
         var courseExists = await db.KhoaHocTriThucs.AsNoTracking().AnyAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
         if (!courseExists)
-            return Tv2ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
+            return ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var existing = await db.KhoaHocYeuThichs
             .FirstOrDefaultAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
@@ -273,25 +273,25 @@ public sealed class CourseService(
                 .AnyAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
         }
 
-        return Tv2ServiceResult<CourseFavoriteResultDto>.Ok(
+        return ServiceResult<CourseFavoriteResultDto>.Ok(
             new CourseFavoriteResultDto(maKhoaHoc, nowFavorite),
             nowFavorite ? "Đã lưu khóa học vào danh sách yêu thích." : "Đã bỏ lưu khỏi danh sách yêu thích.");
     }
 
-    public async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
     {
         var course = await db.KhoaHocTriThucs.AsNoTracking().FirstOrDefaultAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
-        if (course == null) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy khóa học.", 404);
-        if (!course.DaPhatHanh) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đã ngừng mở bán.", 400);
-        if (course.GiaTien < 0) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Giá khóa học không hợp lệ.", 400);
+        if (course == null) return ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (!course.DaPhatHanh) return ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đã ngừng mở bán.", 400);
+        if (course.GiaTien < 0) return ServiceResult<PurchaseCourseResultDto>.Fail("Giá khóa học không hợp lệ.", 400);
         if (!await db.BaiHocs.AnyAsync(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đang được biên soạn nội dung, chưa mở bán.", 400);
+            return ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đang được biên soạn nội dung, chưa mở bán.", 400);
 
         var student = await db.HoSoHocSinhs.AsNoTracking()
             .Where(h => h.MaHoSoHocSinh == maHoSoHocSinh)
             .Select(h => new { h.MaHoSoHocSinh, h.MaNguoiDung })
             .FirstOrDefaultAsync(ct);
-        if (student == null) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
+        if (student == null) return ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
 
         // Bấm đúp/2 tab: xếp hàng theo (học sinh, khóa) để request sau thấy đăng ký của request trước.
         // In-Memory (demo) không có unique index nên khóa này là lớp chặn chính; SQL Server còn unique index.
@@ -309,11 +309,11 @@ public sealed class CourseService(
 
     private static readonly ConcurrentDictionary<(int HocSinh, int KhoaHoc), SemaphoreSlim> PurchaseLocks = new();
 
-    private async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseLockedAsync(KhoaHocTriThuc course, int maNguoiDung, int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct)
+    private async Task<ServiceResult<PurchaseCourseResultDto>> PurchaseLockedAsync(KhoaHocTriThuc course, int maNguoiDung, int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct)
     {
         // Kiểm tra trước để báo lỗi thân thiện; unique index (SQL Server) chặn lần cuối.
         if (await db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Bạn đã sở hữu khóa học này.", 409);
+            return ServiceResult<PurchaseCourseResultDto>.Fail("Bạn đã sở hữu khóa học này.", 409);
 
         var giaChot = course.GiaTien; // chốt giá tại thời điểm mua
         var dangKy = new DangKyKhoaHoc
@@ -329,7 +329,7 @@ public sealed class CourseService(
         // Thứ tự: TRỪ TIỀN TRƯỚC, GHI ĐĂNG KÝ SAU. Hàm ví có thể tự SaveChanges (vd. tạo ví mới) trước khi
         // kiểm tra số dư; nếu thêm DangKy trước thì DangKy có thể bị lưu dù thanh toán thất bại.
         // Ghi đăng ký lỗi (bấm đúp → unique index) ⇒ rollback cả tiền vừa trừ (SQL Server).
-        await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
+        await using var tx = await AcademicShared.BeginIfRelationalAsync(db, ct);
         decimal? soDuConLai = null;
         try
         {
@@ -339,7 +339,7 @@ public sealed class CourseService(
                 if (!pay.Success)
                 {
                     if (tx != null) await tx.RollbackAsync(ct);
-                    return Tv2ServiceResult<PurchaseCourseResultDto>.Fail(pay.Message, 400);
+                    return ServiceResult<PurchaseCourseResultDto>.Fail(pay.Message, 400);
                 }
                 soDuConLai = pay.NewBalance;
             }
@@ -353,7 +353,7 @@ public sealed class CourseService(
             if (tx != null) await tx.RollbackAsync(ct);
             db.Entry(dangKy).State = EntityState.Detached;
             logger.LogWarning(ex, "Mua khóa học #{KhoaHoc} cho HS #{HocSinh} bị trùng/xung đột", maKhoaHoc, maHoSoHocSinh);
-            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Yêu cầu mua bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng tải lại trang.", 409);
+            return ServiceResult<PurchaseCourseResultDto>.Fail("Yêu cầu mua bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng tải lại trang.", 409);
         }
 
         await SafeNotifyAsync(maNguoiDung, "Đăng ký khóa học thành công",
@@ -361,29 +361,29 @@ public sealed class CourseService(
                 ? $"Bạn đã mua khóa \"{course.TenKhoaHoc}\" với giá {giaChot:N0}đ. Chúc bạn học tốt!"
                 : $"Bạn đã ghi danh khóa miễn phí \"{course.TenKhoaHoc}\". Chúc bạn học tốt!");
 
-        return Tv2ServiceResult<PurchaseCourseResultDto>.Ok(
+        return ServiceResult<PurchaseCourseResultDto>.Ok(
             new PurchaseCourseResultDto(dangKy.MaDangKy, maKhoaHoc, course.TenKhoaHoc, giaChot, soDuConLai),
             giaChot > 0 ? "Mua khóa học thành công." : "Ghi danh khóa học miễn phí thành công.",
             201);
     }
 
-    public async Task<Tv2ServiceResult<LessonDto>> GetLessonAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<LessonDto>> GetLessonAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
     {
         var maKhoaHoc = await (from b in db.BaiHocs.AsNoTracking()
                                join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
                                where b.MaBaiHoc == maBaiHoc
                                select (int?)c.MaKhoaHoc).FirstOrDefaultAsync(ct);
-        if (maKhoaHoc == null) return Tv2ServiceResult<LessonDto>.Fail("Không tìm thấy bài học.", 404);
+        if (maKhoaHoc == null) return ServiceResult<LessonDto>.Fail("Không tìm thấy bài học.", 404);
 
         var course = await LoadCourseTreeAsync(maKhoaHoc.Value, ct);
-        if (course == null) return Tv2ServiceResult<LessonDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (course == null) return ServiceResult<LessonDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var enrolled = await IsEnrolledAsync(maHoSoHocSinh, course.MaKhoaHoc, ct);
-        if (!course.DaPhatHanh && !enrolled) return Tv2ServiceResult<LessonDto>.Fail("Khóa học đã ngừng phát hành.", 404);
+        if (!course.DaPhatHanh && !enrolled) return ServiceResult<LessonDto>.Fail("Khóa học đã ngừng phát hành.", 404);
 
         var lesson = course.ChuongHocs.SelectMany(c => c.BaiHocs).First(b => b.MaBaiHoc == maBaiHoc);
         if (!enrolled && !lesson.MienPhiXemTruoc)
-            return Tv2ServiceResult<LessonDto>.Fail("Bạn cần đăng ký khóa học để xem bài này.", 403);
+            return ServiceResult<LessonDto>.Fail("Bạn cần đăng ký khóa học để xem bài này.", 403);
 
         var completed = enrolled ? await CompletedLessonIdsAsync(maHoSoHocSinh, course.MaKhoaHoc, ct) : new HashSet<int>();
         var conLai = enrolled && !completed.Contains(maBaiHoc)
@@ -394,7 +394,7 @@ public sealed class CourseService(
         var idx = ordered.FindIndex(b => b.MaBaiHoc == maBaiHoc);
         var chapter = course.ChuongHocs.First(c => c.MaChuongHoc == lesson.MaChuongHoc);
 
-        return Tv2ServiceResult<LessonDto>.Ok(new LessonDto(
+        return ServiceResult<LessonDto>.Ok(new LessonDto(
             lesson.MaBaiHoc,
             lesson.TieuDe,
             lesson.VideoUrl,
@@ -409,7 +409,7 @@ public sealed class CourseService(
             // Trước/sau = bài gần nhất học sinh được xem (bỏ qua bài đang khóa với người chưa đăng ký).
             ordered.Take(Math.Max(idx, 0)).LastOrDefault(b => b.CoTheXem)?.MaBaiHoc,
             ordered.Skip(idx + 1).FirstOrDefault(b => b.CoTheXem)?.MaBaiHoc,
-            enrolled ? Tv2Shared.Percent(completed.Count, ordered.Count) : 0,
+            enrolled ? AcademicShared.Percent(completed.Count, ordered.Count) : 0,
             outline,
             conLai,
             course.MonHoc?.TenMonHoc));
@@ -423,14 +423,14 @@ public sealed class CourseService(
     private async Task<int> GhiNhanMoBaiAsync(int maHoSoHocSinh, BaiHoc lesson, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var toiThieu = Tv2Rules.ThoiGianHocToiThieuGiay(lesson.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
+        var toiThieu = AcademicRules.ThoiGianHocToiThieuGiay(lesson.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
         if (toiThieu == 0) return 0; // luật đã tắt bằng cấu hình
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == lesson.MaBaiHoc, ct);
         if (tienDo == null)
         {
             db.TienDoBaiHocs.Add(new TienDoBaiHoc { MaHoSoHocSinh = maHoSoHocSinh, MaBaiHoc = lesson.MaBaiHoc, DaHoanThanh = false, NgayCapNhat = now });
         }
-        else if (now - tienDo.NgayCapNhat > Tv2Rules.HieuLucLanMoBai)
+        else if (now - tienDo.NgayCapNhat > AcademicRules.HieuLucLanMoBai)
         {
             tienDo.NgayCapNhat = now;
         }
@@ -452,18 +452,18 @@ public sealed class CourseService(
         return toiThieu;
     }
 
-    public async Task<Tv2ServiceResult<LessonProgressDto>> CompleteLessonAsync(int maHoSoHocSinh, int maBaiHoc, int? thoiGianHocGiay, CancellationToken ct = default)
+    public async Task<ServiceResult<LessonProgressDto>> CompleteLessonAsync(int maHoSoHocSinh, int maBaiHoc, int? thoiGianHocGiay, CancellationToken ct = default)
     {
         var bai = await (from b in db.BaiHocs.AsNoTracking()
                          join c in db.ChuongHocs.AsNoTracking() on b.MaChuongHoc equals c.MaChuongHoc
                          where b.MaBaiHoc == maBaiHoc
                          select new { c.MaKhoaHoc, b.ThoiLuongPhut }).FirstOrDefaultAsync(ct);
-        if (bai == null) return Tv2ServiceResult<LessonProgressDto>.Fail("Không tìm thấy bài học.", 404);
+        if (bai == null) return ServiceResult<LessonProgressDto>.Fail("Không tìm thấy bài học.", 404);
         int? maKhoaHoc = bai.MaKhoaHoc;
 
         // Bài "Học thử" vẫn xem được, nhưng chỉ ghi tiến độ cho học sinh đã đăng ký khóa học.
         if (!await IsEnrolledAsync(maHoSoHocSinh, maKhoaHoc.Value, ct))
-            return Tv2ServiceResult<LessonProgressDto>.Fail("Hãy đăng ký khóa học để lưu tiến độ học tập.", 403);
+            return ServiceResult<LessonProgressDto>.Fail("Hãy đăng ký khóa học để lưu tiến độ học tập.", 403);
 
         var giay = Math.Clamp(thoiGianHocGiay ?? 0, 0, 86400);
         var tienDo = await db.TienDoBaiHocs.FirstOrDefaultAsync(t => t.MaHoSoHocSinh == maHoSoHocSinh && t.MaBaiHoc == maBaiHoc, ct);
@@ -471,14 +471,14 @@ public sealed class CourseService(
         var now = DateTime.UtcNow;
 
         // Phải mở bài và học đủ thời gian tối thiểu (tính từ lúc mở bài, theo giờ máy chủ — không tin số giây trình duyệt gửi).
-        var toiThieuGiay = Tv2Rules.ThoiGianHocToiThieuGiay(bai.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
+        var toiThieuGiay = AcademicRules.ThoiGianHocToiThieuGiay(bai.ThoiLuongPhut, courseOptions.ThoiGianHocToiDaGiay);
         if (lanDauHoanThanh && toiThieuGiay > 0)
         {
             if (tienDo == null)
-                return Tv2ServiceResult<LessonProgressDto>.Fail("Hãy mở bài học và xem video trước khi đánh dấu hoàn thành.", 400);
+                return ServiceResult<LessonProgressDto>.Fail("Hãy mở bài học và xem video trước khi đánh dấu hoàn thành.", 400);
             var conLai = toiThieuGiay - (int)(now - tienDo.NgayCapNhat).TotalSeconds;
             if (conLai > 0)
-                return Tv2ServiceResult<LessonProgressDto>.Fail($"Bạn cần học thêm khoảng {conLai} giây nữa mới đánh dấu hoàn thành được.", 400);
+                return ServiceResult<LessonProgressDto>.Fail($"Bạn cần học thêm khoảng {conLai} giây nữa mới đánh dấu hoàn thành được.", 400);
         }
         if (tienDo == null)
         {
@@ -502,7 +502,7 @@ public sealed class CourseService(
 
         // Nhiệm vụ "Học bài" (TV3): chỉ tính lần đầu hoàn thành mỗi bài; lưu cùng lúc với tiến độ bài.
         if (lanDauHoanThanh)
-            await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHocBai, maBaiHoc);
+            await AcademicShared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, AcademicRules.NhiemVuHocBai, maBaiHoc);
 
         try
         {
@@ -516,8 +516,8 @@ public sealed class CourseService(
         }
 
         var (done, total) = await CountProgressAsync(maHoSoHocSinh, maKhoaHoc.Value, ct);
-        return Tv2ServiceResult<LessonProgressDto>.Ok(
-            new LessonProgressDto(maBaiHoc, true, done, total, Tv2Shared.Percent(done, total)),
+        return ServiceResult<LessonProgressDto>.Ok(
+            new LessonProgressDto(maBaiHoc, true, done, total, AcademicShared.Percent(done, total)),
             "Đã đánh dấu hoàn thành bài học.");
     }
 }

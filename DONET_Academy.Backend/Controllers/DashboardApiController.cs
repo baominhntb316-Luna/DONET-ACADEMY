@@ -24,7 +24,7 @@ public sealed class DashboardApiController(
         return Ok(new WalletBalanceMiniDto(wallet?.SoDuKhaDung ?? 0m, wallet?.SoDuDongBang ?? 0m));
     }
 
-    [HttpGet("student"), Authorize(Roles = Tv1Roles.Student)]
+    [HttpGet("student"), Authorize(Roles = AppRoles.Student)]
     public async Task<ActionResult<StudentDashboardDto>> GetStudentDashboard(CancellationToken ct)
     {
         var userId = currentUser.GetCurrentUserId();
@@ -151,7 +151,7 @@ public sealed class DashboardApiController(
             sessionDtos));
     }
 
-    [HttpGet("teacher"), Authorize(Roles = Tv1Roles.Teacher)]
+    [HttpGet("teacher"), Authorize(Roles = AppRoles.Teacher)]
     public async Task<ActionResult<TeacherDashboardDto>> GetTeacherDashboard(CancellationToken ct)
     {
         var userId = currentUser.GetCurrentUserId();

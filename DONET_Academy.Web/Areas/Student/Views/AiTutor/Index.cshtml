@@ -15,39 +15,39 @@
 }
 
 <style>
-    .tv2-ai-shell { display: grid; grid-template-columns: 260px 1fr; gap: 1rem; }
-    .tv2-ai-side { background: #fff; border: 1px solid #eee; border-radius: 1rem; padding: .75rem; height: min(72vh, 760px); display: flex; flex-direction: column; }
-    .tv2-ai-convs { overflow-y: auto; flex: 1; margin-top: .5rem; }
-    .tv2-ai-conv { display: flex; align-items: center; gap: .5rem; padding: .5rem .6rem; border-radius: .6rem; cursor: pointer; font-size: .85rem; }
-    .tv2-ai-conv:hover { background: #FFF6E5; }
-    .tv2-ai-conv.active { background: #FFEFCF; font-weight: 600; }
-    .tv2-ai-conv .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tv2-ai-conv .del { border: 0; background: transparent; color: #aaa; padding: 0 .25rem; visibility: hidden; }
-    .tv2-ai-conv:hover .del { visibility: visible; }
-    .tv2-ai-conv .del:hover { color: #dc3545; }
-    .tv2-ai-main { background: #fff; border: 1px solid #eee; border-radius: 1rem; display: flex; flex-direction: column; height: min(72vh, 760px); overflow: hidden; }
+    .ai-tutor-shell { display: grid; grid-template-columns: 260px 1fr; gap: 1rem; }
+    .ai-tutor-side { background: #fff; border: 1px solid #eee; border-radius: 1rem; padding: .75rem; height: min(72vh, 760px); display: flex; flex-direction: column; }
+    .ai-tutor-convs { overflow-y: auto; flex: 1; margin-top: .5rem; }
+    .ai-tutor-conv { display: flex; align-items: center; gap: .5rem; padding: .5rem .6rem; border-radius: .6rem; cursor: pointer; font-size: .85rem; }
+    .ai-tutor-conv:hover { background: #FFF6E5; }
+    .ai-tutor-conv.active { background: #FFEFCF; font-weight: 600; }
+    .ai-tutor-conv .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ai-tutor-conv .del { border: 0; background: transparent; color: #aaa; padding: 0 .25rem; visibility: hidden; }
+    .ai-tutor-conv:hover .del { visibility: visible; }
+    .ai-tutor-conv .del:hover { color: #dc3545; }
+    .ai-tutor-main { background: #fff; border: 1px solid #eee; border-radius: 1rem; display: flex; flex-direction: column; height: min(72vh, 760px); overflow: hidden; }
     #chatArea { flex: 1; overflow-y: auto; background: #FAF8F5; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
-    #chatArea .tv2-chat-row { max-width: 82%; }
-    .tv2-ai-bubble-ai { background: #fff; border: 1px solid #eee; border-radius: 1rem; padding: .8rem 1rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-    .tv2-ai-bubble-me { background: var(--gradient-primary); color: #fff; border-radius: 1rem; padding: .7rem 1rem; }
-    .tv2-ai-imgs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .35rem; }
-    .tv2-ai-imgs img { width: 96px; height: 96px; object-fit: cover; border-radius: .5rem; border: 1px solid rgba(0,0,0,.08); background: #fff; cursor: zoom-in; }
-    .tv2-ai-tools { display: flex; gap: .75rem; margin-top: .35rem; }
-    .tv2-ai-tools button { border: 0; background: transparent; color: #999; font-size: .75rem; padding: 0; }
-    .tv2-ai-tools button:hover { color: #FA7E0A; }
-    .tv2-ai-composer { border-top: 1px solid #eee; padding: .75rem; background: #fff; }
-    .tv2-ai-input { border: 1px solid #e5e5e5; border-radius: 1rem; padding: .5rem; }
-    .tv2-ai-input.dragover { border-color: #FA7E0A; background: #FFF8EC; }
-    .tv2-ai-input textarea { border: 0; resize: none; width: 100%; outline: none; max-height: 180px; font-size: .95rem; }
-    .tv2-ai-preview { display: flex; gap: .5rem; flex-wrap: wrap; }
-    .tv2-ai-preview .item { position: relative; }
-    .tv2-ai-preview img { width: 64px; height: 64px; object-fit: cover; border-radius: .5rem; border: 1px solid #eee; }
-    .tv2-ai-preview .rm { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #333; color: #fff; font-size: .7rem; line-height: 20px; padding: 0; }
-    .tv2-ai-iconbtn { border: 0; background: transparent; font-size: 1.15rem; color: #888; padding: .25rem .5rem; border-radius: .5rem; }
-    .tv2-ai-iconbtn:hover:not(:disabled) { background: #f4f4f4; color: #FA7E0A; }
+    #chatArea .ai-chat-row { max-width: 82%; }
+    .ai-tutor-bubble-ai { background: #fff; border: 1px solid #eee; border-radius: 1rem; padding: .8rem 1rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .ai-tutor-bubble-me { background: var(--gradient-primary); color: #fff; border-radius: 1rem; padding: .7rem 1rem; }
+    .ai-tutor-imgs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .35rem; }
+    .ai-tutor-imgs img { width: 96px; height: 96px; object-fit: cover; border-radius: .5rem; border: 1px solid rgba(0,0,0,.08); background: #fff; cursor: zoom-in; }
+    .ai-tutor-tools { display: flex; gap: .75rem; margin-top: .35rem; }
+    .ai-tutor-tools button { border: 0; background: transparent; color: #999; font-size: .75rem; padding: 0; }
+    .ai-tutor-tools button:hover { color: #FA7E0A; }
+    .ai-tutor-composer { border-top: 1px solid #eee; padding: .75rem; background: #fff; }
+    .ai-tutor-input { border: 1px solid #e5e5e5; border-radius: 1rem; padding: .5rem; }
+    .ai-tutor-input.dragover { border-color: #FA7E0A; background: #FFF8EC; }
+    .ai-tutor-input textarea { border: 0; resize: none; width: 100%; outline: none; max-height: 180px; font-size: .95rem; }
+    .ai-tutor-preview { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .ai-tutor-preview .item { position: relative; }
+    .ai-tutor-preview img { width: 64px; height: 64px; object-fit: cover; border-radius: .5rem; border: 1px solid #eee; }
+    .ai-tutor-preview .rm { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #333; color: #fff; font-size: .7rem; line-height: 20px; padding: 0; }
+    .ai-tutor-iconbtn { border: 0; background: transparent; font-size: 1.15rem; color: #888; padding: .25rem .5rem; border-radius: .5rem; }
+    .ai-tutor-iconbtn:hover:not(:disabled) { background: #f4f4f4; color: #FA7E0A; }
     @@media (max-width: 991.98px) {
-        .tv2-ai-shell { grid-template-columns: 1fr; }
-        .tv2-ai-side { height: auto; max-height: 220px; }
+        .ai-tutor-shell { grid-template-columns: 1fr; }
+        .ai-tutor-side { height: auto; max-height: 220px; }
     }
 </style>
 
@@ -59,7 +59,7 @@
         </div>
         <div class="card p-2 px-3 border bg-white rounded-pill text-end shadow-sm">
             <span class="small text-muted">Đã dùng hôm nay:</span>
-            <strong class="text-warning"><span id="tv2QuotaUsed">@used</span> / <span id="tv2QuotaLimit">@limit</span> lượt</strong>
+            <strong class="text-warning"><span id="aiQuotaUsed">@used</span> / <span id="aiQuotaLimit">@limit</span> lượt</strong>
             @if (Model?.LaPremium == true)
             {
                 <span class="badge bg-warning text-dark ms-1">Premium</span>
@@ -68,16 +68,16 @@
     </div>
 
     <partial name="_ErrorBanner" />
-    <form class="d-none" id="tv2AiAntiforgeryForm">@Html.AntiForgeryToken()</form>
+    <form class="d-none" id="aiTutorAntiforgeryForm">@Html.AntiForgeryToken()</form>
 
     @if (dangThi)
     {
         <div class="alert alert-danger rounded-4">
-            @Tv2Rules.AiKhoaKhiDangThi <a href="/Student/Exams" class="fw-semibold">Quay lại phòng thi</a>
+            @AcademicRules.AiKhoaKhiDangThi <a href="/Student/Exams" class="fw-semibold">Quay lại phòng thi</a>
         </div>
     }
 
-    <div id="tv2QuotaOut" class="alert alert-warning rounded-4 @(hetLuot && !dangThi ? "" : "d-none")">
+    <div id="aiQuotaOut" class="alert alert-warning rounded-4 @(hetLuot && !dangThi ? "" : "d-none")">
         Bạn đã dùng hết lượt hỏi AI hôm nay.
         @if (Model?.LaPremium != true)
         {
@@ -97,22 +97,22 @@
         </div>
     }
 
-    <div class="tv2-ai-shell" id="tv2AiApp" data-storage-owner="@storageOwner"
+    <div class="ai-tutor-shell" id="aiTutorApp" data-storage-owner="@storageOwner"
          data-lesson-id="@(lesson?.MaBaiHoc)" data-lesson-title="@(lesson?.TieuDe)" data-lesson-subject="@(lesson?.MonHoc)">
         <!-- Danh sách cuộc trò chuyện (lưu trong trình duyệt) -->
-        <aside class="tv2-ai-side">
+        <aside class="ai-tutor-side">
             <button type="button" id="aiNewChat" class="btn-donet w-100 py-2">+ Cuộc trò chuyện mới</button>
-            <div class="tv2-ai-convs" id="aiConvList" aria-label="Các cuộc trò chuyện"></div>
+            <div class="ai-tutor-convs" id="aiConvList" aria-label="Các cuộc trò chuyện"></div>
             <div class="small text-muted border-top pt-2 mt-2">Mỗi cuộc trò chuyện một môn; hỏi sang môn khác sẽ tự tách cuộc mới. Lịch sử lưu trên trình duyệt này, tối đa 30 cuộc.</div>
         </aside>
 
-        <section class="tv2-ai-main">
+        <section class="ai-tutor-main">
             <div id="chatArea" aria-live="polite"></div>
 
-            <div class="tv2-ai-composer">
-                <div class="tv2-ai-input" id="aiInputBox">
-                    <div class="tv2-ai-preview mb-2 d-none" id="aiPreview"></div>
-                    <textarea id="aiInput" rows="1" maxlength="@Tv2Rules.DoDaiCauHoiAiToiDa"
+            <div class="ai-tutor-composer">
+                <div class="ai-tutor-input" id="aiInputBox">
+                    <div class="ai-tutor-preview mb-2 d-none" id="aiPreview"></div>
+                    <textarea id="aiInput" rows="1" maxlength="@AcademicRules.DoDaiCauHoiAiToiDa"
                               placeholder="Nhập câu hỏi, dán (Ctrl+V) hoặc kéo thả ảnh đề bài vào đây..."
                               disabled="@(hetLuot ? "disabled" : null)"></textarea>
                     <div class="d-flex align-items-center gap-2 mt-1">
@@ -125,7 +125,7 @@
                             }
                         </select>
                         <input type="file" id="aiFile" accept="image/jpeg,image/png,image/webp" multiple class="d-none" />
-                        <button type="button" id="aiAttach" class="tv2-ai-iconbtn" title="Đính kèm ảnh (tối đa @Tv2Rules.SoAnhAiToiDa ảnh)" disabled="@(hetLuot ? "disabled" : null)">📎</button>
+                        <button type="button" id="aiAttach" class="ai-tutor-iconbtn" title="Đính kèm ảnh (tối đa @AcademicRules.SoAnhAiToiDa ảnh)" disabled="@(hetLuot ? "disabled" : null)">📎</button>
                         <span class="small text-muted d-none d-md-inline">Enter để gửi · Shift+Enter xuống dòng</span>
                         <button type="button" id="aiSendBtn" class="btn-donet px-4 py-2 ms-auto" disabled="@(hetLuot ? "disabled" : null)">Gửi</button>
                     </div>
@@ -137,7 +137,7 @@
             </div>
         </section>
     </div>
-    <p class="small text-muted mt-3 mb-0">Câu trả lời do AI tạo ra có thể chưa chính xác hoàn toàn — hãy đối chiếu với bài giảng hoặc hỏi thầy cô khi cần. Mỗi tin nhắn (kể cả kèm tối đa @Tv2Rules.SoAnhAiToiDa ảnh) tính 1 lượt.</p>
+    <p class="small text-muted mt-3 mb-0">Câu trả lời do AI tạo ra có thể chưa chính xác hoàn toàn — hãy đối chiếu với bài giảng hoặc hỏi thầy cô khi cần. Mỗi tin nhắn (kể cả kèm tối đa @AcademicRules.SoAnhAiToiDa ảnh) tính 1 lượt.</p>
 </div>
 
 <!-- Xem ảnh lớn -->
@@ -150,5 +150,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/modules/tv2-ai-tutor.js" asp-append-version="true"></script>
+    <script src="~/js/modules/ai-tutor.js" asp-append-version="true"></script>
 }

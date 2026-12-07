@@ -17,7 +17,7 @@ namespace DONET_Academy.Infrastructure.Services;
 ///  • Giá khóa học là số nguyên VND; đổi giá không ảnh hưởng giá đã chốt (DangKyKhoaHoc.SoTienThanhToan).
 ///  • Khóa học mới tạo ở trạng thái chưa phát hành; chỉ phát hành khi có ít nhất 1 bài học.
 /// </summary>
-public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOptions aiOptions, ILogger<AdminAcademicService> logger)
+public sealed class AdminAcademicService(ApplicationDbContext db, AiTutorOptions aiOptions, ILogger<AdminAcademicService> logger)
     : IAdminAcademicService
 {
     private const decimal GiaToiDa = 100_000_000m;
@@ -25,9 +25,9 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private static Tv2ServiceResult<T> Invalid<T>(List<string> errors) => Tv2ServiceResult<T>.Fail(string.Join(" ", errors));
+    private static ServiceResult<T> Invalid<T>(List<string> errors) => ServiceResult<T>.Fail(string.Join(" ", errors));
 
-    private async Task<Tv2ServiceResult<T>> SaveAsync<T>(Func<Task<T>> onSuccess, string message, int statusCode, CancellationToken ct)
+    private async Task<ServiceResult<T>> SaveAsync<T>(Func<Task<T>> onSuccess, string message, int statusCode, CancellationToken ct)
     {
         try
         {
@@ -37,9 +37,9 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             logger.LogWarning(ex, "Admin TV2: lưu thay đổi thất bại");
             db.ChangeTracker.Clear();
-            return Tv2ServiceResult<T>.Fail("Dữ liệu vừa bị thay đổi hoặc đang được sử dụng ở nơi khác. Vui lòng tải lại trang và thử lại.", 409);
+            return ServiceResult<T>.Fail("Dữ liệu vừa bị thay đổi hoặc đang được sử dụng ở nơi khác. Vui lòng tải lại trang và thử lại.", 409);
         }
-        return Tv2ServiceResult<T>.Ok(await onSuccess(), message, statusCode);
+        return ServiceResult<T>.Ok(await onSuccess(), message, statusCode);
     }
 
     // ───────────────────────── KHỐI LỚP ─────────────────────────
@@ -70,7 +70,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return errors;
     }
 
-    public async Task<Tv2ServiceResult<AdminGradeDto>> CreateGradeAsync(SaveGradeRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminGradeDto>> CreateGradeAsync(SaveGradeRequest request, CancellationToken ct = default)
     {
         var errors = await ValidateGradeAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminGradeDto>(errors);
@@ -79,10 +79,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadGradeAsync(k.MaKhoiLop, ct), "Đã thêm khối lớp.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminGradeDto>> UpdateGradeAsync(int maKhoiLop, SaveGradeRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminGradeDto>> UpdateGradeAsync(int maKhoiLop, SaveGradeRequest request, CancellationToken ct = default)
     {
         var k = await db.KhoiLops.FirstOrDefaultAsync(x => x.MaKhoiLop == maKhoiLop, ct);
-        if (k == null) return Tv2ServiceResult<AdminGradeDto>.Fail("Không tìm thấy khối lớp.", 404);
+        if (k == null) return ServiceResult<AdminGradeDto>.Fail("Không tìm thấy khối lớp.", 404);
         var errors = await ValidateGradeAsync(maKhoiLop, request, ct);
         if (errors.Count > 0) return Invalid<AdminGradeDto>(errors);
         k.TenKhoi = request.TenKhoi!.Trim();
@@ -90,13 +90,13 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadGradeAsync(maKhoiLop, ct), "Đã cập nhật khối lớp.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteGradeAsync(int maKhoiLop, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteGradeAsync(int maKhoiLop, CancellationToken ct = default)
     {
         var g = await GetGradesAsync(ct);
         var dto = g.FirstOrDefault(x => x.MaKhoiLop == maKhoiLop);
-        if (dto == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy khối lớp.", 404);
+        if (dto == null) return ServiceResult<bool>.Fail("Không tìm thấy khối lớp.", 404);
         if (dto.SoMonHoc + dto.SoHocSinh + dto.SoKhoaHoc > 0)
-            return Tv2ServiceResult<bool>.Fail(
+            return ServiceResult<bool>.Fail(
                 $"Không thể xóa: khối đang có {dto.SoMonHoc} môn học, {dto.SoHocSinh} học sinh, {dto.SoKhoaHoc} khóa học. Hãy chuyển dữ liệu sang khối khác trước.", 409);
         db.KhoiLops.Remove(new KhoiLop { MaKhoiLop = maKhoiLop });
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa khối lớp.", 200, ct);
@@ -140,7 +140,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return errors;
     }
 
-    public async Task<Tv2ServiceResult<AdminSubjectDto>> CreateSubjectAsync(SaveSubjectRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminSubjectDto>> CreateSubjectAsync(SaveSubjectRequest request, CancellationToken ct = default)
     {
         var errors = await ValidateSubjectAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminSubjectDto>(errors);
@@ -157,10 +157,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadSubjectAsync(m.MaMonHoc, ct), "Đã thêm môn học.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminSubjectDto>> UpdateSubjectAsync(int maMonHoc, SaveSubjectRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminSubjectDto>> UpdateSubjectAsync(int maMonHoc, SaveSubjectRequest request, CancellationToken ct = default)
     {
         var m = await db.MonHocs.FirstOrDefaultAsync(x => x.MaMonHoc == maMonHoc, ct);
-        if (m == null) return Tv2ServiceResult<AdminSubjectDto>.Fail("Không tìm thấy môn học.", 404);
+        if (m == null) return ServiceResult<AdminSubjectDto>.Fail("Không tìm thấy môn học.", 404);
         var errors = await ValidateSubjectAsync(maMonHoc, request, ct);
         if (errors.Count > 0) return Invalid<AdminSubjectDto>(errors);
         m.TenMonHoc = request.TenMonHoc!.Trim();
@@ -171,12 +171,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadSubjectAsync(maMonHoc, ct), "Đã cập nhật môn học.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> SetSubjectStatusAsync(int maMonHoc, bool trangThai, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SetSubjectStatusAsync(int maMonHoc, bool trangThai, CancellationToken ct = default)
     {
         var m = await db.MonHocs.FirstOrDefaultAsync(x => x.MaMonHoc == maMonHoc, ct);
-        if (m == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy môn học.", 404);
+        if (m == null) return ServiceResult<bool>.Fail("Không tìm thấy môn học.", 404);
         if (m.TrangThai == trangThai)
-            return Tv2ServiceResult<bool>.Ok(true, trangThai ? "Môn học đang hiển thị." : "Môn học đã ẩn từ trước.");
+            return ServiceResult<bool>.Ok(true, trangThai ? "Môn học đang hiển thị." : "Môn học đã ẩn từ trước.");
         m.TrangThai = trangThai;
         var message = "Đã hiện lại môn học.";
         if (!trangThai)
@@ -190,10 +190,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => Task.FromResult(true), message, 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteSubjectAsync(int maMonHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteSubjectAsync(int maMonHoc, CancellationToken ct = default)
     {
         if (!await db.MonHocs.AnyAsync(m => m.MaMonHoc == maMonHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Không tìm thấy môn học.", 404);
+            return ServiceResult<bool>.Fail("Không tìm thấy môn học.", 404);
         var dangDung =
             await db.ToHop_MonHocs.AnyAsync(x => x.MaMonHoc == maMonHoc, ct) ||
             await db.KhoaHocTriThucs.AnyAsync(x => x.MaMonHoc == maMonHoc, ct) ||
@@ -202,7 +202,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             await db.BoDes.AnyAsync(x => x.MaMonHoc == maMonHoc, ct) ||
             await db.BaiTapGiaos.AnyAsync(x => x.MaMonHoc == maMonHoc, ct);
         if (dangDung)
-            return Tv2ServiceResult<bool>.Fail(
+            return ServiceResult<bool>.Fail(
                 "Không thể xóa: môn đang được dùng trong tổ hợp, khóa học, giáo viên, lịch dạy hoặc đề thi. Hãy dùng chức năng Ẩn môn.", 409);
         db.MonHocs.Remove(new MonHoc { MaMonHoc = maMonHoc });
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa môn học.", 200, ct);
@@ -254,8 +254,8 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
 
         var raw = r.MaMonHocs ?? [];
         var monIds = raw.Distinct().ToList();
-        if (raw.Count != Tv2Rules.SoMonToHopTuTao || monIds.Count != raw.Count)
-            errors.Add($"Tổ hợp phải gồm đúng {Tv2Rules.SoMonToHopTuTao} môn khác nhau.");
+        if (raw.Count != AcademicRules.SoMonToHopTuTao || monIds.Count != raw.Count)
+            errors.Add($"Tổ hợp phải gồm đúng {AcademicRules.SoMonToHopTuTao} môn khác nhau.");
         else
         {
             // Môn đang ẩn chỉ được giữ lại nếu tổ hợp đang sửa đã có sẵn môn đó.
@@ -295,7 +295,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         }
     }
 
-    public async Task<Tv2ServiceResult<AdminCombinationDto>> CreateDefaultCombinationAsync(SaveDefaultCombinationRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCombinationDto>> CreateDefaultCombinationAsync(SaveDefaultCombinationRequest request, CancellationToken ct = default)
     {
         var (errors, monIds) = await ValidateDefaultCombinationAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminCombinationDto>(errors);
@@ -312,12 +312,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadCombinationAsync(t.MaToHopMon, ct), "Đã thêm tổ hợp mặc định.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminCombinationDto>> UpdateDefaultCombinationAsync(int maToHopMon, SaveDefaultCombinationRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCombinationDto>> UpdateDefaultCombinationAsync(int maToHopMon, SaveDefaultCombinationRequest request, CancellationToken ct = default)
     {
         var t = await db.ToHopMons.Include(x => x.ToHop_MonHocs).FirstOrDefaultAsync(x => x.MaToHopMon == maToHopMon, ct);
-        if (t == null) return Tv2ServiceResult<AdminCombinationDto>.Fail("Không tìm thấy tổ hợp.", 404);
+        if (t == null) return ServiceResult<AdminCombinationDto>.Fail("Không tìm thấy tổ hợp.", 404);
         if (t.Loai != LoaiToHop.MacDinh)
-            return Tv2ServiceResult<AdminCombinationDto>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không sửa.", 403);
+            return ServiceResult<AdminCombinationDto>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không sửa.", 403);
         var (errors, monIds) = await ValidateDefaultCombinationAsync(maToHopMon, request, ct);
         if (errors.Count > 0) return Invalid<AdminCombinationDto>(errors);
         t.TenToHop = request.TenToHop!.Trim();
@@ -326,14 +326,14 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadCombinationAsync(maToHopMon, ct), "Đã cập nhật tổ hợp mặc định.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> SetDefaultCombinationStatusAsync(int maToHopMon, bool trangThai, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SetDefaultCombinationStatusAsync(int maToHopMon, bool trangThai, CancellationToken ct = default)
     {
         var t = await db.ToHopMons.FirstOrDefaultAsync(x => x.MaToHopMon == maToHopMon, ct);
-        if (t == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy tổ hợp.", 404);
+        if (t == null) return ServiceResult<bool>.Fail("Không tìm thấy tổ hợp.", 404);
         if (t.Loai != LoaiToHop.MacDinh)
-            return Tv2ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không ẩn/hiện.", 403);
+            return ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không ẩn/hiện.", 403);
         if (t.TrangThai == trangThai)
-            return Tv2ServiceResult<bool>.Ok(true, trangThai ? "Tổ hợp đang hiển thị." : "Tổ hợp đã ẩn từ trước.");
+            return ServiceResult<bool>.Ok(true, trangThai ? "Tổ hợp đang hiển thị." : "Tổ hợp đã ẩn từ trước.");
         t.TrangThai = trangThai;
         var message = "Đã hiện lại tổ hợp.";
         if (!trangThai)
@@ -346,24 +346,24 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => Task.FromResult(true), message, 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteDefaultCombinationAsync(int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteDefaultCombinationAsync(int maToHopMon, CancellationToken ct = default)
     {
         var t = await db.ToHopMons.Include(x => x.ToHop_MonHocs).FirstOrDefaultAsync(x => x.MaToHopMon == maToHopMon, ct);
-        if (t == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy tổ hợp.", 404);
+        if (t == null) return ServiceResult<bool>.Fail("Không tìm thấy tổ hợp.", 404);
         if (t.Loai != LoaiToHop.MacDinh)
-            return Tv2ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không xóa.", 403);
+            return ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không xóa.", 403);
         var soHs = await db.HocSinh_ToHops.CountAsync(x => x.MaToHopMon == maToHopMon, ct);
         if (soHs > 0)
-            return Tv2ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã chọn tổ hợp này. Hãy dùng chức năng Ẩn.", 409);
+            return ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã chọn tổ hợp này. Hãy dùng chức năng Ẩn.", 409);
         db.ToHop_MonHocs.RemoveRange(t.ToHop_MonHocs);
         db.ToHopMons.Remove(t);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa tổ hợp.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<List<AdminCombinationStudentDto>>> GetCombinationStudentsAsync(int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<List<AdminCombinationStudentDto>>> GetCombinationStudentsAsync(int maToHopMon, CancellationToken ct = default)
     {
         if (!await db.ToHopMons.AnyAsync(t => t.MaToHopMon == maToHopMon, ct))
-            return Tv2ServiceResult<List<AdminCombinationStudentDto>>.Fail("Không tìm thấy tổ hợp.", 404);
+            return ServiceResult<List<AdminCombinationStudentDto>>.Fail("Không tìm thấy tổ hợp.", 404);
         var rows = await db.HocSinh_ToHops.AsNoTracking()
             .Where(x => x.MaToHopMon == maToHopMon)
             .OrderByDescending(x => x.LaToHopChinh).ThenByDescending(x => x.NgayChon)
@@ -374,7 +374,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
                 x.NgayChon,
                 x.LaToHopChinh))
             .ToListAsync(ct);
-        return Tv2ServiceResult<List<AdminCombinationStudentDto>>.Ok(rows);
+        return ServiceResult<List<AdminCombinationStudentDto>>.Ok(rows);
     }
 
     // ───────────────────────── KHÓA HỌC ─────────────────────────
@@ -413,12 +413,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             .Select(g => new { g.Key, N = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.N, ct);
 
-    public async Task<Tv2ServiceResult<AdminCourseDetailDto>> GetCourseAsync(int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCourseDetailDto>> GetCourseAsync(int maKhoaHoc, CancellationToken ct = default)
     {
         var k = await db.KhoaHocTriThucs.AsNoTracking()
             .Include(x => x.ChuongHocs).ThenInclude(c => c.BaiHocs)
             .FirstOrDefaultAsync(x => x.MaKhoaHoc == maKhoaHoc, ct);
-        if (k == null) return Tv2ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (k == null) return ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var lessonIds = k.ChuongHocs.SelectMany(c => c.BaiHocs).Select(b => b.MaBaiHoc).ToList();
         var learners = await LearnerCountsAsync(lessonIds, ct);
@@ -429,7 +429,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             .Select(c => new AdminChapterDto(c.MaChuongHoc, c.TenChuong, c.ThuTu,
                 c.BaiHocs.OrderBy(b => b.ThuTu).ThenBy(b => b.MaBaiHoc).Select(b => MapLesson(b, learners)).ToList()))
             .ToList();
-        return Tv2ServiceResult<AdminCourseDetailDto>.Ok(new AdminCourseDetailDto(
+        return ServiceResult<AdminCourseDetailDto>.Ok(new AdminCourseDetailDto(
             k.MaKhoaHoc, k.TenKhoaHoc, k.MoTa, k.MaMonHoc, k.MaKhoiLop, k.GiaTien, k.HinhAnh, k.DaPhatHanh, k.NgayTao,
             soHocVien, chuongs));
     }
@@ -480,7 +480,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
 
     private async Task<AdminCourseDetailDto> LoadCourseAsync(int id, CancellationToken ct) => (await GetCourseAsync(id, ct)).Data!;
 
-    public async Task<Tv2ServiceResult<AdminCourseDetailDto>> CreateCourseAsync(SaveCourseRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCourseDetailDto>> CreateCourseAsync(SaveCourseRequest request, CancellationToken ct = default)
     {
         var errors = await ValidateCourseAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
@@ -491,10 +491,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             "Đã tạo khóa học (chưa phát hành). Hãy thêm chương, bài học rồi bấm Phát hành.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminCourseDetailDto>> UpdateCourseAsync(int maKhoaHoc, SaveCourseRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCourseDetailDto>> UpdateCourseAsync(int maKhoaHoc, SaveCourseRequest request, CancellationToken ct = default)
     {
         var k = await db.KhoaHocTriThucs.FirstOrDefaultAsync(x => x.MaKhoaHoc == maKhoaHoc, ct);
-        if (k == null) return Tv2ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (k == null) return ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
         var errors = await ValidateCourseAsync(maKhoaHoc, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
         var doiGia = k.GiaTien != request.GiaTien;
@@ -504,28 +504,28 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> SetCoursePublishAsync(int maKhoaHoc, bool daPhatHanh, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SetCoursePublishAsync(int maKhoaHoc, bool daPhatHanh, CancellationToken ct = default)
     {
         var k = await db.KhoaHocTriThucs.FirstOrDefaultAsync(x => x.MaKhoaHoc == maKhoaHoc, ct);
-        if (k == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy khóa học.", 404);
+        if (k == null) return ServiceResult<bool>.Fail("Không tìm thấy khóa học.", 404);
         if (daPhatHanh && !await db.BaiHocs.AnyAsync(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Khóa học chưa có bài học nào — thêm ít nhất 1 bài trước khi phát hành.");
+            return ServiceResult<bool>.Fail("Khóa học chưa có bài học nào — thêm ít nhất 1 bài trước khi phát hành.");
         if (k.DaPhatHanh == daPhatHanh)
-            return Tv2ServiceResult<bool>.Ok(true, daPhatHanh ? "Khóa học đang được phát hành." : "Khóa học đã ngừng phát hành từ trước.");
+            return ServiceResult<bool>.Ok(true, daPhatHanh ? "Khóa học đang được phát hành." : "Khóa học đã ngừng phát hành từ trước.");
         k.DaPhatHanh = daPhatHanh;
         return await SaveAsync(() => Task.FromResult(true),
             daPhatHanh ? "Đã phát hành khóa học." : "Đã ngừng phát hành: học sinh chưa mua không thấy khóa này, học sinh đã mua vẫn học tiếp.",
             200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteCourseAsync(int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteCourseAsync(int maKhoaHoc, CancellationToken ct = default)
     {
         if (!await db.KhoaHocTriThucs.AnyAsync(x => x.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Không tìm thấy khóa học.", 404);
+            return ServiceResult<bool>.Fail("Không tìm thấy khóa học.", 404);
         if (await db.DangKyKhoaHocs.AnyAsync(d => d.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Không thể xóa: đã có học sinh mua khóa học này. Hãy dùng Ngừng phát hành.", 409);
+            return ServiceResult<bool>.Fail("Không thể xóa: đã có học sinh mua khóa học này. Hãy dùng Ngừng phát hành.", 409);
 
-        await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
+        await using var tx = await AcademicShared.BeginIfRelationalAsync(db, ct);
         // Xóa dữ liệu phụ thuộc (FK Restrict): yêu thích và tiến độ học thử của bài trong khóa.
         db.KhoaHocYeuThichs.RemoveRange(await db.KhoaHocYeuThichs.Where(x => x.MaKhoaHoc == maKhoaHoc).ToListAsync(ct));
         db.TienDoBaiHocs.RemoveRange(await db.TienDoBaiHocs.Where(t => t.BaiHoc!.ChuongHoc!.MaKhoaHoc == maKhoaHoc).ToListAsync(ct));
@@ -559,10 +559,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return errors;
     }
 
-    public async Task<Tv2ServiceResult<AdminChapterDto>> CreateChapterAsync(int maKhoaHoc, SaveChapterRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminChapterDto>> CreateChapterAsync(int maKhoaHoc, SaveChapterRequest request, CancellationToken ct = default)
     {
         if (!await db.KhoaHocTriThucs.AnyAsync(k => k.MaKhoaHoc == maKhoaHoc, ct))
-            return Tv2ServiceResult<AdminChapterDto>.Fail("Không tìm thấy khóa học.", 404);
+            return ServiceResult<AdminChapterDto>.Fail("Không tìm thấy khóa học.", 404);
         var errors = ValidateChapter(request);
         if (errors.Count > 0) return Invalid<AdminChapterDto>(errors);
         var thuTu = request.ThuTu ?? ((await db.ChuongHocs.Where(c => c.MaKhoaHoc == maKhoaHoc).MaxAsync(c => (int?)c.ThuTu, ct) ?? 0) + 1);
@@ -571,10 +571,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadChapterAsync(c.MaChuongHoc, ct), "Đã thêm chương.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminChapterDto>> UpdateChapterAsync(int maChuongHoc, SaveChapterRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminChapterDto>> UpdateChapterAsync(int maChuongHoc, SaveChapterRequest request, CancellationToken ct = default)
     {
         var c = await db.ChuongHocs.FirstOrDefaultAsync(x => x.MaChuongHoc == maChuongHoc, ct);
-        if (c == null) return Tv2ServiceResult<AdminChapterDto>.Fail("Không tìm thấy chương.", 404);
+        if (c == null) return ServiceResult<AdminChapterDto>.Fail("Không tìm thấy chương.", 404);
         var errors = ValidateChapter(request);
         if (errors.Count > 0) return Invalid<AdminChapterDto>(errors);
         c.TenChuong = request.TenChuong!.Trim();
@@ -582,12 +582,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadChapterAsync(maChuongHoc, ct), "Đã cập nhật chương.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteChapterAsync(int maChuongHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteChapterAsync(int maChuongHoc, CancellationToken ct = default)
     {
         var c = await db.ChuongHocs.FirstOrDefaultAsync(x => x.MaChuongHoc == maChuongHoc, ct);
-        if (c == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy chương.", 404);
+        if (c == null) return ServiceResult<bool>.Fail("Không tìm thấy chương.", 404);
         if (await db.BaiHocs.AnyAsync(b => b.MaChuongHoc == maChuongHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hoặc chuyển hết bài học trước.", 409);
+            return ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hoặc chuyển hết bài học trước.", 409);
         db.ChuongHocs.Remove(c);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa chương.", 200, ct);
     }
@@ -653,10 +653,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return MapLesson(b, await LearnerCountsAsync([id], ct));
     }
 
-    public async Task<Tv2ServiceResult<AdminLessonDto>> CreateLessonAsync(int maChuongHoc, SaveLessonRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminLessonDto>> CreateLessonAsync(int maChuongHoc, SaveLessonRequest request, CancellationToken ct = default)
     {
         if (!await db.ChuongHocs.AnyAsync(c => c.MaChuongHoc == maChuongHoc, ct))
-            return Tv2ServiceResult<AdminLessonDto>.Fail("Không tìm thấy chương.", 404);
+            return ServiceResult<AdminLessonDto>.Fail("Không tìm thấy chương.", 404);
         var (errors, video) = ValidateLesson(request);
         if (errors.Count > 0) return Invalid<AdminLessonDto>(errors);
         var thuTu = request.ThuTu ?? ((await db.BaiHocs.Where(b => b.MaChuongHoc == maChuongHoc).MaxAsync(b => (int?)b.ThuTu, ct) ?? 0) + 1);
@@ -674,10 +674,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadLessonAsync(b.MaBaiHoc, ct), "Đã thêm bài học.", 201, ct);
     }
 
-    public async Task<Tv2ServiceResult<AdminLessonDto>> UpdateLessonAsync(int maBaiHoc, SaveLessonRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminLessonDto>> UpdateLessonAsync(int maBaiHoc, SaveLessonRequest request, CancellationToken ct = default)
     {
         var b = await db.BaiHocs.FirstOrDefaultAsync(x => x.MaBaiHoc == maBaiHoc, ct);
-        if (b == null) return Tv2ServiceResult<AdminLessonDto>.Fail("Không tìm thấy bài học.", 404);
+        if (b == null) return ServiceResult<AdminLessonDto>.Fail("Không tìm thấy bài học.", 404);
         var (errors, video) = ValidateLesson(request);
         if (errors.Count > 0) return Invalid<AdminLessonDto>(errors);
         b.TieuDe = request.TieuDe!.Trim();
@@ -689,26 +689,26 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return await SaveAsync(() => LoadLessonAsync(maBaiHoc, ct), "Đã cập nhật bài học.", 200, ct);
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteLessonAsync(int maBaiHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteLessonAsync(int maBaiHoc, CancellationToken ct = default)
     {
         var b = await db.BaiHocs.FirstOrDefaultAsync(x => x.MaBaiHoc == maBaiHoc, ct);
-        if (b == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy bài học.", 404);
+        if (b == null) return ServiceResult<bool>.Fail("Không tìm thấy bài học.", 404);
         var soHs = await db.TienDoBaiHocs.CountAsync(t => t.MaBaiHoc == maBaiHoc, ct);
         if (soHs > 0)
-            return Tv2ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã vào học bài này (mất tiến độ). Hãy sửa nội dung bài thay vì xóa.", 409);
+            return ServiceResult<bool>.Fail($"Không thể xóa: {soHs} học sinh đã vào học bài này (mất tiến độ). Hãy sửa nội dung bài thay vì xóa.", 409);
         db.BaiHocs.Remove(b);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa bài học.", 200, ct);
     }
 
     // ───────────────────────── THEO DÕI ĐĂNG KÝ ─────────────────────────
 
-    public async Task<Tv2ServiceResult<AdminCourseEnrollmentsDto>> GetEnrollmentsAsync(int maKhoaHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<AdminCourseEnrollmentsDto>> GetEnrollmentsAsync(int maKhoaHoc, CancellationToken ct = default)
     {
         var k = await db.KhoaHocTriThucs.AsNoTracking()
             .Where(x => x.MaKhoaHoc == maKhoaHoc)
             .Select(x => new { x.MaKhoaHoc, x.TenKhoaHoc, x.GiaTien })
             .FirstOrDefaultAsync(ct);
-        if (k == null) return Tv2ServiceResult<AdminCourseEnrollmentsDto>.Fail("Không tìm thấy khóa học.", 404);
+        if (k == null) return ServiceResult<AdminCourseEnrollmentsDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var lessonIds = await db.BaiHocs.AsNoTracking()
             .Where(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc)
@@ -743,10 +743,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             progress.TryGetValue(d.MaHoSoHocSinh, out var p);
             var done = Math.Min(p?.Done ?? 0, tongSoBai);
             return new AdminEnrollmentDto(d.MaDangKy, d.MaHoSoHocSinh, d.HoTen, d.Email, d.SoTienThanhToan, d.NgayDangKy,
-                d.TrangThai, done, tongSoBai, Tv2Shared.Percent(done, tongSoBai), p?.Last);
+                d.TrangThai, done, tongSoBai, AcademicShared.Percent(done, tongSoBai), p?.Last);
         }).ToList();
 
-        return Tv2ServiceResult<AdminCourseEnrollmentsDto>.Ok(new AdminCourseEnrollmentsDto(
+        return ServiceResult<AdminCourseEnrollmentsDto>.Ok(new AdminCourseEnrollmentsDto(
             k.MaKhoaHoc, k.TenKhoaHoc, k.GiaTien, tongSoBai,
             dangKys.Where(d => d.TrangThai).Sum(d => d.SoTienThanhToan),
             hocViens));
@@ -756,7 +756,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
 
     public async Task<AdminAiUsagePageDto> GetAiUsageAsync(DateTime? tuNgay, DateTime? denNgay, string? timKiem, CancellationToken ct = default)
     {
-        var den = (denNgay ?? Tv2Shared.TodayVn).Date;
+        var den = (denNgay ?? AcademicShared.TodayVn).Date;
         var tu = (tuNgay ?? den).Date;
         if (tu > den) (tu, den) = (den, tu);
         if ((den - tu).TotalDays >= SoNgayXemAiToiDa) tu = den.AddDays(-(SoNgayXemAiToiDa - 1));

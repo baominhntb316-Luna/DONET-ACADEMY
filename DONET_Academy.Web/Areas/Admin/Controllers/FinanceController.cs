@@ -9,26 +9,26 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Areas.Admin.Controllers;
 
-[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]
+[Area("Admin"), Authorize(Roles = AppRoles.Admin)]
 public sealed class FinanceController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index()
     {
-        var result = await api.GetAsync<List<WalletSummaryDto>>("api/tv5/admin/wallets");
+        var result = await api.GetAsync<List<WalletSummaryDto>>("api/finance/admin/wallets");
         if (!result.Success) ViewData["Error"] = result.Error;
         return View(result.Value ?? new());
     }
 
     public async Task<IActionResult> Wallet(int id)
     {
-        var result = await api.GetAsync<WalletLedgerDto>($"api/tv5/admin/wallets/{id}");
+        var result = await api.GetAsync<WalletLedgerDto>($"api/finance/admin/wallets/{id}");
         if (!result.Success || result.Value == null) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Index)); }
         return View(result.Value);
     }
 
     public async Task<IActionResult> Transaction(int id)
     {
-        var result = await api.GetAsync<LedgerDetailDto>($"api/tv5/transactions/{id}");
+        var result = await api.GetAsync<LedgerDetailDto>($"api/finance/transactions/{id}");
         if (!result.Success || result.Value == null) { TempData["Error"] = result.Error; return RedirectToAction(nameof(Index)); }
         return View("~/Views/Shared/FinanceTransaction.cshtml", result.Value);
     }
@@ -41,14 +41,14 @@ public sealed class FinanceController(BackendApiClient api) : Controller
         var query = new List<string>();
         if (amount.HasValue) query.Add("amount=" + amount.Value.ToString(CultureInfo.InvariantCulture));
         if (status.HasValue) query.Add("status=" + (int)status.Value);
-        var result = await api.GetAsync<List<PaymentDetailDto>>("api/tv5/admin/payments" + (query.Count > 0 ? "?" + string.Join("&", query) : ""));
+        var result = await api.GetAsync<List<PaymentDetailDto>>("api/finance/admin/payments" + (query.Count > 0 ? "?" + string.Join("&", query) : ""));
         if (!result.Success) ViewData["Error"] = result.Error;
         return View(result.Value ?? new());
     }
 
     public async Task<IActionResult> Commission()
     {
-        var result = await api.GetAsync<List<ChinhSachHoaHong>>("api/tv5/admin/commission");
+        var result = await api.GetAsync<List<ChinhSachHoaHong>>("api/finance/admin/commission");
         if (!result.Success) ViewData["Error"] = result.Error;
         return View(result.Value ?? new());
     }
@@ -61,11 +61,11 @@ public sealed class FinanceController(BackendApiClient api) : Controller
         if (request.End.HasValue && request.End <= request.Start) ModelState.AddModelError("", "Ngày kết thúc phải sau ngày bắt đầu.");
         if (ModelState.IsValid)
         {
-            var result = await api.PostAsync<object>("api/tv5/admin/commission", request);
+            var result = await api.PostAsync<object>("api/finance/admin/commission", request);
             if (result.Success) { TempData["Success"] = "Đã thêm chính sách hoa hồng."; return RedirectToAction(nameof(Commission)); }
             ModelState.AddModelError("", result.Error);
         }
-        var policies = await api.GetAsync<List<ChinhSachHoaHong>>("api/tv5/admin/commission");
+        var policies = await api.GetAsync<List<ChinhSachHoaHong>>("api/finance/admin/commission");
         if (!policies.Success) ViewData["Error"] = policies.Error;
         return View("Commission", policies.Value ?? new());
     }
@@ -73,7 +73,7 @@ public sealed class FinanceController(BackendApiClient api) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleCommission(int id)
     {
-        var result = await api.PostAsync<object>($"api/tv5/admin/commission/{id}/toggle");
+        var result = await api.PostAsync<object>($"api/finance/admin/commission/{id}/toggle");
         TempData[result.Success ? "Success" : "Error"] = result.Success
             ? "Đã cập nhật trạng thái chính sách hoa hồng."
             : result.Error;
@@ -88,7 +88,7 @@ public sealed class FinanceController(BackendApiClient api) : Controller
         var query = new List<string>();
         if (thang.HasValue) query.Add("thang=" + thang.Value);
         if (nam.HasValue) query.Add("nam=" + nam.Value);
-        var result = await api.GetAsync<AdminRevenueSummaryDto>("api/tv5/admin/revenue" + (query.Count > 0 ? "?" + string.Join("&", query) : ""));
+        var result = await api.GetAsync<AdminRevenueSummaryDto>("api/finance/admin/revenue" + (query.Count > 0 ? "?" + string.Join("&", query) : ""));
         if (!result.Success) ViewData["Error"] = result.Error;
         return View(result.Value);
     }

@@ -1,7 +1,7 @@
 @model DONET_Academy.Core.Contracts.PostDetailDto
 @{
     ViewData["Title"] = Model.TieuDe;
-    var isAdmin = User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin);
+    var isAdmin = User.IsInRole(DONET_Academy.Core.Contracts.AppRoles.Admin);
     if (isAdmin) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
 }
 
@@ -192,5 +192,5 @@
 }
 
 @section Scripts {
-    <script src="~/js/modules/tv4-community.js" asp-append-version="true"></script>
+    <script src="~/js/modules/community.js" asp-append-version="true"></script>
 }

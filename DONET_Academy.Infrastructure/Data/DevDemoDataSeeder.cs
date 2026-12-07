@@ -15,7 +15,7 @@ namespace DONET_Academy.Infrastructure.Data
         {
             if (context.TaiKhoans.Any(x => x.Email == "an.student@donet.academy" || x.Email == "binh.teacher@donet.academy"))
             {
-                Tv2DemoSeeder.Seed(context);
+                AcademicDemoSeeder.Seed(context);
                 PracticeLibrarySeeder.Seed(context);
                 return;
             }
@@ -284,8 +284,8 @@ namespace DONET_Academy.Infrastructure.Data
 
             context.SaveChanges();
 
-            // 10. Dữ liệu bổ sung TV2 (file riêng Tv2DemoSeeder.cs)
-            Tv2DemoSeeder.Seed(context);
+            // 10. Dữ liệu bổ sung TV2 (file riêng AcademicDemoSeeder.cs)
+            AcademicDemoSeeder.Seed(context);
             PracticeLibrarySeeder.Seed(context);
         }
     }

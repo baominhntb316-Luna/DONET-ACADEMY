@@ -13,7 +13,7 @@
 
 <div class="container-fluid px-lg-5 py-4">
     <a href="/Student/Courses/Details/@Model.MaKhoaHoc" class="text-muted small d-inline-block py-2 mb-2">&larr; Quay lại thông tin khóa học</a>
-    <form class="d-none" id="tv2AntiforgeryForm">@Html.AntiForgeryToken()</form>
+    <form class="d-none" id="courseAntiforgeryForm">@Html.AntiForgeryToken()</form>
 
     <div class="row g-4">
         <div class="col-lg-9">
@@ -54,7 +54,7 @@
                             @if (Model.DaDangKy)
                             {
                                 var choHoc = !Model.DaHoanThanh && Model.GiayConLaiDeHoanThanh > 0;
-                                <button type="button" class="btn-donet py-1 px-3 small" id="tv2CompleteBtn"
+                                <button type="button" class="btn-donet py-1 px-3 small" id="courseCompleteBtn"
                                         data-lesson-id="@Model.MaBaiHoc" data-wait-seconds="@(Model.DaHoanThanh ? 0 : Model.GiayConLaiDeHoanThanh)"
                                         disabled="@(Model.DaHoanThanh || choHoc ? "disabled" : null)"
                                         title="@(choHoc ? "Học đủ thời gian tối thiểu rồi mới đánh dấu hoàn thành được" : null)">
@@ -72,10 +72,10 @@
                     {
                         <div class="mb-3">
                             <div class="d-flex justify-content-between small mb-1">
-                                <span>Tiến độ khóa học</span><strong id="tv2ProgressText">@Model.PhanTramHoanThanh%</strong>
+                                <span>Tiến độ khóa học</span><strong id="courseProgressText">@Model.PhanTramHoanThanh%</strong>
                             </div>
                             <div class="progress" style="height: 6px;">
-                                <div class="progress-bar bg-warning" id="tv2ProgressBar" role="progressbar" style="width: @Model.PhanTramHoanThanh%"></div>
+                                <div class="progress-bar bg-warning" id="courseProgressBar" role="progressbar" style="width: @Model.PhanTramHoanThanh%"></div>
                             </div>
                         </div>
                     }
@@ -118,7 +118,7 @@
                                    class="list-group-item list-group-item-action border-0 rounded mb-1 @(current ? "active bg-warning text-dark" : "")"
                                    data-outline-lesson="@b.MaBaiHoc">
                                     <div class="fw-bold small">
-                                        <span class="tv2-done-mark text-success @(b.DaHoanThanh ? "" : "d-none")">&#10003;</span>
+                                        <span class="course-done-mark text-success @(b.DaHoanThanh ? "" : "d-none")">&#10003;</span>
                                         @b.TieuDe
                                     </div>
                                     <span class="small @(current ? "" : "text-muted")">@b.ThoiLuongPhut phút</span>
@@ -140,5 +140,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/modules/tv2-courses.js" asp-append-version="true"></script>
+    <script src="~/js/modules/courses.js" asp-append-version="true"></script>
 }

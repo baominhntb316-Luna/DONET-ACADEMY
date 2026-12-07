@@ -30,11 +30,11 @@ jobs:
         shell: pwsh
         run: ./scripts/New-P3Migration.ps1
       - name: Verify complete EF model
-        run: dotnet run --project tests/TV1.ForeignKeys --configuration Release
+        run: dotnet run --project tests/Identity.ForeignKeys --configuration Release
       - name: Test actual SQL Server schema, seed, concurrency and exported SQL
         run: dotnet run --project tests/P3.SqlServer --configuration Release -- scripts/DONET_Academy_FullSchema_SqlServer.sql
       - name: Run TV3 SQL API integration tests
-        run: node scripts/Test-TV3.mjs --release --sql
+        run: node scripts/Test-Examination.mjs --release --sql
       - name: Archive generated migration and SQL
         if: always()
         uses: actions/upload-artifact@v4

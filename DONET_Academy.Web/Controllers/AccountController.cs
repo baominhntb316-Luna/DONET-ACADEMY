@@ -8,7 +8,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace DONET_Academy.Web.Controllers;
 
-public sealed class AccountController(Tv1ApiClient api) : Controller
+public sealed class AccountController(IdentityApiClient api) : Controller
 {
     [HttpGet, AllowAnonymous]
     public async Task<IActionResult> RegistrationOptions([FromServices] IMemoryCache cache)
@@ -32,7 +32,7 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        if (!ModelState.IsValid || request.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return OpenAuthPopup("login", request.Role); }
+        if (!ModelState.IsValid || request.Role is not (AppRoles.Student or AppRoles.Teacher)) { TempData["Error"] = "Thông tin không hợp lệ."; return OpenAuthPopup("login", request.Role); }
         var result = await api.LoginAsync(request);
         if (!result.Success) { TempData["Error"] = result.Error; return OpenAuthPopup("login", request.Role); }
         return RedirectToAction(nameof(Profile));
@@ -41,7 +41,7 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
     public IActionResult Register(string? role = null) => User.Identity?.IsAuthenticated == true ? RedirectToAction(nameof(Profile)) : OpenAuthPopup("register", role);
 
     private IActionResult OpenAuthPopup(string mode, string? role = null) =>
-        RedirectToAction("Index", "Home", new { auth = mode, role = role == Tv1Roles.Teacher ? "teacher" : "student" });
+        RedirectToAction("Index", "Home", new { auth = mode, role = role == AppRoles.Teacher ? "teacher" : "student" });
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
@@ -57,18 +57,18 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         if (!result.Success || result.Value == null) { ViewData["Error"] = result.Error; return View(new ProfileDto("",null,null,null,null,null,"Asia/Ho_Chi_Minh")); }
         var me = await api.SendAsync<CurrentUserDto>(HttpMethod.Get, "api/auth/me");
         ViewBag.CurrentUser = me.Value;
-        if (User.IsInRole(Tv1Roles.Student))
+        if (User.IsInRole(AppRoles.Student))
         {
             var teachers = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/teachers");
             var follows = await api.SendAsync<List<LookupDto>>(HttpMethod.Get, "api/profiles/following");
-            var learning = await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/tv3/me/missions");
+            var learning = await api.SendAsync<System.Text.Json.JsonElement>(HttpMethod.Get, "api/examination/me/missions");
             if (learning.Success) ViewBag.Learning = learning.Value;
             ViewBag.Study = (await api.GetAsync<StudyHistoryDto>("api/profiles/study")).Value;
             ViewBag.Teachers = teachers.Value ?? new List<LookupDto>();
             ViewBag.Following = follows.Value ?? new List<LookupDto>();
             ViewBag.Premium = (await api.SendAsync<PremiumStatusDto>(HttpMethod.Get, "api/premium/me")).Value;
         }
-        if (User.IsInRole(Tv1Roles.Teacher))
+        if (User.IsInRole(AppRoles.Teacher))
         {
             ViewBag.Options = (await api.SendAsync<RegistrationOptionsDto>(HttpMethod.Get, "api/profiles/options", anonymous: true)).Value;
             ViewBag.TeacherStatus = (await api.GetAsync<TeacherProfileStatusDto>("api/profiles/teacher/status")).Value;
@@ -87,15 +87,15 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         TempData["Success"] = "Đã đổi mật khẩu. Đăng nhập lại.";
         return RedirectToAction(nameof(Login));
     }
-    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Student), ValidateAntiForgeryToken]
     public Task<IActionResult> Follow(int teacherId) => Perform(HttpMethod.Put, $"api/profiles/following/{teacherId}");
-    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Student), ValidateAntiForgeryToken]
     public Task<IActionResult> Unfollow(int teacherId) => Perform(HttpMethod.Delete, $"api/profiles/following/{teacherId}");
-    [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Teacher), ValidateAntiForgeryToken]
     public Task<IActionResult> AddSubject(TeacherSubjectRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/subjects",request);
-    [HttpPost, Authorize(Roles=Tv1Roles.Teacher), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Teacher), ValidateAntiForgeryToken]
     public Task<IActionResult> Resubmit(TeacherProfileRequest request) => Perform(HttpMethod.Post,"api/profiles/teacher/resubmit",request);
-    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Student), ValidateAntiForgeryToken]
     public async Task<IActionResult> Purchase(int packageId, Guid requestId, bool replaceExisting = false)
     {
         var result = await api.PostAsync<PremiumPurchaseDto>("api/premium/purchase", new PremiumPurchaseRequest(packageId,requestId,replaceExisting));
@@ -108,7 +108,7 @@ public sealed class AccountController(Tv1ApiClient api) : Controller
         }
         return RedirectToAction("Pricing","Home");
     }
-    [HttpPost, Authorize(Roles=Tv1Roles.Student), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles=AppRoles.Student), ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelPremium(CancelPremiumRequest request)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Thông tin gói không hợp lệ."; return RedirectToAction("Pricing", "Home"); }

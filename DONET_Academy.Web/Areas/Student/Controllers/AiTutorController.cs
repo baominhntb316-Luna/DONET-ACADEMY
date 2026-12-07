@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DONET_Academy.Web.Areas.Student.Controllers;
 
 /// <summary>TV2 — Trợ lý AI Tutor & quota ngày (Frontend BFF).</summary>
-[Area("Student"), Authorize(Roles = Tv1Roles.Student)]
+[Area("Student"), Authorize(Roles = AppRoles.Student)]
 public sealed class AiTutorController(BackendApiClient api) : Controller
 {
     /// <param name="baiHoc">Mở từ nút "Hỏi AI về bài này" ở trang học: AI trả lời theo ngữ cảnh bài.</param>
@@ -29,7 +29,7 @@ public sealed class AiTutorController(BackendApiClient api) : Controller
         return View(quotaTask.Result.Value);
     }
 
-    /// <summary>AJAX (tv2-ai-tutor.js): gửi câu hỏi, trả JSON câu trả lời + quota mới.</summary>
+    /// <summary>AJAX (ai-tutor.js): gửi câu hỏi, trả JSON câu trả lời + quota mới.</summary>
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Ask([FromBody] AskAiTutorRequest? request)
     {

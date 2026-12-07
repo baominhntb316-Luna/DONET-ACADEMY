@@ -36,7 +36,7 @@ public sealed record AdminTutoringReviewsVm(
 /// <summary>
 /// TV4 — Quản trị Gia sư 1-1: Lịch rảnh &amp; Đặt lịch, Phiên học 1-1 và Tra cứu đánh giá buổi học (Frontend BFF).
 /// </summary>
-[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]
+[Area("Admin"), Authorize(Roles = AppRoles.Admin)]
 public sealed class TutoringController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Slots(

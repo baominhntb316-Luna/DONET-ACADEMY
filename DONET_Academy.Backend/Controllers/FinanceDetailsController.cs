@@ -9,15 +9,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DONET_Academy.Backend.Controllers;
 
-[ApiController, Route("api/tv5"), Authorize]
+[ApiController, Route("api/finance"), Authorize]
 public sealed class FinanceDetailsController(ApplicationDbContext db, ICurrentUserService current) : ControllerBase
 {
-    [HttpGet("admin/wallets"), Authorize(Roles = Tv1Roles.Admin)]
+    [HttpGet("admin/wallets"), Authorize(Roles = AppRoles.Admin)]
     public async Task<ActionResult<List<WalletSummaryDto>>> Wallets(CancellationToken ct) => Ok(await db.ViTiens.AsNoTracking()
         .OrderBy(x => x.MaViTien)
         .Select(x => new WalletSummaryDto(x.MaViTien, x.MaNguoiDung, x.NguoiDung!.HoTen, x.SoDuKhaDung, x.SoDuDongBang, x.NgayCapNhat)).ToListAsync(ct));
 
-    [HttpGet("admin/wallets/{id:int}"), Authorize(Roles = Tv1Roles.Admin)]
+    [HttpGet("admin/wallets/{id:int}"), Authorize(Roles = AppRoles.Admin)]
     public async Task<ActionResult<WalletLedgerDto>> Wallet(int id, CancellationToken ct)
     {
         var wallet = await db.ViTiens.AsNoTracking().Where(x => x.MaViTien == id)
@@ -30,7 +30,7 @@ public sealed class FinanceDetailsController(ApplicationDbContext db, ICurrentUs
         return Ok(new WalletLedgerDto(wallet, ledger));
     }
 
-    [HttpGet("admin/payments"), Authorize(Roles = Tv1Roles.Admin)]
+    [HttpGet("admin/payments"), Authorize(Roles = AppRoles.Admin)]
     public async Task<ActionResult<List<PaymentDetailDto>>> Payments([FromQuery] decimal? amount, [FromQuery] TrangThaiGiaoDich? status, CancellationToken ct)
     {
         if (amount < 0 || (status.HasValue && !Enum.IsDefined(status.Value))) return BadRequest();
@@ -45,7 +45,7 @@ public sealed class FinanceDetailsController(ApplicationDbContext db, ICurrentUs
     public async Task<ActionResult<LedgerDetailDto>> Transaction(int id, CancellationToken ct)
     {
         var userId = current.GetCurrentUserId();
-        var isAdmin = User.IsInRole(Tv1Roles.Admin);
+        var isAdmin = User.IsInRole(AppRoles.Admin);
         var entry = await db.GiaoDichVis.AsNoTracking().Where(x => x.MaGiaoDichVi == id && (isAdmin || x.ViTien!.MaNguoiDung == userId))
             .Select(x => new LedgerDto(x.MaGiaoDichVi, x.MaViTien, x.SoTien, x.SoDuTruoc, x.SoDuSau, x.LoaiGiaoDich, x.MoTa, x.NgayTao, x.TrangThai)).SingleOrDefaultAsync(ct);
         if (entry == null) return NotFound();

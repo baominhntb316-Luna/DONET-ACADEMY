@@ -355,7 +355,7 @@
     </div>
 </div>
 
-<div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
+<div id="finance-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
         async function submitPayout() {
@@ -368,7 +368,7 @@
             }
             const res = await fetch('/Teacher/Wallet/RequestPayout', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#finance-antiforgery input').value },
                 body: new URLSearchParams({ maTaiKhoanNhanTien: maTK, soTien: soTien, ghiChu: ghiChu })
             });
             const data = await res.json();
@@ -380,7 +380,7 @@
         async function submitAddBank() {
             const res = await fetch('/Teacher/Wallet/AddBankAccount', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#finance-antiforgery input').value },
                 body: new URLSearchParams({
                     tenNganHang: document.getElementById('bankName').value,
                     soTaiKhoan: document.getElementById('bankNumber').value,
@@ -397,7 +397,7 @@
         async function setDefaultBank(id) {
             const res = await fetch('/Teacher/Wallet/SetDefaultBankAccount', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#finance-antiforgery input').value },
                 body: new URLSearchParams({ id })
             });
             const data = await res.json();
@@ -408,7 +408,7 @@
         async function deleteBank(id) {
             const res = await fetch('/Teacher/Wallet/DeleteBankAccount', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#finance-antiforgery input').value },
                 body: new URLSearchParams({ id })
             });
             const data = await res.json();

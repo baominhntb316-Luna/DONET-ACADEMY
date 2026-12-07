@@ -12,13 +12,13 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
 {
     public async Task<IdentityResult> RegisterAsync(RegisterRequest input)
     {
-        if (string.IsNullOrWhiteSpace(input.HoTen) || input.Email.Trim().Length > 100 || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
+        if (string.IsNullOrWhiteSpace(input.HoTen) || input.Email.Trim().Length > 100 || input.Role is not (AppRoles.Student or AppRoles.Teacher) || input.Password != input.ConfirmPassword)
             return Fail("Vai trò hoặc mật khẩu xác nhận không hợp lệ.");
-        if (input.Role == Tv1Roles.Student &&
+        if (input.Role == AppRoles.Student &&
             (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == input.MaKhoiLop) ||
              !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon && x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh))) // TV2: chỉ tổ hợp mặc định
             return Fail("Khối lớp hoặc tổ hợp môn không hợp lệ.");
-        if (input.Role == Tv1Roles.Teacher &&
+        if (input.Role == AppRoles.Teacher &&
             (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == input.MaMonHoc && x.TrangThai) ||
              string.IsNullOrWhiteSpace(input.BangCapChungChi) || !SafeUrl(input.UrlHoSo)))
             return Fail("Môn dạy, bằng cấp hoặc URL hồ sơ HTTPS không hợp lệ.");
@@ -49,7 +49,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             db.NguoiDungs.Add(person);
             await db.SaveChangesAsync();
             db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan=account.MaTaiKhoan, MaVaiTro=role.MaVaiTro });
-            if (input.Role == Tv1Roles.Student)
+            if (input.Role == AppRoles.Student)
             {
                 var initialLevel = await db.CapDos.Where(x => x.DiemXPToiThieu <= 0).OrderByDescending(x => x.DiemXPToiThieu).Select(x => (int?)x.MaCapDo).FirstOrDefaultAsync();
                 var student = new HoSoHocSinh { MaNguoiDung=person.MaNguoiDung, MaKhoiLop=input.MaKhoiLop, MaCapDo=initialLevel };
@@ -98,7 +98,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             var matches = await users.Users.Where(x => x.PhoneNumber == name).Take(2).ToListAsync();
             if (matches.Count == 1) user = matches[0];
         }
-        if (user == null || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)) return null;
+        if (user == null || input.Role is not (AppRoles.Student or AppRoles.Teacher or AppRoles.Admin)) return null;
         var person = await LoadPersonAsync(user);
         if (person?.TaiKhoan?.TrangThai != true || !await users.IsInRoleAsync(user, input.Role)) return null;
         var check = await signIn.CheckPasswordSignInAsync(user, input.Password, lockoutOnFailure: true);
@@ -110,11 +110,11 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         foreach (var claim in assignedClaims)
             identity.RemoveClaim(claim);
         identity.AddClaim(new Claim(identity.RoleClaimType, input.Role));
-        foreach (var claim in assignedClaims.Where(c => c.Value is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)))
+        foreach (var claim in assignedClaims.Where(c => c.Value is not (AppRoles.Student or AppRoles.Teacher or AppRoles.Admin)))
             identity.AddClaim(claim);
         identity.AddClaim(new Claim("donet:user", person.MaNguoiDung.ToString()));
-        if (input.Role == Tv1Roles.Student && person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
-        if (input.Role == Tv1Roles.Teacher && person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
+        if (input.Role == AppRoles.Student && person.HoSoHocSinh != null) identity.AddClaim(new Claim("donet:student", person.HoSoHocSinh.MaHoSoHocSinh.ToString()));
+        if (input.Role == AppRoles.Teacher && person.HoSoGiaoVien != null) identity.AddClaim(new Claim("donet:teacher", person.HoSoGiaoVien.MaHoSoGiaoVien.ToString()));
         return principal;
     }
 

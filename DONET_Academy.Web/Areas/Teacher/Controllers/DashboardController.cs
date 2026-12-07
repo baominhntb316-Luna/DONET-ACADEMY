@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Areas.Teacher.Controllers;
 
-[Area("Teacher"), Authorize(Roles = Tv1Roles.Teacher)]
+[Area("Teacher"), Authorize(Roles = AppRoles.Teacher)]
 public sealed class DashboardController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index()

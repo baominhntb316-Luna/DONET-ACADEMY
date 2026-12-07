@@ -9,7 +9,7 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 /// <summary>
 /// TV4 (Minh) — Diễn đàn Cộng đồng, Bình luận, Vote 1 phiếu/người & Báo cáo vi phạm (Frontend BFF).
 /// </summary>
-[Area("Student"), Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher},{Tv1Roles.Admin}")]
+[Area("Student"), Authorize(Roles = $"{AppRoles.Student},{AppRoles.Teacher},{AppRoles.Admin}")]
 public sealed class CommunityController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(string? search, string sort = "newest", int page = 1)

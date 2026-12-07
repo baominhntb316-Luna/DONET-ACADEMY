@@ -1,21 +1,21 @@
 @using DONET_Academy.Core.Contracts
 @{
     ViewData["Title"] = "Không có quyền truy cập";
-    var homeUrl = User.IsInRole(Tv1Roles.Admin)
+    var homeUrl = User.IsInRole(AppRoles.Admin)
         ? "/Admin/Dashboard"
-        : User.IsInRole(Tv1Roles.Teacher)
+        : User.IsInRole(AppRoles.Teacher)
             ? "/Teacher/Dashboard"
-            : User.IsInRole(Tv1Roles.Student)
+            : User.IsInRole(AppRoles.Student)
                 ? "/Student/Dashboard"
                 : "/";
-    var homeLabel = User.IsInRole(Tv1Roles.Admin)
+    var homeLabel = User.IsInRole(AppRoles.Admin)
         ? "Về Cổng Quản Trị"
-        : User.IsInRole(Tv1Roles.Teacher)
+        : User.IsInRole(AppRoles.Teacher)
             ? "Về Cổng Giáo Viên"
-            : User.IsInRole(Tv1Roles.Student)
+            : User.IsInRole(AppRoles.Student)
                 ? "Về Cổng Học Sinh"
                 : "Về Trang Chủ";
-    var logoutAction = User.IsInRole(Tv1Roles.Admin) ? "/Admin/Account/Logout" : "/Account/Logout";
+    var logoutAction = User.IsInRole(AppRoles.Admin) ? "/Admin/Account/Logout" : "/Account/Logout";
 }
 
 <div class="container py-5" style="max-width: 640px;">

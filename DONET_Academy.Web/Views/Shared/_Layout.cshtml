@@ -269,7 +269,7 @@
                                     class="nav-link-dynamic d-inline-flex align-items-center gap-1 @(currentController == "Account" && currentAction == "Notifications" ? "active" : "")"
                                     title="Trung tâm thông báo">
                                     <span>Thông báo</span>
-                                    <span id="tv1Unread" class="badge bg-danger rounded-pill d-none"
+                                    <span id="navNotificationUnread" class="badge bg-danger rounded-pill d-none"
                                         style="font-size: 0.72rem;"></span>
                                 </a>
                             </li>
@@ -362,12 +362,12 @@
     @if (isAuthenticatedUser)
     {
         <script>
-            async function refreshTv1Count() {
+            async function refreshNotificationCount() {
                 try {
                     const r = await fetch('/Account/NotificationCount', { cache: 'no-store' });
                     if (r.ok) {
                         const d = await r.json();
-                        const badge = document.getElementById('tv1Unread');
+                        const badge = document.getElementById('navNotificationUnread');
                         if (badge) {
                             const count = d.unread || 0;
                             badge.textContent = count > 0 ? count : '';
@@ -389,14 +389,14 @@
                     }
                 } catch { }
             }
-            refreshTv1Count();
+            refreshNotificationCount();
             refreshDonetWallet();
-            setInterval(refreshTv1Count, 30000);
+            setInterval(refreshNotificationCount, 30000);
             if (window.EventSource) {
                 const stream = new EventSource('/Account/NotificationStream');
                 stream.onmessage = (e) => {
                     if (e?.data !== 'refresh') return;
-                    refreshTv1Count();
+                    refreshNotificationCount();
                     refreshDonetWallet();
                     window.dispatchEvent(new CustomEvent('donet:notification-refresh'));
                 };

@@ -27,7 +27,7 @@ public sealed class AuthController(AccountService accounts, UserManager<Applicat
     {
         var principal = await accounts.LoginAsync(request);
         if (principal == null) return Unauthorized(new { message = "Thông tin đăng nhập không hợp lệ hoặc tài khoản bị khóa." });
-        return SignIn(principal, authenticationScheme: "Tv1Bearer");
+        return SignIn(principal, authenticationScheme: "DonetBearer");
     }
     [HttpGet("me"), Authorize]
     public async Task<IActionResult> Me()

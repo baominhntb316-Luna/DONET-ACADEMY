@@ -8,7 +8,7 @@ namespace DONET_Academy.Web.Areas.Teacher.Controllers;
 /// <summary>
 /// TV4 (Minh) — Phòng học trực tuyến 1-1 & Nghiệm thu buổi dạy (Frontend BFF).
 /// </summary>
-[Area("Teacher"), Authorize(Roles = Tv1Roles.Teacher)]
+[Area("Teacher"), Authorize(Roles = AppRoles.Teacher)]
 public sealed class ClassroomsController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index()

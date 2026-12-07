@@ -24,9 +24,9 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         }
 
         var session = getRes.Value;
-        var isStudent = User.IsInRole(Tv1Roles.Student);
-        var isTeacher = User.IsInRole(Tv1Roles.Teacher);
-        var isAdmin = User.IsInRole(Tv1Roles.Admin);
+        var isStudent = User.IsInRole(AppRoles.Student);
+        var isTeacher = User.IsInRole(AppRoles.Teacher);
+        var isAdmin = User.IsInRole(AppRoles.Admin);
 
         // Admin giám sát: tuyệt đối không gọi /join
         if (isAdmin && !isTeacher && !isStudent)
@@ -150,7 +150,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         });
     }
 
-    [HttpPost("/Classroom/Leave"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
+    [HttpPost("/Classroom/Leave"), ValidateAntiForgeryToken, Authorize(Roles = $"{AppRoles.Student},{AppRoles.Teacher}")]
     public async Task<IActionResult> Leave(int id)
     {
         var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave?mode=explicit");
@@ -161,14 +161,14 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         }
 
         if (res.Value != null &&
-            ((User.IsInRole(Tv1Roles.Student) && !res.Value.GioVaoHocSinh.HasValue) ||
-             (User.IsInRole(Tv1Roles.Teacher) && !res.Value.GioVaoGiaoVien.HasValue)))
+            ((User.IsInRole(AppRoles.Student) && !res.Value.GioVaoHocSinh.HasValue) ||
+             (User.IsInRole(AppRoles.Teacher) && !res.Value.GioVaoGiaoVien.HasValue)))
         {
             TempData["Success"] = "Bạn đã rời phòng chờ trước giờ bắt đầu. Hãy vào lại trước giờ học để điểm danh.";
             return RedirectByRole();
         }
 
-        if (User.IsInRole(Tv1Roles.Teacher))
+        if (User.IsInRole(AppRoles.Teacher))
         {
             TempData["Success"] = "Bạn đã tạm rời khỏi phòng dạy. Vui lòng vào lại trong vòng 30 phút; nếu quá hạn hệ thống sẽ tự đóng ca và hoàn tiền cho học sinh theo quy định vi phạm (100% nếu chưa qua 50% thời lượng, 60% nếu đã qua/đủ 50%).";
         }
@@ -180,7 +180,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         return RedirectToAction(nameof(Room), new { id });
     }
 
-    [HttpPost("/Classroom/LeaveBeacon/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
+    [HttpPost("/Classroom/LeaveBeacon/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{AppRoles.Student},{AppRoles.Teacher}")]
     public async Task<IActionResult> LeaveBeacon(int id, [FromQuery] string? mode)
     {
         var normalizedMode = string.Equals(mode, "unload", StringComparison.OrdinalIgnoreCase) ? "unload" : "explicit";
@@ -190,7 +190,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             : StatusCode((int)res.Status, new { ok = false, error = res.Error });
     }
 
-    [HttpPost("/Classroom/KeepAlive/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
+    [HttpPost("/Classroom/KeepAlive/{id:int}"), ValidateAntiForgeryToken, Authorize(Roles = $"{AppRoles.Student},{AppRoles.Teacher}")]
     public async Task<IActionResult> KeepAlive(int id)
     {
         var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/keep-alive");
@@ -199,21 +199,21 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             : StatusCode((int)res.Status, new { ok = false, error = res.Error });
     }
 
-    [HttpPost("/Classroom/Rejoin"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]
+    [HttpPost("/Classroom/Rejoin"), ValidateAntiForgeryToken, Authorize(Roles = $"{AppRoles.Student},{AppRoles.Teacher}")]
     public async Task<IActionResult> Rejoin(int id)
     {
         var res = await api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/join");
         if (!res.Success)
             TempData["Error"] = res.Error;
         else
-            TempData["Success"] = User.IsInRole(Tv1Roles.Teacher)
+            TempData["Success"] = User.IsInRole(AppRoles.Teacher)
                 ? "Đã vào lại phòng dạy 1-1 thành công."
                 : "Đã vào lại phòng học 1-1 thành công.";
 
         return RedirectToAction(nameof(Room), new { id });
     }
 
-    [HttpPost("/Classroom/Complete"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Teacher},{Tv1Roles.Admin}")]
+    [HttpPost("/Classroom/Complete"), ValidateAntiForgeryToken, Authorize(Roles = $"{AppRoles.Teacher},{AppRoles.Admin}")]
     public async Task<IActionResult> Complete(int id, string? ghiChuBuoiHoc)
     {
         var res = await api.PostAsync<SessionDto>(
@@ -228,7 +228,7 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         return RedirectToAction(nameof(Room), new { id });
     }
 
-    [HttpPost("/Classroom/CancelByTeacher"), ValidateAntiForgeryToken, Authorize(Roles = Tv1Roles.Teacher)]
+    [HttpPost("/Classroom/CancelByTeacher"), ValidateAntiForgeryToken, Authorize(Roles = AppRoles.Teacher)]
     public async Task<IActionResult> CancelByTeacher(int id, int maDatLich, string lyDoHuy)
     {
         var res = await api.PostAsync<CancellationDto>(
@@ -247,8 +247,8 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
 
     private IActionResult RedirectByRole()
     {
-        if (User.IsInRole(Tv1Roles.Teacher)) return Redirect("/Teacher/Classrooms");
-        if (User.IsInRole(Tv1Roles.Admin)) return Redirect("/Admin/Moderation");
+        if (User.IsInRole(AppRoles.Teacher)) return Redirect("/Teacher/Classrooms");
+        if (User.IsInRole(AppRoles.Admin)) return Redirect("/Admin/Moderation");
         return Redirect("/Student/Tutors?tab=bookings");
     }
 }

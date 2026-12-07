@@ -466,27 +466,27 @@ public sealed class TutoringService(
         return new TeacherSchedulePageDto(slotDtos, approvedSubjects);
     }
 
-    public async Task<Tv4ServiceResult<SlotDto>> CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<SlotDto>> CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)
     {
         if (request.GiaTien < 50000m || request.GiaTien > 100000000m || request.GiaTien != decimal.Truncate(request.GiaTien))
-            return Tv4ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
+            return ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
 
         var start = NormalizeToUtc(request.ThoiGianBatDau);
         var end = NormalizeToUtc(request.ThoiGianKetThuc);
 
         if (start <= DateTime.UtcNow.AddMinutes(10))
-            return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
+            return ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
         if ((end - start).TotalMinutes < 30)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
+            return ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
         if ((end - start).TotalMinutes > 480)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+            return ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
 
         var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
         await teacherLock.WaitAsync(ct);
         try
         {
             if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
-                return Tv4ServiceResult<SlotDto>.Fail("Hồ sơ giáo viên hoặc môn học này chưa được Admin duyệt giảng dạy.", 403);
+                return ServiceResult<SlotDto>.Fail("Hồ sơ giáo viên hoặc môn học này chưa được Admin duyệt giảng dạy.", 403);
 
             var hasOverlap = await db.LichRanhGiaoViens.AnyAsync(x =>
                 x.MaHoSoGiaoVien == maHoSoGiaoVien &&
@@ -495,7 +495,7 @@ public sealed class TutoringService(
                 x.ThoiGianKetThuc > start, ct);
 
             if (hasOverlap)
-                return Tv4ServiceResult<SlotDto>.Fail("Khung giờ này bị trùng với một ca dạy khác của bạn.", 409);
+                return ServiceResult<SlotDto>.Fail("Khung giờ này bị trùng với một ca dạy khác của bạn.", 409);
 
             var slot = new LichRanhGiaoVien
             {
@@ -517,7 +517,7 @@ public sealed class TutoringService(
                 .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
                 .FirstAsync(x => x.MaLichRanh == slot.MaLichRanh, ct);
 
-            return Tv4ServiceResult<SlotDto>.Ok(MapSlot(loaded), "Mở khung giờ rảnh mới thành công.", 201);
+            return ServiceResult<SlotDto>.Ok(MapSlot(loaded), "Mở khung giờ rảnh mới thành công.", 201);
         }
         finally
         {
@@ -525,19 +525,19 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<SlotDto>> UpdateSlotAsync(int maHoSoGiaoVien, int maLichRanh, UpdateSlotRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<SlotDto>> UpdateSlotAsync(int maHoSoGiaoVien, int maLichRanh, UpdateSlotRequest request, CancellationToken ct = default)
     {
         if (request.GiaTien < 50000m || request.GiaTien > 100000000m || request.GiaTien != decimal.Truncate(request.GiaTien))
-            return Tv4ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
+            return ServiceResult<SlotDto>.Fail("Học phí một buổi học phải là số nguyên từ 50.000đ đến 100.000.000đ.", 400);
 
         var start = NormalizeToUtc(request.ThoiGianBatDau);
         var end = NormalizeToUtc(request.ThoiGianKetThuc);
         if (start <= DateTime.UtcNow.AddMinutes(10))
-            return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
+            return ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
         if ((end - start).TotalMinutes < 30)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
+            return ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
         if ((end - start).TotalMinutes > 480)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+            return ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
 
         var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
         await teacherLock.WaitAsync(ct);
@@ -553,26 +553,26 @@ public sealed class TutoringService(
                     .FirstOrDefaultAsync(x => x.MaLichRanh == maLichRanh, ct);
 
                 if (slot == null)
-                    return Tv4ServiceResult<SlotDto>.Fail("Không tìm thấy khung giờ rảnh.", 404);
+                    return ServiceResult<SlotDto>.Fail("Không tìm thấy khung giờ rảnh.", 404);
                 if (slot.MaHoSoGiaoVien != maHoSoGiaoVien)
-                    return Tv4ServiceResult<SlotDto>.Fail("Bạn không có quyền sửa khung giờ của giáo viên khác.", 403);
+                    return ServiceResult<SlotDto>.Fail("Bạn không có quyền sửa khung giờ của giáo viên khác.", 403);
                 if (slot.TrangThai != TrangThaiLichRanh.Trong)
-                    return Tv4ServiceResult<SlotDto>.Fail("Chỉ được chỉnh sửa khung giờ đang ở trạng thái Trống.", 409);
+                    return ServiceResult<SlotDto>.Fail("Chỉ được chỉnh sửa khung giờ đang ở trạng thái Trống.", 409);
 
                 if (!await eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct))
-                    return Tv4ServiceResult<SlotDto>.Fail("Môn học này chưa được Admin duyệt giảng dạy.", 403);
+                    return ServiceResult<SlotDto>.Fail("Môn học này chưa được Admin duyệt giảng dạy.", 403);
 
                 if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
-                    return Tv4ServiceResult<SlotDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
+                    return ServiceResult<SlotDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
 
                 if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
                 {
                     byte[] providedVersion;
                     try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
-                    catch { return Tv4ServiceResult<SlotDto>.Fail("Thông tin đồng bộ khung giờ không hợp lệ. Vui lòng tải lại trang.", 400); }
+                    catch { return ServiceResult<SlotDto>.Fail("Thông tin đồng bộ khung giờ không hợp lệ. Vui lòng tải lại trang.", 400); }
 
                     if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
-                        return Tv4ServiceResult<SlotDto>.Fail("Khung giờ đã thay đổi bởi thao tác khác. Vui lòng tải lại.", 409);
+                        return ServiceResult<SlotDto>.Fail("Khung giờ đã thay đổi bởi thao tác khác. Vui lòng tải lại.", 409);
 
                     if (db.Database.IsRelational())
                         db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
@@ -586,7 +586,7 @@ public sealed class TutoringService(
                     x.ThoiGianKetThuc > start, ct);
 
                 if (hasOverlap)
-                    return Tv4ServiceResult<SlotDto>.Fail("Khung giờ cập nhật bị trùng với một ca dạy khác.", 409);
+                    return ServiceResult<SlotDto>.Fail("Khung giờ cập nhật bị trùng với một ca dạy khác.", 409);
 
                 slot.MaMonHoc = request.MaMonHoc;
                 slot.ThoiGianBatDau = start;
@@ -600,11 +600,11 @@ public sealed class TutoringService(
                 }
                 catch (DbUpdateConcurrencyException)
                 {
-                    return Tv4ServiceResult<SlotDto>.Fail("Khung giờ vừa được đặt hoặc cập nhật đồng thời.", 409);
+                    return ServiceResult<SlotDto>.Fail("Khung giờ vừa được đặt hoặc cập nhật đồng thời.", 409);
                 }
 
                 await db.Entry(slot).Reference(x => x.MonHoc).LoadAsync(ct);
-                return Tv4ServiceResult<SlotDto>.Ok(MapSlot(slot), "Đã cập nhật khung giờ rảnh.");
+                return ServiceResult<SlotDto>.Ok(MapSlot(slot), "Đã cập nhật khung giờ rảnh.");
             }
             finally
             {
@@ -617,34 +617,34 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<bool>> DeleteSlotAsync(int maHoSoGiaoVien, int maLichRanh, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteSlotAsync(int maHoSoGiaoVien, int maLichRanh, CancellationToken ct = default)
     {
         var slotLock = GetSlotLock(maLichRanh);
         await slotLock.WaitAsync(ct);
         try
         {
             var slot = await db.LichRanhGiaoViens.FirstOrDefaultAsync(x => x.MaLichRanh == maLichRanh, ct);
-            if (slot == null) return Tv4ServiceResult<bool>.Fail("Không tìm thấy khung giờ.", 404);
+            if (slot == null) return ServiceResult<bool>.Fail("Không tìm thấy khung giờ.", 404);
             if (slot.MaHoSoGiaoVien != maHoSoGiaoVien)
-                return Tv4ServiceResult<bool>.Fail("Bạn không có quyền xóa khung giờ này.", 403);
+                return ServiceResult<bool>.Fail("Bạn không có quyền xóa khung giờ này.", 403);
             if (await db.DatLichs.AnyAsync(d => d.MaLichRanh == maLichRanh, ct))
-                return Tv4ServiceResult<bool>.Fail("Không thể xóa khung giờ đã có học sinh đặt.", 409);
+                return ServiceResult<bool>.Fail("Không thể xóa khung giờ đã có học sinh đặt.", 409);
             if (slot.TrangThai != TrangThaiLichRanh.Trong)
-                return Tv4ServiceResult<bool>.Fail("Chỉ có thể xóa khung giờ đang ở trạng thái Trống.", 409);
+                return ServiceResult<bool>.Fail("Chỉ có thể xóa khung giờ đang ở trạng thái Trống.", 409);
 
             try
             {
                 db.LichRanhGiaoViens.Remove(slot);
                 await db.SaveChangesAsync(ct);
-                return Tv4ServiceResult<bool>.Ok(true, "Đã xóa khung giờ rảnh.");
+                return ServiceResult<bool>.Ok(true, "Đã xóa khung giờ rảnh.");
             }
             catch (DbUpdateConcurrencyException)
             {
-                return Tv4ServiceResult<bool>.Fail("Khung giờ vừa được đặt hoặc thay đổi đồng thời, không thể xóa.", 409);
+                return ServiceResult<bool>.Fail("Khung giờ vừa được đặt hoặc thay đổi đồng thời, không thể xóa.", 409);
             }
             catch (DbUpdateException)
             {
-                return Tv4ServiceResult<bool>.Fail("Không thể xóa khung giờ vì đã có học sinh đặt lịch.", 409);
+                return ServiceResult<bool>.Fail("Không thể xóa khung giờ vì đã có học sinh đặt lịch.", 409);
             }
         }
         finally
@@ -653,7 +653,7 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<BookingConfirmDto>> GetSlotForBookingAsync(int maLichRanh, CancellationToken ct = default)
+    public async Task<ServiceResult<BookingConfirmDto>> GetSlotForBookingAsync(int maLichRanh, CancellationToken ct = default)
     {
         var slot = await db.LichRanhGiaoViens
             .AsNoTracking()
@@ -662,15 +662,15 @@ public sealed class TutoringService(
             .FirstOrDefaultAsync(x => x.MaLichRanh == maLichRanh, ct);
 
         if (slot == null)
-            return Tv4ServiceResult<BookingConfirmDto>.Fail("Không tìm thấy khung giờ học.", 404);
+            return ServiceResult<BookingConfirmDto>.Fail("Không tìm thấy khung giờ học.", 404);
         if (slot.TrangThai != TrangThaiLichRanh.Trong)
-            return Tv4ServiceResult<BookingConfirmDto>.Fail("Khung giờ này đã có người đặt hoặc đã đóng.", 409);
+            return ServiceResult<BookingConfirmDto>.Fail("Khung giờ này đã có người đặt hoặc đã đóng.", 409);
         if (AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow)
-            return Tv4ServiceResult<BookingConfirmDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
+            return ServiceResult<BookingConfirmDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
         if (slot.MonHoc == null || !slot.MonHoc.TrangThai)
-            return Tv4ServiceResult<BookingConfirmDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
+            return ServiceResult<BookingConfirmDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
         if (!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct))
-            return Tv4ServiceResult<BookingConfirmDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
+            return ServiceResult<BookingConfirmDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
 
         var policy = await db.ChinhSachHuys
             .AsNoTracking()
@@ -682,10 +682,10 @@ public sealed class TutoringService(
             ? new CancelPolicyDto(policy.MaChinhSachHuy, policy.TenChinhSach, policy.SoGioTruocBuoiHoc, policy.TiLeHoanTien, policy.MoTa, AsUtc(policy.HieuLucTu), policy.TrangThai)
             : new CancelPolicyDto(0, "Hủy trước 48 giờ hoàn 100%", 48, 1.0, "Hoàn 100% học phí khi hủy trước buổi học tối thiểu 48 giờ.", DateTime.UtcNow, true);
 
-        return Tv4ServiceResult<BookingConfirmDto>.Ok(new BookingConfirmDto(MapSlot(slot), policyDto));
+        return ServiceResult<BookingConfirmDto>.Ok(new BookingConfirmDto(MapSlot(slot), policyDto));
     }
 
-    public async Task<Tv4ServiceResult<BookingDto>> BookSlotAsync(int maHoSoHocSinh, CreateBookingRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<BookingDto>> BookSlotAsync(int maHoSoHocSinh, CreateBookingRequest request, CancellationToken ct = default)
     {
         var studentLock = TutoringConcurrencyLocks.GetStudentLock(maHoSoHocSinh);
         await studentLock.WaitAsync(ct);
@@ -699,7 +699,7 @@ public sealed class TutoringService(
                     .Include(x => x.NguoiDung)
                     .FirstOrDefaultAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh, ct);
                 if (student == null)
-                    return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
+                    return ServiceResult<BookingDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
 
                 var slot = await db.LichRanhGiaoViens
                     .Include(x => x.MonHoc)
@@ -707,19 +707,19 @@ public sealed class TutoringService(
                     .FirstOrDefaultAsync(x => x.MaLichRanh == request.MaLichRanh, ct);
 
                 if (slot == null)
-                    return Tv4ServiceResult<BookingDto>.Fail("Không tìm thấy khung giờ cần đặt.", 404);
+                    return ServiceResult<BookingDto>.Fail("Không tìm thấy khung giờ cần đặt.", 404);
 
                 if (slot.HoSoGiaoVien?.MaNguoiDung == student.MaNguoiDung)
-                    return Tv4ServiceResult<BookingDto>.Fail("Bạn không thể tự đặt lịch học 1-1 của chính mình.", 400);
+                    return ServiceResult<BookingDto>.Fail("Bạn không thể tự đặt lịch học 1-1 của chính mình.", 400);
 
                 if (slot.TrangThai != TrangThaiLichRanh.Trong || await db.DatLichs.AnyAsync(d => d.MaLichRanh == slot.MaLichRanh, ct))
-                    return Tv4ServiceResult<BookingDto>.Fail("Rất tiếc, khung giờ này đã được học sinh khác đặt trước.", 409);
+                    return ServiceResult<BookingDto>.Fail("Rất tiếc, khung giờ này đã được học sinh khác đặt trước.", 409);
 
                 if (AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow)
-                    return Tv4ServiceResult<BookingDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
+                    return ServiceResult<BookingDto>.Fail("Không thể đặt khung giờ đã qua thời điểm bắt đầu.", 400);
 
                 if (slot.MonHoc == null || !slot.MonHoc.TrangThai)
-                    return Tv4ServiceResult<BookingDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
+                    return ServiceResult<BookingDto>.Fail("Môn học của khung giờ này hiện đã tạm ngưng.", 400);
 
                 var hasStudentOverlap = await db.DatLichs.AnyAsync(d =>
                     d.MaHoSoHocSinh == maHoSoHocSinh &&
@@ -728,22 +728,22 @@ public sealed class TutoringService(
                     d.LichRanhGiaoVien.ThoiGianBatDau < slot.ThoiGianKetThuc &&
                     d.LichRanhGiaoVien.ThoiGianKetThuc > slot.ThoiGianBatDau, ct);
                 if (hasStudentOverlap)
-                    return Tv4ServiceResult<BookingDto>.Fail("Bạn đã có một lịch học khác trùng với khung giờ này.", 409);
+                    return ServiceResult<BookingDto>.Fail("Bạn đã có một lịch học khác trùng với khung giờ này.", 409);
 
                 if (!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct))
-                    return Tv4ServiceResult<BookingDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
+                    return ServiceResult<BookingDto>.Fail("Giáo viên hiện không đủ điều kiện nhận lớp môn này.", 400);
 
                 if (slot.RowVersion is { Length: > 0 } && string.IsNullOrWhiteSpace(request.RowVersionBase64))
-                    return Tv4ServiceResult<BookingDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
+                    return ServiceResult<BookingDto>.Fail("Thiếu thông tin đồng bộ khung giờ. Vui lòng tải lại trang.", 400);
 
                 if (!string.IsNullOrWhiteSpace(request.RowVersionBase64))
                 {
                     byte[] providedVersion;
                     try { providedVersion = Convert.FromBase64String(request.RowVersionBase64); }
-                    catch { return Tv4ServiceResult<BookingDto>.Fail("Mã đồng bộ khung giờ không hợp lệ.", 400); }
+                    catch { return ServiceResult<BookingDto>.Fail("Mã đồng bộ khung giờ không hợp lệ.", 400); }
 
                     if (slot.RowVersion is { Length: > 0 } && !slot.RowVersion.SequenceEqual(providedVersion))
-                        return Tv4ServiceResult<BookingDto>.Fail("Khung giờ vừa được đặt hoặc thay đổi bởi người khác. Vui lòng chọn ca khác.", 409);
+                        return ServiceResult<BookingDto>.Fail("Khung giờ vừa được đặt hoặc thay đổi bởi người khác. Vui lòng chọn ca khác.", 409);
 
                     if (db.Database.IsRelational())
                         db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;
@@ -791,7 +791,7 @@ public sealed class TutoringService(
                         else
                             await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
 
-                        return Tv4ServiceResult<BookingDto>.Fail(escrowResult.Message, 400);
+                        return ServiceResult<BookingDto>.Fail(escrowResult.Message, 400);
                     }
                     escrowCreated = true;
 
@@ -838,27 +838,27 @@ public sealed class TutoringService(
                         .Include(x => x.DanhGia)
                         .FirstAsync(x => x.MaDatLich == datLich.MaDatLich, ct);
 
-                    return Tv4ServiceResult<BookingDto>.Ok(MapBooking(loaded), "Đặt lịch học 1-1 và tạm giữ học phí thành công!", 201);
+                    return ServiceResult<BookingDto>.Ok(MapBooking(loaded), "Đặt lịch học 1-1 và tạm giữ học phí thành công!", 201);
                 }
                 catch (DbUpdateConcurrencyException)
                 {
                     if (tx != null) await tx.RollbackAsync(ct);
                     else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
-                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác.", 409);
+                    return ServiceResult<BookingDto>.Fail("Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác.", 409);
                 }
                 catch (DbUpdateException ex)
                 {
                     if (tx != null) await tx.RollbackAsync(ct);
                     else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
                     logger.LogWarning(ex, "Xung đột khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
-                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này đã có lượt đặt lịch trước đó.", 409);
+                    return ServiceResult<BookingDto>.Fail("Khung giờ này đã có lượt đặt lịch trước đó.", 409);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     if (tx != null) await tx.RollbackAsync(ct);
                     else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
                     logger.LogError(ex, "Lỗi khi đặt lịch MaLichRanh={SlotId}", request.MaLichRanh);
-                    return Tv4ServiceResult<BookingDto>.Fail("Không thể hoàn tất đặt lịch học lúc này. Vui lòng thử lại.", 500);
+                    return ServiceResult<BookingDto>.Fail("Không thể hoàn tất đặt lịch học lúc này. Vui lòng thử lại.", 500);
                 }
             }
             finally
@@ -959,9 +959,9 @@ public sealed class TutoringService(
             .Include(x => x.DanhGia)
             .AsQueryable();
 
-        if (role == Tv1Roles.Student)
+        if (role == AppRoles.Student)
             query = query.Where(x => x.HoSoHocSinh!.MaNguoiDung == maNguoiDung);
-        else if (role == Tv1Roles.Teacher)
+        else if (role == AppRoles.Teacher)
             query = query.Where(x => x.LichRanhGiaoVien!.HoSoGiaoVien!.MaNguoiDung == maNguoiDung);
         else
             return [];
@@ -980,9 +980,9 @@ public sealed class TutoringService(
             .Include(p => p.DatLich).ThenInclude(d => d!.YeuCauHuyBuoi)
             .Where(p => p.DatLich != null && p.DatLich.TrangThai != TrangThaiDatLich.DaHuy);
 
-        if (role == Tv1Roles.Student)
+        if (role == AppRoles.Student)
             query = query.Where(p => p.DatLich!.HoSoHocSinh!.MaNguoiDung == maNguoiDung);
-        else if (role == Tv1Roles.Teacher)
+        else if (role == AppRoles.Teacher)
             query = query.Where(p => p.DatLich!.LichRanhGiaoVien!.HoSoGiaoVien!.MaNguoiDung == maNguoiDung);
         else
             return [];
@@ -1122,7 +1122,7 @@ public sealed class TutoringService(
         return items.Select(p => MapSession(p, activeRate)).ToList();
     }
 
-    public async Task<Tv4ServiceResult<SessionDto>> GetSessionByIdAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<SessionDto>> GetSessionByIdAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
         var session = await db.PhienHoc1V1s
             .AsNoTracking()
@@ -1133,31 +1133,31 @@ public sealed class TutoringService(
             .FirstOrDefaultAsync(p => p.MaPhienHoc == maPhienHoc, ct);
 
         if (session?.DatLich == null)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
         var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
         var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
-        if (!isStudent && !isTeacher && role != Tv1Roles.Admin)
-            return Tv4ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
+        if (!isStudent && !isTeacher && role != AppRoles.Admin)
+            return ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
 
-        if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy && role != Tv1Roles.Admin)
+        if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy && role != AppRoles.Admin)
         {
             var reason = StripSystemTags(session.GhiChuBuoiHoc);
             var msg = string.IsNullOrWhiteSpace(reason)
                 ? "Buổi học này đã bị hủy, phòng học không còn hiệu lực."
                 : reason;
-            return Tv4ServiceResult<SessionDto>.Fail(msg, 400);
+            return ServiceResult<SessionDto>.Fail(msg, 400);
         }
 
         var activeRate = await GetActiveCommissionRateAsync(ct);
-        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate));
+        return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate));
     }
 
-    public async Task<Tv4ServiceResult<SessionDto>> JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<SessionDto>> JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
         var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
         if (!maDatLich.HasValue)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
         var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
@@ -1166,22 +1166,22 @@ public sealed class TutoringService(
             var session = await LoadSessionForProcessingAsync(maPhienHoc, ct);
 
             if (session?.DatLich == null)
-                return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+                return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
             if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy)
             {
                 var reason = StripSystemTags(session.GhiChuBuoiHoc);
-                return Tv4ServiceResult<SessionDto>.Fail(
+                return ServiceResult<SessionDto>.Fail(
                     string.IsNullOrWhiteSpace(reason) ? "Buổi học này đã bị hủy, không thể vào phòng." : reason,
                     400);
             }
 
             var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
             var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
-            if (!isStudent && !isTeacher && role != Tv1Roles.Admin)
-                return Tv4ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
+            if (!isStudent && !isTeacher && role != AppRoles.Admin)
+                return ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
 
-            if (role == Tv1Roles.Admin && !isStudent && !isTeacher)
-                return Tv4ServiceResult<SessionDto>.Fail("Tài khoản Admin chỉ có quyền xem thông tin phòng học, không tham gia điểm danh.", 403);
+            if (role == AppRoles.Admin && !isStudent && !isTeacher)
+                return ServiceResult<SessionDto>.Fail("Tài khoản Admin chỉ có quyền xem thông tin phòng học, không tham gia điểm danh.", 403);
 
             var studentUserIdCheck = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
             if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.ChoDuyet)
@@ -1194,7 +1194,7 @@ public sealed class TutoringService(
 
                 if (!allowTeacherJoinDespiteStudentCancel)
                 {
-                    return Tv4ServiceResult<SessionDto>.Fail(
+                    return ServiceResult<SessionDto>.Fail(
                         "Buổi học đang có yêu cầu hủy chờ Quản trị viên xét duyệt, tạm thời không thể vào phòng.",
                         409);
                 }
@@ -1203,7 +1203,7 @@ public sealed class TutoringService(
             if (session.DaHoanThanhNghiemThu)
             {
                 var completedRate = await GetActiveCommissionRateAsync(ct);
-                return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, completedRate), "Buổi học này đã hoàn thành.");
+                return ServiceResult<SessionDto>.Ok(MapSession(session, completedRate), "Buổi học này đã hoàn thành.");
             }
 
             var now = DateTime.UtcNow;
@@ -1211,9 +1211,9 @@ public sealed class TutoringService(
             if (slot != null)
             {
                 if (now < AsUtc(slot.ThoiGianBatDau).AddMinutes(-15))
-                    return Tv4ServiceResult<SessionDto>.Fail("Phòng học chỉ mở điểm danh trước giờ bắt đầu 15 phút.", 400);
+                    return ServiceResult<SessionDto>.Fail("Phòng học chỉ mở điểm danh trước giờ bắt đầu 15 phút.", 400);
                 if (now > AsUtc(slot.ThoiGianKetThuc).AddHours(2))
-                    return Tv4ServiceResult<SessionDto>.Fail("Buổi học đã quá thời gian diễn ra.", 400);
+                    return ServiceResult<SessionDto>.Fail("Buổi học đã quá thời gian diễn ra.", 400);
             }
 
             await TryPromoteExpiredUnloadAsync(session, now, ct);
@@ -1222,7 +1222,7 @@ public sealed class TutoringService(
             {
                 var noShow = await EvaluateInitial15MinNoShowForSessionAsync(session, now, ct);
                 if (noShow.Handled)
-                    return Tv4ServiceResult<SessionDto>.Fail(noShow.Message ?? "Buổi học đã đóng do quá hạn điểm danh 15 phút đầu giờ.", 409);
+                    return ServiceResult<SessionDto>.Fail(noShow.Message ?? "Buổi học đã đóng do quá hạn điểm danh 15 phút đầu giờ.", 409);
             }
 
             var state = ParseSystemState(session.GhiChuBuoiHoc);
@@ -1241,7 +1241,7 @@ public sealed class TutoringService(
                         var violated = await AutoRefundTeacherLeaveViolationInternalAsync(session.MaPhienHoc, gvLeftUtc, ct);
                         if (violated)
                         {
-                            return Tv4ServiceResult<SessionDto>.Fail(
+                            return ServiceResult<SessionDto>.Fail(
                                 "Bạn đã rời phòng dạy quá 30 phút. Hệ thống đã tự động đóng ca học, ghi nhận giáo viên vi phạm và hoàn tiền cho học sinh theo quy định.",
                                 409);
                         }
@@ -1282,9 +1282,9 @@ public sealed class TutoringService(
                                 ct,
                                 markStudentDropped: true);
                             if (!settleRes.Success)
-                                return Tv4ServiceResult<SessionDto>.Fail(settleRes.Message, settleRes.StatusCode);
+                                return ServiceResult<SessionDto>.Fail(settleRes.Message, settleRes.StatusCode);
 
-                            return Tv4ServiceResult<SessionDto>.Fail(
+                            return ServiceResult<SessionDto>.Fail(
                                 "Bạn đã rời phòng học quá 15 phút. Hệ thống đã tự động kết thúc buổi học và chuyển học phí cho giáo viên theo quy định.",
                                 409);
                         }
@@ -1345,7 +1345,7 @@ public sealed class TutoringService(
             }
 
             var activeRate = await GetActiveCommissionRateAsync(ct);
-            return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận giờ vào phòng học trực tuyến.");
+            return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận giờ vào phòng học trực tuyến.");
         }
         finally
         {
@@ -1353,11 +1353,11 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<SessionDto>> LeaveSessionAsync(int maNguoiDung, string role, int maPhienHoc, bool isExplicitExit = true, CancellationToken ct = default)
+    public async Task<ServiceResult<SessionDto>> LeaveSessionAsync(int maNguoiDung, string role, int maPhienHoc, bool isExplicitExit = true, CancellationToken ct = default)
     {
         var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
         if (!maDatLich.HasValue)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
         var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
@@ -1366,18 +1366,18 @@ public sealed class TutoringService(
             var session = await LoadSessionForProcessingAsync(maPhienHoc, ct);
 
             if (session?.DatLich == null)
-                return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+                return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
             var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
             var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
             if ((!isStudent && !isTeacher) || (isStudent && isTeacher))
-                return Tv4ServiceResult<SessionDto>.Fail("Chỉ học sinh hoặc giáo viên của buổi học mới có quyền sử dụng chức năng rời phòng học.", 403);
+                return ServiceResult<SessionDto>.Fail("Chỉ học sinh hoặc giáo viên của buổi học mới có quyền sử dụng chức năng rời phòng học.", 403);
 
             if (session.DaHoanThanhNghiemThu)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học đã kết thúc hoàn thành, không thể rời phòng.", 409);
+                return ServiceResult<SessionDto>.Fail("Buổi học đã kết thúc hoàn thành, không thể rời phòng.", 409);
 
             if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy.", 400);
+                return ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy.", 400);
 
             var now = DateTime.UtcNow;
             var slot = session.DatLich.LichRanhGiaoVien;
@@ -1393,15 +1393,15 @@ public sealed class TutoringService(
             if (isStudent && !isTeacher)
             {
                 if (session.GioVaoHocSinh == null)
-                    return Tv4ServiceResult<SessionDto>.Fail("Bạn chưa điểm danh vào phòng học.", 400);
+                    return ServiceResult<SessionDto>.Fail("Bạn chưa điểm danh vào phòng học.", 400);
 
                 if (!isExplicitExit)
                 {
                     if (state.StudentAliveUtc.HasValue && (now - AsUtc(state.StudentAliveUtc.Value)).TotalSeconds <= 2.5)
-                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
+                        return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
 
                     if (endUtc.HasValue && now >= endUtc.Value)
-                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
+                        return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
                     if (!state.StudentLeaveUtc.HasValue && !state.StudentUnloadUtc.HasValue)
                     {
@@ -1410,7 +1410,7 @@ public sealed class TutoringService(
                         await db.SaveChangesAsync(ct);
                     }
 
-                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
+                    return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
                 }
 
                 if (startUtc.HasValue && now < startUtc.Value)
@@ -1447,13 +1447,13 @@ public sealed class TutoringService(
                             $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã rời phòng chờ trước giờ học và tạm hủy trạng thái điểm danh.");
                     }
 
-                    return Tv4ServiceResult<SessionDto>.Ok(
+                    return ServiceResult<SessionDto>.Ok(
                         MapSession(session, activeRate),
                         "Bạn đã rời phòng chờ trước giờ bắt đầu. Trạng thái điểm danh đã được hủy; hãy vào lại phòng trước giờ học để điểm danh.");
                 }
 
                 if (endUtc.HasValue && now >= endUtc.Value)
-                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
+                    return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
                 if (!state.StudentLeaveUtc.HasValue)
                 {
@@ -1470,21 +1470,21 @@ public sealed class TutoringService(
                     }
                 }
 
-                return Tv4ServiceResult<SessionDto>.Ok(
+                return ServiceResult<SessionDto>.Ok(
                     MapSession(session, activeRate),
                     "Đã ghi nhận bạn rời phòng học. Nếu không quay lại trong vòng 15 phút, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.");
             }
 
             if (session.GioVaoGiaoVien == null)
-                return Tv4ServiceResult<SessionDto>.Fail("Giáo viên chưa điểm danh vào phòng học.", 400);
+                return ServiceResult<SessionDto>.Fail("Giáo viên chưa điểm danh vào phòng học.", 400);
 
             if (!isExplicitExit)
             {
                 if (state.TeacherAliveUtc.HasValue && (now - AsUtc(state.TeacherAliveUtc.Value)).TotalSeconds <= 2.5)
-                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
+                    return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
 
                 if ((endUtc.HasValue && now >= endUtc.Value) || (requiredAt.HasValue && now >= requiredAt.Value))
-                    return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến hoặc đạt ngưỡng hoàn thành.");
+                    return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến hoặc đạt ngưỡng hoàn thành.");
 
                 if (!state.TeacherLeaveUtc.HasValue && !state.TeacherUnloadUtc.HasValue)
                 {
@@ -1493,7 +1493,7 @@ public sealed class TutoringService(
                     await db.SaveChangesAsync(ct);
                 }
 
-                return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
+                return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã ghi nhận tạm mất kết nối.");
             }
 
             if (startUtc.HasValue && now < startUtc.Value)
@@ -1530,13 +1530,13 @@ public sealed class TutoringService(
                         $"Giáo viên {slot?.HoSoGiaoVien?.NguoiDung?.HoTen} đã rời phòng chờ trước giờ học và tạm hủy trạng thái điểm danh.");
                 }
 
-                return Tv4ServiceResult<SessionDto>.Ok(
+                return ServiceResult<SessionDto>.Ok(
                     MapSession(session, activeRate),
                     "Bạn đã rời phòng chờ trước giờ bắt đầu. Trạng thái điểm danh đã được hủy; hãy vào lại phòng trước giờ học để điểm danh.");
             }
 
             if (endUtc.HasValue && now >= endUtc.Value)
-                return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
+                return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
             if (requiredAt.HasValue && now >= requiredAt.Value)
             {
@@ -1547,7 +1547,7 @@ public sealed class TutoringService(
                     await db.SaveChangesAsync(ct);
                 }
 
-                return Tv4ServiceResult<SessionDto>.Ok(
+                return ServiceResult<SessionDto>.Ok(
                     MapSession(session, activeRate),
                     "Buổi dạy đã đạt tối thiểu 96% thời lượng theo quy định; bạn không bị tính vi phạm rời phòng.");
             }
@@ -1567,7 +1567,7 @@ public sealed class TutoringService(
                 }
             }
 
-            return Tv4ServiceResult<SessionDto>.Ok(
+            return ServiceResult<SessionDto>.Ok(
                 MapSession(session, activeRate),
                 "Đã ghi nhận bạn tạm rời phòng dạy. Vui lòng quay lại trong vòng 30 phút để tránh bị tính vi phạm và hoàn tiền cho học sinh.");
         }
@@ -1577,11 +1577,11 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<SessionDto>> KeepAliveSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<SessionDto>> KeepAliveSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)
     {
         var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
         if (!maDatLich.HasValue)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
         var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
@@ -1590,12 +1590,12 @@ public sealed class TutoringService(
             var session = await LoadSessionForProcessingAsync(maPhienHoc, ct);
 
             if (session?.DatLich == null)
-                return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+                return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
             var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
             var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
             if (!isStudent && !isTeacher)
-                return Tv4ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
+                return ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
 
             if (!session.DaHoanThanhNghiemThu && session.DatLich.TrangThai != TrangThaiDatLich.DaHuy)
             {
@@ -1623,7 +1623,7 @@ public sealed class TutoringService(
             }
 
             var activeRate = await GetActiveCommissionRateAsync(ct);
-            return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate));
+            return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate));
         }
         finally
         {
@@ -1816,11 +1816,11 @@ public sealed class TutoringService(
         return updatedCount;
     }
 
-    public async Task<Tv4ServiceResult<SessionDto>> CompleteSessionAsync(int maNguoiDung, string role, int maPhienHoc, CompleteSessionRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<SessionDto>> CompleteSessionAsync(int maNguoiDung, string role, int maPhienHoc, CompleteSessionRequest request, CancellationToken ct = default)
     {
         var maDatLich = await GetBookingIdBySessionAsync(maPhienHoc, ct);
         if (!maDatLich.HasValue)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
         var gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value);
         await gate.WaitAsync(ct);
@@ -1829,43 +1829,43 @@ public sealed class TutoringService(
             var session = await LoadSessionForProcessingAsync(maPhienHoc, ct);
 
             if (session?.DatLich == null)
-                return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
+                return ServiceResult<SessionDto>.Fail("Không tìm thấy phiên học 1-1.", 404);
 
             var isTeacher = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung;
             var isStudent = session.DatLich.HoSoHocSinh?.MaNguoiDung == maNguoiDung;
-            if (!isTeacher && !isStudent && role != Tv1Roles.Admin)
-                return Tv4ServiceResult<SessionDto>.Fail("Bạn không có quyền kết thúc buổi học này.", 403);
+            if (!isTeacher && !isStudent && role != AppRoles.Admin)
+                return ServiceResult<SessionDto>.Fail("Bạn không có quyền kết thúc buổi học này.", 403);
 
-            if (isStudent && !isTeacher && role != Tv1Roles.Admin)
-                return Tv4ServiceResult<SessionDto>.Fail("Học sinh không có quyền tự kết thúc buổi học; bạn chỉ có thể tạm rời phòng học.", 403);
+            if (isStudent && !isTeacher && role != AppRoles.Admin)
+                return ServiceResult<SessionDto>.Fail("Học sinh không có quyền tự kết thúc buổi học; bạn chỉ có thể tạm rời phòng học.", 403);
 
             if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy, không thể kết thúc.", 400);
+                return ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy, không thể kết thúc.", 400);
 
             if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.ChoDuyet)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học đang có yêu cầu hủy chờ Admin xét duyệt.", 409);
+                return ServiceResult<SessionDto>.Fail("Buổi học đang có yêu cầu hủy chờ Admin xét duyệt.", 409);
 
             if (session.DaHoanThanhNghiemThu)
-                return Tv4ServiceResult<SessionDto>.Fail("Buổi học này đã được xác nhận hoàn thành trước đó.", 409);
+                return ServiceResult<SessionDto>.Fail("Buổi học này đã được xác nhận hoàn thành trước đó.", 409);
 
             // MED-3: Chặn cả Admin nếu buổi học ở tương lai chưa bắt đầu
             if (session.DatLich.LichRanhGiaoVien is { } scheduledSlot && DateTime.UtcNow < AsUtc(scheduledSlot.ThoiGianBatDau))
-                return Tv4ServiceResult<SessionDto>.Fail("Không thể xác nhận hoàn thành buổi học khi chưa đến thời gian bắt đầu.", 400);
+                return ServiceResult<SessionDto>.Fail("Không thể xác nhận hoàn thành buổi học khi chưa đến thời gian bắt đầu.", 400);
 
-            if (isTeacher && role != Tv1Roles.Admin)
+            if (isTeacher && role != AppRoles.Admin)
             {
                 if (!session.GioVaoGiaoVien.HasValue)
-                    return Tv4ServiceResult<SessionDto>.Fail("Giáo viên cần vào phòng học điểm danh trước khi kết thúc buổi dạy.", 400);
+                    return ServiceResult<SessionDto>.Fail("Giáo viên cần vào phòng học điểm danh trước khi kết thúc buổi dạy.", 400);
 
                 if (ParseTeacherLeaveTime(session.GhiChuBuoiHoc) != null)
-                    return Tv4ServiceResult<SessionDto>.Fail("Bạn đang ở trạng thái tạm rời phòng dạy. Vui lòng vào lại phòng trước khi kết thúc ca học.", 400);
+                    return ServiceResult<SessionDto>.Fail("Bạn đang ở trạng thái tạm rời phòng dạy. Vui lòng vào lại phòng trước khi kết thúc ca học.", 400);
 
                 if (session.DatLich.LichRanhGiaoVien is { } slot)
                 {
                     var requiredAt = GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc);
                     if (DateTime.UtcNow < requiredAt)
                     {
-                        return Tv4ServiceResult<SessionDto>.Fail(
+                        return ServiceResult<SessionDto>.Fail(
                             "Chưa đạt tối thiểu 96% thời lượng buổi học để kết thúc ca và nhận học phí. Nếu muốn dừng sớm, vui lòng dùng chức năng Hủy buổi học để hoàn 100% học phí cho học sinh.",
                             400);
                     }
@@ -1880,20 +1880,20 @@ public sealed class TutoringService(
         }
     }
 
-    private async Task<Tv4ServiceResult<SessionDto>> CompleteSessionInternalAsync(
+    private async Task<ServiceResult<SessionDto>> CompleteSessionInternalAsync(
         PhienHoc1V1 session,
         CompleteSessionRequest request,
         CancellationToken ct,
         bool markStudentDropped = false)
     {
         if (session.DatLich == null)
-            return Tv4ServiceResult<SessionDto>.Fail("Không tìm thấy thông tin đặt lịch.", 404);
+            return ServiceResult<SessionDto>.Fail("Không tìm thấy thông tin đặt lịch.", 404);
         if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy)
-            return Tv4ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy, không thể nghiệm thu.", 400);
+            return ServiceResult<SessionDto>.Fail("Buổi học đã bị hủy, không thể nghiệm thu.", 400);
         if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.ChoDuyet)
-            return Tv4ServiceResult<SessionDto>.Fail("Buổi học đang có yêu cầu hủy chờ Admin xét duyệt.", 409);
+            return ServiceResult<SessionDto>.Fail("Buổi học đang có yêu cầu hủy chờ Admin xét duyệt.", 409);
         if (session.DaHoanThanhNghiemThu)
-            return Tv4ServiceResult<SessionDto>.Fail("Buổi học này đã được nghiệm thu và quyết toán trước đó.", 409);
+            return ServiceResult<SessionDto>.Fail("Buổi học này đã được nghiệm thu và quyết toán trước đó.", 409);
 
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
@@ -1906,7 +1906,7 @@ public sealed class TutoringService(
             if (!settleResult.Success)
             {
                 if (tx != null) await tx.RollbackAsync(CancellationToken.None);
-                return Tv4ServiceResult<SessionDto>.Fail($"Lỗi quyết toán học phí: {settleResult.Message}", 400);
+                return ServiceResult<SessionDto>.Fail($"Lỗi quyết toán học phí: {settleResult.Message}", 400);
             }
 
             var now = DateTime.UtcNow;
@@ -1961,14 +1961,14 @@ public sealed class TutoringService(
             }
 
             var activeRate = await GetActiveCommissionRateAsync(ct);
-            return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã xác nhận hoàn thành buổi học và cộng học phí vào ví thành công.");
+            return ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã xác nhận hoàn thành buổi học và cộng học phí vào ví thành công.");
         }
         catch (Exception ex)
         {
             if (tx != null) await tx.RollbackAsync(CancellationToken.None);
             db.ChangeTracker.Clear();
             logger.LogError(ex, "Lỗi nghiệm thu phiên học #{SessionId}", session.MaPhienHoc);
-            return Tv4ServiceResult<SessionDto>.Fail("Không thể hoàn tất nghiệm thu buổi học lúc này.", 500);
+            return ServiceResult<SessionDto>.Fail("Không thể hoàn tất nghiệm thu buổi học lúc này.", 500);
         }
     }
 
@@ -2842,10 +2842,10 @@ public sealed class TutoringService(
         }
     }
 
-    public async Task<Tv4ServiceResult<ReviewDto>> CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<ReviewDto>> CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct = default)
     {
         if (request.SoSao is < 1 or > 5)
-            return Tv4ServiceResult<ReviewDto>.Fail("Số sao đánh giá phải nằm trong khoảng từ 1 đến 5.", 400);
+            return ServiceResult<ReviewDto>.Fail("Số sao đánh giá phải nằm trong khoảng từ 1 đến 5.", 400);
 
         var booking = await db.DatLichs
             .Include(d => d.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
@@ -2856,22 +2856,22 @@ public sealed class TutoringService(
             .FirstOrDefaultAsync(d => d.MaDatLich == request.MaDatLich, ct);
 
         if (booking == null)
-            return Tv4ServiceResult<ReviewDto>.Fail("Không tìm thấy lịch học cần đánh giá.", 404);
+            return ServiceResult<ReviewDto>.Fail("Không tìm thấy lịch học cần đánh giá.", 404);
         if (booking.MaHoSoHocSinh != maHoSoHocSinh)
-            return Tv4ServiceResult<ReviewDto>.Fail("Bạn chỉ có thể đánh giá buổi học của chính mình.", 403);
+            return ServiceResult<ReviewDto>.Fail("Bạn chỉ có thể đánh giá buổi học của chính mình.", 403);
         if (booking.TrangThai != TrangThaiDatLich.HoanThanh)
-            return Tv4ServiceResult<ReviewDto>.Fail("Chỉ được đánh giá sau khi buổi học đã hoàn thành.", 400);
+            return ServiceResult<ReviewDto>.Fail("Chỉ được đánh giá sau khi buổi học đã hoàn thành.", 400);
         if (booking.PhienHoc1V1 == null || booking.PhienHoc1V1.GioVaoGiaoVien == null)
-            return Tv4ServiceResult<ReviewDto>.Fail("Chỉ được đánh giá những buổi học có giáo viên tham gia giảng dạy.", 400);
+            return ServiceResult<ReviewDto>.Fail("Chỉ được đánh giá những buổi học có giáo viên tham gia giảng dạy.", 400);
         if (booking.PhienHoc1V1.GioVaoHocSinh == null)
-            return Tv4ServiceResult<ReviewDto>.Fail("Bạn chưa điểm danh tham gia buổi học này nên không thể gửi đánh giá.", 400);
+            return ServiceResult<ReviewDto>.Fail("Bạn chưa điểm danh tham gia buổi học này nên không thể gửi đánh giá.", 400);
 
         var sessionState = ParseSystemState(booking.PhienHoc1V1.GhiChuBuoiHoc);
         if (sessionState.StudentAbsent || sessionState.StudentDropped)
-            return Tv4ServiceResult<ReviewDto>.Fail("Bạn không thể đánh giá buổi học đã vắng mặt hoặc rời phòng bỏ dở quá quy định.", 400);
+            return ServiceResult<ReviewDto>.Fail("Bạn không thể đánh giá buổi học đã vắng mặt hoặc rời phòng bỏ dở quá quy định.", 400);
 
         if (booking.DanhGia != null)
-            return Tv4ServiceResult<ReviewDto>.Fail("Bạn đã đánh giá buổi học này trước đó rồi.", 409);
+            return ServiceResult<ReviewDto>.Fail("Bạn đã đánh giá buổi học này trước đó rồi.", 409);
 
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
@@ -2934,7 +2934,7 @@ public sealed class TutoringService(
                 await db.SaveChangesAsync(CancellationToken.None);
             }
             logger.LogWarning(ex, "Xung đột cập nhật điểm đánh giá giáo viên cho đặt lịch #{BookingId}", request.MaDatLich);
-            return Tv4ServiceResult<ReviewDto>.Fail("Hệ thống đang bận cập nhật điểm đánh giá, vui lòng thử lại sau.", 409);
+            return ServiceResult<ReviewDto>.Fail("Hệ thống đang bận cập nhật điểm đánh giá, vui lòng thử lại sau.", 409);
         }
         catch (DbUpdateException ex)
         {
@@ -2951,8 +2951,8 @@ public sealed class TutoringService(
             }
             logger.LogWarning(ex, "Xung đột khi lưu đánh giá cho đặt lịch #{BookingId}", request.MaDatLich);
             return reviewSaved
-                ? Tv4ServiceResult<ReviewDto>.Fail("Không thể cập nhật đánh giá lúc này, vui lòng thử lại.", 409)
-                : Tv4ServiceResult<ReviewDto>.Fail("Bạn đã đánh giá buổi học này trước đó rồi.", 409);
+                ? ServiceResult<ReviewDto>.Fail("Không thể cập nhật đánh giá lúc này, vui lòng thử lại.", 409)
+                : ServiceResult<ReviewDto>.Fail("Bạn đã đánh giá buổi học này trước đó rồi.", 409);
         }
         catch (Exception ex)
         {
@@ -2968,7 +2968,7 @@ public sealed class TutoringService(
                 await db.SaveChangesAsync(CancellationToken.None);
             }
             logger.LogError(ex, "Lỗi lưu đánh giá cho đặt lịch #{BookingId}", request.MaDatLich);
-            return Tv4ServiceResult<ReviewDto>.Fail("Không thể gửi đánh giá lúc này.", 500);
+            return ServiceResult<ReviewDto>.Fail("Không thể gửi đánh giá lúc này.", 500);
         }
 
         if (teacher != null)
@@ -2979,7 +2979,7 @@ public sealed class TutoringService(
         }
 
         review.DatLich = booking;
-        return Tv4ServiceResult<ReviewDto>.Ok(
+        return ServiceResult<ReviewDto>.Ok(
             MapReview(review),
             "Cảm ơn bạn đã gửi đánh giá cho buổi học!",
             201);

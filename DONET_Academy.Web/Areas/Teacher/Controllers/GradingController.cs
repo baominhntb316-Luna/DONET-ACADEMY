@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Areas.Teacher.Controllers;
 
-[Area("Teacher"), Authorize(Roles = Tv1Roles.Teacher)]
+[Area("Teacher"), Authorize(Roles = AppRoles.Teacher)]
 public sealed class GradingController : Controller
 {
-    public IActionResult Index() => View("~/Views/Shared/Tv3.cshtml", "grading");
+    public IActionResult Index() => View("~/Views/Shared/ExaminationApp.cshtml", "grading");
 }

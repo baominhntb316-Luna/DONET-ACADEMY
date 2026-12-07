@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "Gói Hội Viên DONET Premium";
     var premium = ViewBag.Premium as PremiumStatusDto;
-    bool student = User.IsInRole(Tv1Roles.Student);
+    bool student = User.IsInRole(AppRoles.Student);
     bool signedIn = User.Identity?.IsAuthenticated == true;
     bool active = premium?.Active == true;
     var retryPackage = TempData["PremiumRetryPackage"] as int?;

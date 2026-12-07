@@ -1,6 +1,6 @@
 namespace DONET_Academy.Infrastructure.Data;
 
-// Compatibility entry point for older test harnesses; runtime gates demo data in Tv1Seed.
+// Compatibility entry point for older test harnesses; runtime gates demo data in DatabaseSeeder.
 public static class DemoDataSeeder
 {
     public static void Seed(ApplicationDbContext context)

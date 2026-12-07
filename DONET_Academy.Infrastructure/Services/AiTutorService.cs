@@ -19,7 +19,7 @@ namespace DONET_Academy.Infrastructure.Services;
 public sealed class AiTutorService(
     ApplicationDbContext db,
     IAiTextGenerator aiTextGenerator,
-    Tv2AiTutorOptions options,
+    AiTutorOptions options,
     MissionProgressService missions,
     IExamActivityService examActivity,
     ILogger<AiTutorService> logger) : IAiTutorService
@@ -109,7 +109,7 @@ public sealed class AiTutorService(
     internal static (List<AiImageInput> Images, string? Error) ValidateImages(IEnumerable<AiImageDto?>? hinhAnh)
     {
         var list = (hinhAnh ?? []).Where(x => x != null && !string.IsNullOrWhiteSpace(x.DuLieuBase64)).ToList();
-        if (list.Count > Tv2Rules.SoAnhAiToiDa) return ([], $"Mỗi tin nhắn gửi tối đa {Tv2Rules.SoAnhAiToiDa} ảnh.");
+        if (list.Count > AcademicRules.SoAnhAiToiDa) return ([], $"Mỗi tin nhắn gửi tối đa {AcademicRules.SoAnhAiToiDa} ảnh.");
         var result = new List<AiImageInput>();
         foreach (var img in list)
         {
@@ -118,10 +118,10 @@ public sealed class AiTutorService(
             var b64 = img.DuLieuBase64!.Trim();
             var comma = b64.IndexOf(',');
             if (b64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0) b64 = b64[(comma + 1)..];
-            if (b64.Length > (Tv2Rules.KichThuocAnhAiToiDaByte / 3 + 1) * 4) return ([], "Mỗi ảnh tối đa 4MB.");
+            if (b64.Length > (AcademicRules.KichThuocAnhAiToiDaByte / 3 + 1) * 4) return ([], "Mỗi ảnh tối đa 4MB.");
             var buffer = new byte[b64.Length * 3 / 4 + 3];
             if (!Convert.TryFromBase64String(b64, buffer, out var len) || len == 0) return ([], "Dữ liệu ảnh không hợp lệ.");
-            if (len > Tv2Rules.KichThuocAnhAiToiDaByte) return ([], "Mỗi ảnh tối đa 4MB.");
+            if (len > AcademicRules.KichThuocAnhAiToiDaByte) return ([], "Mỗi ảnh tối đa 4MB.");
             var b = buffer.AsSpan(0, len);
             var dungDinhDang = mime switch
             {
@@ -154,13 +154,13 @@ public sealed class AiTutorService(
                 case "model": case "ai": laHocSinh = false; break;
                 default: continue;
             }
-            if (noiDung.Length > Tv2Rules.DoDaiTinNhanNhoToiDa) noiDung = noiDung[..Tv2Rules.DoDaiTinNhanNhoToiDa] + "…";
+            if (noiDung.Length > AcademicRules.DoDaiTinNhanNhoToiDa) noiDung = noiDung[..AcademicRules.DoDaiTinNhanNhoToiDa] + "…";
             if (items.Count > 0 && items[^1].LaHocSinh == laHocSinh)
                 items[^1] = items[^1] with { NoiDung = items[^1].NoiDung + "\n" + noiDung };
             else
                 items.Add(new AiChatMessage(laHocSinh, noiDung));
         }
-        var max = Tv2Rules.SoLuotNhoAiToiDa * 2;
+        var max = AcademicRules.SoLuotNhoAiToiDa * 2;
         if (items.Count > max) items = items[^max..];
         while (items.Count > 0 && !items[0].LaHocSinh) items.RemoveAt(0);   // phải mở đầu bằng học sinh
         if (items.Count > 0 && items[^1].LaHocSinh) items.RemoveAt(items.Count - 1); // câu hỏi mới sẽ là tin học sinh kế tiếp
@@ -176,7 +176,7 @@ public sealed class AiTutorService(
         s.HanMuc,
         Math.Max(0, s.HanMuc - s.Quota.SoLuotDaDung),
         s.LaPremium,
-        Tv2Shared.TodayVn);
+        AcademicShared.TodayVn);
 
     /// <summary>
     /// Tải (hoặc tạo) dòng quota HÔM NAY của học sinh (mỗi ngày giờ VN một dòng — giữ lịch sử cho Admin),
@@ -191,7 +191,7 @@ public sealed class AiTutorService(
             .FirstOrDefaultAsync(ct);
         if (student == null) return null;
 
-        var today = Tv2Shared.TodayVn;
+        var today = AcademicShared.TodayVn;
         var laPremium = student.MaGoiPremium.HasValue && student.NgayHetHanPremium.HasValue && student.NgayHetHanPremium.Value > DateTime.UtcNow;
         var hanMuc = Math.Max(0, laPremium ? options.QuotaPremium : options.QuotaFree);
 
@@ -231,7 +231,7 @@ public sealed class AiTutorService(
     public async Task<AiQuotaDto> GetQuotaAsync(int maHoSoHocSinh, CancellationToken ct = default)
     {
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
-        if (state == null) return new AiQuotaDto(0, 0, 0, false, Tv2Shared.TodayVn);
+        if (state == null) return new AiQuotaDto(0, 0, 0, false, AcademicShared.TodayVn);
         // TV3 cung cấp trạng thái lượt thi: đang thi tính giờ thì trang AI Tutor khóa ô hỏi.
         return Map(state) with { DangLamBaiThi = await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct) };
     }
@@ -241,7 +241,7 @@ public sealed class AiTutorService(
         if (db.Database.IsRelational())
         {
             var today = s.Quota.NgayReset;
-            if (today != Tv2Shared.TodayVn) return false;
+            if (today != AcademicShared.TodayVn) return false;
             var hanMuc = s.HanMuc;
             var rows = await db.QuotaAIs
                 .Where(q => q.MaQuotaAI == s.Quota.MaQuotaAI && q.NgayReset == today && q.SoLuotToiDaNgay == hanMuc && q.SoLuotDaDung < hanMuc)
@@ -312,34 +312,34 @@ public sealed class AiTutorService(
         return (new LessonContext(new AiLessonContextDto(row.MaBaiHoc, row.TieuDe, row.MaKhoaHoc, row.TenKhoaHoc, row.MonHoc), row.NoiDung), null);
     }
 
-    public async Task<Tv2ServiceResult<AiLessonContextDto>> GetLessonContextAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
+    public async Task<ServiceResult<AiLessonContextDto>> GetLessonContextAsync(int maHoSoHocSinh, int maBaiHoc, CancellationToken ct = default)
     {
         var (ctx, loi) = await LoadLessonContextAsync(maHoSoHocSinh, maBaiHoc, ct);
         return ctx == null
-            ? Tv2ServiceResult<AiLessonContextDto>.Fail(loi!, loi == "Không tìm thấy bài học." ? 404 : 403)
-            : Tv2ServiceResult<AiLessonContextDto>.Ok(ctx.Dto);
+            ? ServiceResult<AiLessonContextDto>.Fail(loi!, loi == "Không tìm thấy bài học." ? 404 : 403)
+            : ServiceResult<AiLessonContextDto>.Ok(ctx.Dto);
     }
 
     /// <summary>Hướng dẫn thêm cho AI khi học sinh hỏi từ trang học: bám nội dung bài đang học.</summary>
     private static string LessonInstruction(LessonContext ctx)
     {
         var noiDung = (ctx.NoiDung ?? string.Empty).Trim();
-        if (noiDung.Length > Tv2Rules.DoDaiNoiDungBaiChoAiToiDa) noiDung = noiDung[..Tv2Rules.DoDaiNoiDungBaiChoAiToiDa] + "…";
+        if (noiDung.Length > AcademicRules.DoDaiNoiDungBaiChoAiToiDa) noiDung = noiDung[..AcademicRules.DoDaiNoiDungBaiChoAiToiDa] + "…";
         return $"\n\nNGỮ CẢNH BÀI HỌC: Học sinh đang học bài \"{ctx.Dto.TieuDe}\" thuộc khóa \"{ctx.Dto.TenKhoaHoc}\" (môn {ctx.Dto.MonHoc})." +
                (noiDung.Length > 0 ? $" Tóm tắt nội dung bài: {noiDung}" : string.Empty) +
                " Khi câu hỏi liên quan, hãy giải thích bám sát bài này và dùng đúng thuật ngữ của bài; " +
                "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi không liên quan bài thì vẫn trả lời bình thường.";
     }
 
-    public async Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
     {
         var cauHoi = request.CauHoi?.Trim() ?? string.Empty;
         var (anh, loiAnh) = ValidateImages(request.HinhAnh);
-        if (loiAnh != null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail(loiAnh);
-        if (cauHoi.Length > Tv2Rules.DoDaiCauHoiAiToiDa)
-            return Tv2ServiceResult<AiTutorAnswerDto>.Fail($"Câu hỏi tối đa {Tv2Rules.DoDaiCauHoiAiToiDa} ký tự.");
+        if (loiAnh != null) return ServiceResult<AiTutorAnswerDto>.Fail(loiAnh);
+        if (cauHoi.Length > AcademicRules.DoDaiCauHoiAiToiDa)
+            return ServiceResult<AiTutorAnswerDto>.Fail($"Câu hỏi tối đa {AcademicRules.DoDaiCauHoiAiToiDa} ký tự.");
         if (anh.Count == 0 && cauHoi.Length < 2)
-            return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Vui lòng nhập câu hỏi (ít nhất 2 ký tự) hoặc gửi kèm ảnh đề bài.");
+            return ServiceResult<AiTutorAnswerDto>.Fail("Vui lòng nhập câu hỏi (ít nhất 2 ký tự) hoặc gửi kèm ảnh đề bài.");
         if (cauHoi.Length == 0) cauHoi = CauHoiMacDinhKhiChiCoAnh;
 
         // Môn phải là môn đang hoạt động (đúng danh sách ô chọn môn) — kiểm tra TRƯỚC khi giữ lượt.
@@ -354,32 +354,32 @@ public sealed class AiTutorService(
         {
             var ten = request.MonHoc.Trim();
             monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
-            if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
+            if (monHoc == null) return ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
         }
         // Hỏi từ trang học ("Hỏi AI về bài này"): kiểm tra quyền xem bài TRƯỚC khi giữ lượt; chưa chọn môn thì lấy môn của bài.
         LessonContext? baiHoc = null;
         if (request.MaBaiHoc is int maBai)
         {
             var (ctxBai, loiBai) = await LoadLessonContextAsync(maHoSoHocSinh, maBai, ct);
-            if (ctxBai == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail(loiBai!, 403);
+            if (ctxBai == null) return ServiceResult<AiTutorAnswerDto>.Fail(loiBai!, 403);
             baiHoc = ctxBai;
             monHoc ??= danhSachMon.FirstOrDefault(m => string.Equals(m, ctxBai.Dto.MonHoc, StringComparison.OrdinalIgnoreCase));
         }
         var lichSu = SanitizeHistory(request.LichSu);
 
         var state = await LoadStateAsync(maHoSoHocSinh, ct);
-        if (state == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
+        if (state == null) return ServiceResult<AiTutorAnswerDto>.Fail("Không tìm thấy hồ sơ học sinh.", 404);
 
         // Chống gian lận (phối hợp TV3): đang có lượt thi tính giờ chưa nộp, còn hạn → không trả lời, không trừ lượt.
         if (await examActivity.DangLamBaiThiAsync(maHoSoHocSinh, ct))
-            return Tv2ServiceResult<AiTutorAnswerDto>.Fail(Tv2Rules.AiKhoaKhiDangThi, 403);
+            return ServiceResult<AiTutorAnswerDto>.Fail(AcademicRules.AiKhoaKhiDangThi, 403);
 
         string HetLuot() => state.LaPremium
             ? $"Bạn đã dùng hết {state.HanMuc} lượt hỏi AI hôm nay. Lượt hỏi sẽ được làm mới lúc 0h."
             : $"Bạn đã dùng hết {state.HanMuc} lượt hỏi AI miễn phí hôm nay. Nâng cấp Premium để có {options.QuotaPremium} lượt/ngày.";
 
         if (state.Quota.SoLuotDaDung >= state.HanMuc || !await ReserveAsync(state, ct))
-            return Tv2ServiceResult<AiTutorAnswerDto>.Fail(HetLuot(), 429);
+            return ServiceResult<AiTutorAnswerDto>.Fail(HetLuot(), 429);
 
         string? traLoi = null;
         try
@@ -402,7 +402,7 @@ public sealed class AiTutorService(
         if (string.IsNullOrWhiteSpace(traLoi))
         {
             await RefundAsync(state);
-            return Tv2ServiceResult<AiTutorAnswerDto>.Ok(
+            return ServiceResult<AiTutorAnswerDto>.Ok(
                 new AiTutorAnswerDto(FallbackAnswer(), true, Map(state)),
                 "AI tạm thời không khả dụng — câu hỏi này không bị trừ lượt.");
         }
@@ -410,7 +410,7 @@ public sealed class AiTutorService(
         // Nhiệm vụ "Hỏi AI" (TV3): dùng mã nguồn tăng đơn điệu (Interlocked) để không va chạm SourceId
         // khi có request đồng thời bị lỗi/hoàn lượt trước đó.
         var missionSourceId = Interlocked.Increment(ref _aiMissionSeq);
-        await Tv2Shared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, Tv2Rules.NhiemVuHoiAi, missionSourceId);
+        await AcademicShared.TryRecordMissionAsync(db, missions, logger, maHoSoHocSinh, AcademicRules.NhiemVuHoiAi, missionSourceId);
         try
         {
             await db.SaveChangesAsync(CancellationToken.None);
@@ -423,6 +423,6 @@ public sealed class AiTutorService(
 
         var (traLoiSach, monPhatHien) = ExtractSubject(traLoi, danhSachMon);
         if (traLoiSach.Length == 0) traLoiSach = traLoi.Trim();
-        return Tv2ServiceResult<AiTutorAnswerDto>.Ok(new AiTutorAnswerDto(traLoiSach, false, Map(state), monPhatHien));
+        return ServiceResult<AiTutorAnswerDto>.Ok(new AiTutorAnswerDto(traLoiSach, false, Map(state), monPhatHien));
     }
 }

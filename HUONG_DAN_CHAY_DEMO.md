@@ -73,9 +73,9 @@ dotnet run --project DONET_Academy.Web --no-launch-profile --urls http://localho
   * Quản trị Gia sư 1-1 (TV4): `http://localhost:5128/Admin/Tutoring/Slots`, `.../Sessions`, `.../Reviews`
   * Kiểm duyệt Cộng đồng, Duyệt hủy & Chính sách hủy động (TV4): `http://localhost:5128/Admin/Moderation`
   * Tài chính, Hoa hồng & Rút tiền (TV5): `http://localhost:5128/Admin/Finance`, `http://localhost:5128/Admin/Payouts`
-* **Tài liệu kỹ thuật chi tiết nhóm:** xem thêm thư mục `docs/` (như `docs/TV1_INTEGRATION.md`, `docs/INTEGRATION_ALL_MEMBERS.md`, `docs/P3_SQLSERVER.md`).
+* **Tài liệu kỹ thuật chi tiết nhóm:** xem thêm thư mục `docs/` (như `docs/IDENTITY_INTEGRATION.md`, `docs/INTEGRATION_ALL_MEMBERS.md`, `docs/P3_SQLSERVER.md`).
 
 ---
 
 ## 4. Lưu ý phân hệ Tài chính — Ví VNĐ (TV5)
-* Các thao tác mô phỏng dòng tiền trong `Tv5FinanceController` dùng được khi chạy `Development` với `Tv1:SeedDemo=true` trên cả InMemoryDemo và SQL Server. Khi tắt một trong hai điều kiện, các endpoint mô phỏng trả HTTP 503.
+* Các thao tác mô phỏng dòng tiền trong `FinanceController` dùng được khi chạy `Development` với `Tv1:SeedDemo=true` trên cả InMemoryDemo và SQL Server. Khi tắt một trong hai điều kiện, các endpoint mô phỏng trả HTTP 503.

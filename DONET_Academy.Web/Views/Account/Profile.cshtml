@@ -29,14 +29,14 @@
 <label>Mật khẩu mới</label><input type="password" class="form-control mb-2" name="NewPassword" minlength="8" required autocomplete="new-password" />
 <label>Xác nhận</label><input type="password" class="form-control mb-2" name="ConfirmPassword" required autocomplete="new-password" />
 <button class="btn btn-donet-gold">Đổi mật khẩu</button></form></div>
-@if(User.IsInRole(Tv1Roles.Student)){
+@if(User.IsInRole(AppRoles.Student)){
 <div class="card-donet p-3 mt-3"><h4>Giáo viên đang theo dõi</h4>
 @foreach(var t in ViewBag.Following as List<LookupDto> ?? new()){
 <form method="post" action="/Account/Unfollow" class="d-flex justify-content-between mb-2">@Html.AntiForgeryToken()<span>@t.Name</span><input type="hidden" name="teacherId" value="@t.Id"/><button class="btn btn-sm btn-outline-danger">Bỏ theo dõi</button></form>}
 <h5>Theo dõi giáo viên</h5><form action="/Account/Follow" method="post">@Html.AntiForgeryToken()<select class="form-select" name="teacherId" required>@foreach(var t in ViewBag.Teachers as List<LookupDto> ?? new()){<option value="@t.Id">@t.Name</option>}</select><button class="btn btn-donet-gold mt-2">Theo dõi</button></form>
 @if(ViewBag.Premium is PremiumStatusDto premium){<p class="mt-3">Premium: @(premium.Active ? premium.TenGoi : "Chưa kích hoạt") · Hết hạn: @(premium.NgayHetHanPremium.HasValue ? DisplayFormatHelper.FormatVnDate(premium.NgayHetHanPremium.Value) : "—") · Ví: @premium.SoDuKhaDung.ToString("N0") đ</p>}
 <a href="/Home/Pricing" class="mt-3">Gói Premium</a></div>}
-@if(User.IsInRole(Tv1Roles.Teacher)){
+@if(User.IsInRole(AppRoles.Teacher)){
 <div class="card-donet p-3 mt-3"><h4>Hồ sơ giáo viên</h4><p>@(me?.TeacherApproved==true ? "Đã duyệt" : "Chưa duyệt hoặc bị từ chối")</p>
 @if(ViewBag.TeacherStatus is TeacherProfileStatusDto status){<p>Trạng thái: @DisplayFormatHelper.StatusText(status.Status)</p>@if(status.Reason != null){<p>Lý do: @status.Reason@(status.RetryAfter.HasValue ? $" · Nộp lại sau: {DisplayFormatHelper.FormatVnDateTime(status.RetryAfter.Value)}" : "")</p>}<ul>@foreach(var subject in status.Subjects){<li>@subject.Name – @DisplayFormatHelper.StatusText(subject.Status)</li>}</ul>}
 @if((ViewBag.TeacherStatus as TeacherProfileStatusDto)?.CanResubmit == true){

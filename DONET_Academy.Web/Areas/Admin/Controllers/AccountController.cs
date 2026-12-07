@@ -7,19 +7,19 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DONET_Academy.Web.Areas.Admin.Controllers;
 [Area("Admin")]
-public sealed class AccountController(Tv1ApiClient api) : Controller
+public sealed class AccountController(IdentityApiClient api) : Controller
 {
     [HttpGet, AllowAnonymous]
-    public IActionResult Login() => User.IsInRole(Tv1Roles.Admin) ? Redirect("/Admin/Dashboard") : View();
+    public IActionResult Login() => User.IsInRole(AppRoles.Admin) ? Redirect("/Admin/Dashboard") : View();
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(string username, string password)
     {
         if (!ModelState.IsValid) { TempData["Error"] = "Thông tin không hợp lệ."; return Redirect("/Admin"); }
-        var result = await api.LoginAsync(new LoginRequest(username, password, Tv1Roles.Admin));
+        var result = await api.LoginAsync(new LoginRequest(username, password, AppRoles.Admin));
         if (!result.Success) { TempData["Error"] = result.Error; return Redirect("/Admin"); }
         return Redirect("/Admin/Dashboard");
     }
-    [HttpPost, Authorize(Roles = Tv1Roles.Admin), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Roles = AppRoles.Admin), ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
         await api.SendAsync<object>(HttpMethod.Post, "api/auth/logout");

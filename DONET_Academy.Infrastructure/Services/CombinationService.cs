@@ -95,8 +95,8 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         if (ten.Length is < 2 or > 50) errors.Add("Tên tổ hợp phải từ 2 đến 50 ký tự.");
 
         var monIds = (request.MaMonHocs ?? []).Distinct().ToList();
-        if (monIds.Count != Tv2Rules.SoMonToHopTuTao || (request.MaMonHocs?.Count ?? 0) != Tv2Rules.SoMonToHopTuTao)
-            errors.Add($"Tổ hợp tự tạo phải gồm đúng {Tv2Rules.SoMonToHopTuTao} môn khác nhau.");
+        if (monIds.Count != AcademicRules.SoMonToHopTuTao || (request.MaMonHocs?.Count ?? 0) != AcademicRules.SoMonToHopTuTao)
+            errors.Add($"Tổ hợp tự tạo phải gồm đúng {AcademicRules.SoMonToHopTuTao} môn khác nhau.");
         else if (await db.MonHocs.CountAsync(m => monIds.Contains(m.MaMonHoc) && m.TrangThai, ct) != monIds.Count)
             errors.Add("Có môn học không tồn tại hoặc đã ngừng sử dụng.");
 
@@ -151,16 +151,16 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
             .Select(m => new SubjectDto(m.MaMonHoc, m.TenMonHoc, m.NhomMon, m.IconName))
             .ToListAsync(ct);
 
-        return new MyCombinationsPageDto(items, subjects, Tv2Rules.SoMonToHopTuTao, Tv2Rules.SoToHopTuTaoToiDa);
+        return new MyCombinationsPageDto(items, subjects, AcademicRules.SoMonToHopTuTao, AcademicRules.SoToHopTuTaoToiDa);
     }
 
-    public async Task<Tv2ServiceResult<CombinationDto>> SelectAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<CombinationDto>> SelectAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, CancellationToken ct = default)
     {
         if (!await Selectable(maNguoiDung).AnyAsync(t => t.MaToHopMon == maToHopMon, ct))
-            return Tv2ServiceResult<CombinationDto>.Fail("Tổ hợp không tồn tại hoặc bạn không có quyền chọn.", 404);
+            return ServiceResult<CombinationDto>.Fail("Tổ hợp không tồn tại hoặc bạn không có quyền chọn.", 404);
 
         if (await db.HocSinh_ToHops.AnyAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.MaToHopMon == maToHopMon, ct))
-            return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Bạn đã chọn tổ hợp này rồi.");
+            return ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Bạn đã chọn tổ hợp này rồi.");
 
         var coToHopChinh = await db.HocSinh_ToHops.AnyAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.LaToHopChinh, ct);
         db.HocSinh_ToHops.Add(new HocSinh_ToHop
@@ -178,18 +178,18 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         catch (DbUpdateException ex)
         {
             logger.LogWarning(ex, "Chọn tổ hợp #{ToHop} cho HS #{HocSinh} bị xung đột", maToHopMon, maHoSoHocSinh);
-            return Tv2ServiceResult<CombinationDto>.Fail("Dữ liệu vừa thay đổi, vui lòng tải lại trang và thử lại.", 409);
+            return ServiceResult<CombinationDto>.Fail("Dữ liệu vừa thay đổi, vui lòng tải lại trang và thử lại.", 409);
         }
 
-        return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã thêm tổ hợp vào danh sách của bạn.");
+        return ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã thêm tổ hợp vào danh sách của bạn.");
     }
 
-    public async Task<Tv2ServiceResult<bool>> UnselectAsync(int maHoSoHocSinh, int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> UnselectAsync(int maHoSoHocSinh, int maToHopMon, CancellationToken ct = default)
     {
         var row = await db.HocSinh_ToHops.FirstOrDefaultAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.MaToHopMon == maToHopMon, ct);
-        if (row == null) return Tv2ServiceResult<bool>.Fail("Bạn chưa chọn tổ hợp này.", 404);
+        if (row == null) return ServiceResult<bool>.Fail("Bạn chưa chọn tổ hợp này.", 404);
 
-        await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
+        await using var tx = await AcademicShared.BeginIfRelationalAsync(db, ct);
         var wasPrimary = row.LaToHopChinh;
         db.HocSinh_ToHops.Remove(row);
         await db.SaveChangesAsync(ct);
@@ -198,21 +198,21 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
             await EnsureSinglePrimaryAsync(maHoSoHocSinh, ct); // chuyển cờ chính sang tổ hợp chọn sớm nhất còn lại
 
         if (tx != null) await tx.CommitAsync(ct);
-        return Tv2ServiceResult<bool>.Ok(true, wasPrimary
+        return ServiceResult<bool>.Ok(true, wasPrimary
             ? "Đã bỏ chọn tổ hợp chính. Hệ thống tự chuyển tổ hợp chính sang tổ hợp còn lại (nếu có)."
             : "Đã bỏ chọn tổ hợp.");
     }
 
-    public async Task<Tv2ServiceResult<bool>> SetPrimaryAsync(int maHoSoHocSinh, int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SetPrimaryAsync(int maHoSoHocSinh, int maToHopMon, CancellationToken ct = default)
     {
         var rows = await db.HocSinh_ToHops.Where(x => x.MaHoSoHocSinh == maHoSoHocSinh).ToListAsync(ct);
         var target = rows.FirstOrDefault(x => x.MaToHopMon == maToHopMon);
-        if (target == null) return Tv2ServiceResult<bool>.Fail("Bạn cần chọn tổ hợp này trước khi đặt làm tổ hợp chính.", 404);
+        if (target == null) return ServiceResult<bool>.Fail("Bạn cần chọn tổ hợp này trước khi đặt làm tổ hợp chính.", 404);
         if (target.LaToHopChinh && rows.Count(r => r.LaToHopChinh) == 1)
-            return Tv2ServiceResult<bool>.Ok(true, "Đây đã là tổ hợp chính của bạn.");
+            return ServiceResult<bool>.Ok(true, "Đây đã là tổ hợp chính của bạn.");
 
         // 2 bước trong 1 transaction: gỡ cờ cũ trước, gắn cờ mới sau (tránh vi phạm filtered unique index).
-        await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
+        await using var tx = await AcademicShared.BeginIfRelationalAsync(db, ct);
         try
         {
             foreach (var r in rows.Where(r => r.LaToHopChinh)) r.LaToHopChinh = false;
@@ -225,20 +225,20 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         {
             if (tx != null) await tx.RollbackAsync(ct);
             logger.LogWarning(ex, "Đổi tổ hợp chính cho HS #{HocSinh} bị xung đột", maHoSoHocSinh);
-            return Tv2ServiceResult<bool>.Fail("Dữ liệu vừa thay đổi, vui lòng tải lại trang và thử lại.", 409);
+            return ServiceResult<bool>.Fail("Dữ liệu vừa thay đổi, vui lòng tải lại trang và thử lại.", 409);
         }
 
-        return Tv2ServiceResult<bool>.Ok(true, "Đã cập nhật tổ hợp chính.");
+        return ServiceResult<bool>.Ok(true, "Đã cập nhật tổ hợp chính.");
     }
 
-    public async Task<Tv2ServiceResult<CombinationDto>> CreateCustomAsync(int maHoSoHocSinh, int maNguoiDung, SaveCustomCombinationRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<CombinationDto>> CreateCustomAsync(int maHoSoHocSinh, int maNguoiDung, SaveCustomCombinationRequest request, CancellationToken ct = default)
     {
         var errors = new List<string>();
         await ValidateRequestAsync(maNguoiDung, null, request, errors, ct);
         var soDaTao = await db.ToHopMons.CountAsync(t => t.TrangThai && t.Loai == LoaiToHop.TuTao && t.MaNguoiTao == maNguoiDung, ct);
-        if (soDaTao >= Tv2Rules.SoToHopTuTaoToiDa)
-            errors.Add($"Bạn chỉ được tạo tối đa {Tv2Rules.SoToHopTuTaoToiDa} tổ hợp riêng.");
-        if (errors.Count > 0) return Tv2ServiceResult<CombinationDto>.Fail(string.Join(" ", errors));
+        if (soDaTao >= AcademicRules.SoToHopTuTaoToiDa)
+            errors.Add($"Bạn chỉ được tạo tối đa {AcademicRules.SoToHopTuTaoToiDa} tổ hợp riêng.");
+        if (errors.Count > 0) return ServiceResult<CombinationDto>.Fail(string.Join(" ", errors));
 
         var coToHopChinh = await db.HocSinh_ToHops.AnyAsync(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.LaToHopChinh, ct);
         var toHop = new ToHopMon
@@ -263,22 +263,22 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         catch (DbUpdateException ex)
         {
             logger.LogWarning(ex, "Tạo tổ hợp tự tạo cho người dùng #{User} thất bại", maNguoiDung);
-            return Tv2ServiceResult<CombinationDto>.Fail("Không thể lưu tổ hợp, vui lòng tải lại trang và thử lại.", 409);
+            return ServiceResult<CombinationDto>.Fail("Không thể lưu tổ hợp, vui lòng tải lại trang và thử lại.", 409);
         }
 
-        return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, toHop.MaToHopMon, ct), "Đã tạo tổ hợp riêng.", 201);
+        return ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, toHop.MaToHopMon, ct), "Đã tạo tổ hợp riêng.", 201);
     }
 
     /// <summary>Sửa tên/môn của tổ hợp tự tạo (bao gồm themMon/xoaMon của UML, luôn giữ đúng 3 môn).</summary>
-    public async Task<Tv2ServiceResult<CombinationDto>> UpdateCustomAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, SaveCustomCombinationRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<CombinationDto>> UpdateCustomAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, SaveCustomCombinationRequest request, CancellationToken ct = default)
     {
         var toHop = await FindOwnCustomAsync(maNguoiDung, maToHopMon, ct);
         if (toHop == null)
-            return Tv2ServiceResult<CombinationDto>.Fail(await NotOwnedMessageAsync(maToHopMon, "sửa", ct), 404);
+            return ServiceResult<CombinationDto>.Fail(await NotOwnedMessageAsync(maToHopMon, "sửa", ct), 404);
 
         var errors = new List<string>();
         await ValidateRequestAsync(maNguoiDung, maToHopMon, request, errors, ct);
-        if (errors.Count > 0) return Tv2ServiceResult<CombinationDto>.Fail(string.Join(" ", errors));
+        if (errors.Count > 0) return ServiceResult<CombinationDto>.Fail(string.Join(" ", errors));
 
         toHop.TenToHop = request.TenToHop.Trim();
         toHop.MoTa = string.IsNullOrWhiteSpace(request.MoTa) ? null : request.MoTa.Trim();
@@ -297,7 +297,7 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         }
 
         await db.SaveChangesAsync(ct);
-        return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã cập nhật tổ hợp.");
+        return ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã cập nhật tổ hợp.");
     }
 
     /// <summary>
@@ -313,13 +313,13 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
             : "Không tìm thấy tổ hợp (có thể đã bị xóa trước đó).";
     }
 
-    public async Task<Tv2ServiceResult<bool>> DeleteCustomAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteCustomAsync(int maHoSoHocSinh, int maNguoiDung, int maToHopMon, CancellationToken ct = default)
     {
         var toHop = await FindOwnCustomAsync(maNguoiDung, maToHopMon, ct);
         if (toHop == null)
-            return Tv2ServiceResult<bool>.Fail(await NotOwnedMessageAsync(maToHopMon, "xóa", ct), 404);
+            return ServiceResult<bool>.Fail(await NotOwnedMessageAsync(maToHopMon, "xóa", ct), 404);
 
-        await using var tx = await Tv2Shared.BeginIfRelationalAsync(db, ct);
+        await using var tx = await AcademicShared.BeginIfRelationalAsync(db, ct);
         var selections = await db.HocSinh_ToHops.Where(x => x.MaToHopMon == maToHopMon).ToListAsync(ct);
         var wasPrimary = selections.Any(x => x.MaHoSoHocSinh == maHoSoHocSinh && x.LaToHopChinh);
 
@@ -330,6 +330,6 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
         if (wasPrimary) await EnsureSinglePrimaryAsync(maHoSoHocSinh, ct);
         if (tx != null) await tx.CommitAsync(ct);
 
-        return Tv2ServiceResult<bool>.Ok(true, "Đã xóa tổ hợp riêng.");
+        return ServiceResult<bool>.Ok(true, "Đã xóa tổ hợp riêng.");
     }
 }

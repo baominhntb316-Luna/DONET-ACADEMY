@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DONET_Academy.Backend.Controllers;
 
-[ApiController, Route("api/admin"), Authorize(Roles = Tv1Roles.Admin)]
+[ApiController, Route("api/admin"), Authorize(Roles = AppRoles.Admin)]
 public sealed class AdminIdentityController(
     ApplicationDbContext db,
     ICurrentUserService current,
@@ -134,8 +134,8 @@ public sealed class AdminIdentityController(
                 .Select(x => x.Role).OfType<string>().Distinct().ToArray();
             var legacy = domainRoles.Where(x => x.MaTaiKhoan == account.MaTaiKhoan).Select(x => x.Role).Distinct().ToArray();
             var roles = actual.Length > 0 ? actual : legacy;
-            var role = roles.Contains(Tv1Roles.Admin) ? Tv1Roles.Admin :
-                roles.FirstOrDefault(r => r is Tv1Roles.Student or Tv1Roles.Teacher) ?? roles.FirstOrDefault() ?? "";
+            var role = roles.Contains(AppRoles.Admin) ? AppRoles.Admin :
+                roles.FirstOrDefault(r => r is AppRoles.Student or AppRoles.Teacher) ?? roles.FirstOrDefault() ?? "";
             return new AdminUserDto(account.MaTaiKhoan, person?.HoTen ?? account.TenDangNhap, account.Email, role, account.TrangThai, account.LyDoKhoa, roles, person == null ? null : emailStates.GetValueOrDefault(person.MaNguoiDung));
         }).ToList());
     }
@@ -146,12 +146,12 @@ public sealed class AdminIdentityController(
         if (account == null) return NotFound();
         if (await (from link in db.TaiKhoan_VaiTros
                    join role in db.VaiTros on link.MaVaiTro equals role.MaVaiTro
-                   where link.MaTaiKhoan == id && role.TenVaiTro == Tv1Roles.Admin
+                   where link.MaTaiKhoan == id && role.TenVaiTro == AppRoles.Admin
                    select link).AnyAsync(ct)) return Conflict("Không khóa tài khoản quản trị tại đây.");
         if (request.Locked && string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("Cần lý do khóa.");
         var person = await db.NguoiDungs.SingleOrDefaultAsync(x => x.MaTaiKhoan == id, ct);
         var user = person == null ? null : await db.Users.SingleOrDefaultAsync(x => x.MaNguoiDung == person.MaNguoiDung, ct);
-        if (user != null && await users.IsInRoleAsync(user, Tv1Roles.Admin)) return Conflict("Không khóa tài khoản quản trị tại đây.");
+        if (user != null && await users.IsInRoleAsync(user, AppRoles.Admin)) return Conflict("Không khóa tài khoản quản trị tại đây.");
 
         var teacherProfile = request.Locked && person != null
             ? await db.HoSoGiaoViens.SingleOrDefaultAsync(x => x.MaNguoiDung == person.MaNguoiDung, ct)
@@ -193,7 +193,7 @@ public sealed class AdminIdentityController(
         return NoContent();
     }
     private IQueryable<HoSoGiaoVien> TeachersWithRole() => db.HoSoGiaoViens.Where(teacher =>
-        db.TaiKhoan_VaiTros.Any(link => link.MaTaiKhoan == teacher.NguoiDung!.MaTaiKhoan && link.VaiTro!.TenVaiTro == Tv1Roles.Teacher));
+        db.TaiKhoan_VaiTros.Any(link => link.MaTaiKhoan == teacher.NguoiDung!.MaTaiKhoan && link.VaiTro!.TenVaiTro == AppRoles.Teacher));
 
     [HttpGet("teachers")]
     public async Task<IActionResult> Teachers() => Ok(await TeachersWithRole().Include(x => x.GiaoVien_MonHocs).ThenInclude(x => x.MonHoc)

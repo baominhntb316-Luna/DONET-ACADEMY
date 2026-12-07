@@ -26,7 +26,7 @@
                                 <button class="btn-outline-donet py-1 px-3 small text-nowrap">Lưu mô tả</button>
                             </div>
                         </form>
-                        @if (role.Name is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin))
+                        @if (role.Name is not (AppRoles.Student or AppRoles.Teacher or AppRoles.Admin))
                         {
                             <form asp-action="DeleteRole" method="post" class="mt-2">
                                 <input type="hidden" name="name" value="@role.Name" />

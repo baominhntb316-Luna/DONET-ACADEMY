@@ -10,7 +10,7 @@ namespace DONET_Academy.Web.Areas.Student.Controllers;
 /// TV2 — Khóa học tri thức (Frontend BFF): danh sách, chi tiết, mua khóa học, vào học & đánh dấu hoàn thành.
 /// Mọi kiểm tra quyền/giá/số dư nằm ở Backend; giao diện chỉ hiển thị.
 /// </summary>
-[Area("Student"), Authorize(Roles = Tv1Roles.Student)]
+[Area("Student"), Authorize(Roles = AppRoles.Student)]
 public sealed class CoursesController(BackendApiClient api) : Controller
 {
     public async Task<IActionResult> Index(int? monHocId, int? khoiLopId, bool mine = false, bool fav = false, int? toHopId = null, string? q = null, string? sort = null)
@@ -78,7 +78,7 @@ public sealed class CoursesController(BackendApiClient api) : Controller
         return View(res.Value);
     }
 
-    /// <summary>AJAX (tv2-courses.js): đánh dấu hoàn thành bài học, trả JSON tiến độ khóa học.</summary>
+    /// <summary>AJAX (courses.js): đánh dấu hoàn thành bài học, trả JSON tiến độ khóa học.</summary>
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Complete(int id, [FromBody] CompleteLessonRequest? request)
     {

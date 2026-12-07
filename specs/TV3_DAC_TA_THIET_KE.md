@@ -120,7 +120,7 @@ TV3 phụ trách 12 entity gốc. Các cấu trúc bổ sung dưới đây là �
 **Nâng cấp dữ liệu cũ.** Rà cặp khóa bị trùng và tham chiếu mồ côi trước khi tạo unique index. Bổ sung trường mới cho phép null trước, ánh xạ bài nộp/đề cũ khi đủ dữ liệu, rồi siết ràng buộc cho dữ liệu mới. Đề cũ chưa xác nhận đáp án phải qua rà soát trước khi cho mở lượt. Kết quả demo thiếu chi tiết cần gắn nhãn lịch sử thiếu dữ liệu. Chạy thử migration trên bản sao SQL Server, ghi rõ cách khôi phục trước khi áp dụng cho DB nhóm.
 ## 6. Hợp đồng API đề xuất
 
-Các đường dẫn dưới đây dùng tiền tố `/api/tv3`. Backend suy ra người thao tác từ phiên TV1. Trường ID trong URL chọn tài nguyên, quyền truy cập được kiểm tra lại theo mục 2.
+Các đường dẫn dưới đây dùng tiền tố `/api/examination`. Backend suy ra người thao tác từ phiên TV1. Trường ID trong URL chọn tài nguyên, quyền truy cập được kiểm tra lại theo mục 2.
 
 | Phương thức và tài nguyên | Dữ liệu chính | Kết quả |
 |---|---|---|
@@ -138,7 +138,7 @@ Các đường dẫn dưới đây dùng tiền tố `/api/tv3`. Backend suy ra 
 **Ví dụ nộp đề mẫu.** Lượt 501 gồm câu 11, 12, 13 có trọng số 4, 3, 3. HS chọn đúng ở câu 11 và 13, để trống câu 12.
 
 ```http
-POST /api/tv3/attempts/501/submit
+POST /api/examination/attempts/501/submit
 Content-Type: application/json
 
 {"answers":[{"questionId":11,"optionId":112},{"questionId":13,"optionId":131}]}
@@ -192,4 +192,4 @@ Chuẩn bị một môn Toán, hai GV, hai HS và một Admin. Dùng một HS c�
 | Ngày nhiệm vụ và nhận thưởng | Dùng ngày Việt Nam, cho nhận bù nhiệm vụ đã hoàn thành. Thi lại cùng đề chỉ tính một lần/ngày. |
 | Schema và tương thích | Giữ khóa kỹ thuật và bổ sung unique theo cặp, bảng phiên bản đề, người nhận và nguồn tiến độ. Nếu báo cáo yêu cầu khóa chính kép đúng nguyên dạng, thống nhất lại ERD trước migration. |
 
-**Tài liệu đối chiếu** · [Phân công nhóm tại mốc main](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/21ae1ee/phan_cong_plan.md) · [Contract tích hợp TV1](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/0ba69b6/docs/TV1_INTEGRATION.md) · [Entity khảo thí](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/0ba69b6/DONET_Academy.Core/Entities/ExaminationEntities.cs) · Biên bản chức năng nhóm 11 và TV3_WORKFLOW_VA_DAC_TA.md do TV3 cung cấp.
+**Tài liệu đối chiếu** · [Phân công nhóm tại mốc main](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/21ae1ee/phan_cong_plan.md) · [Contract tích hợp TV1](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/0ba69b6/docs/IDENTITY_INTEGRATION.md) · [Entity khảo thí](https://github.com/baominhntb316-Luna/DONET-ACADEMY/blob/0ba69b6/DONET_Academy.Core/Entities/ExaminationEntities.cs) · Biên bản chức năng nhóm 11 và TV3_WORKFLOW_VA_DAC_TA.md do TV3 cung cấp.

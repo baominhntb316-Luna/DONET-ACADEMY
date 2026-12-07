@@ -41,7 +41,7 @@ public sealed class CommunityService(
         if (maTaiKhoan.HasValue && await (
                 from link in db.TaiKhoan_VaiTros.AsNoTracking()
                 join role in db.VaiTros.AsNoTracking() on link.MaVaiTro equals role.MaVaiTro
-                where link.MaTaiKhoan == maTaiKhoan.Value && role.TenVaiTro == Tv1Roles.Admin
+                where link.MaTaiKhoan == maTaiKhoan.Value && role.TenVaiTro == AppRoles.Admin
                 select link).AnyAsync(ct))
         {
             return true;
@@ -51,7 +51,7 @@ public sealed class CommunityService(
             from user in db.Users.AsNoTracking()
             join link in db.UserRoles.AsNoTracking() on user.Id equals link.UserId
             join role in db.Roles.AsNoTracking() on link.RoleId equals role.Id
-            where user.MaNguoiDung == maNguoiDung && role.Name == Tv1Roles.Admin
+            where user.MaNguoiDung == maNguoiDung && role.Name == AppRoles.Admin
             select link).AnyAsync(ct);
     }
 
@@ -121,10 +121,10 @@ public sealed class CommunityService(
         return new PagedResult<PostListItemDto>(items, total, page, pageSize);
     }
 
-    public Task<Tv4ServiceResult<PostDetailDto>> GetPostDetailAsync(int? currentUserId, int maBaiDang, CancellationToken ct = default)
+    public Task<ServiceResult<PostDetailDto>> GetPostDetailAsync(int? currentUserId, int maBaiDang, CancellationToken ct = default)
         => GetPostDetailInternalAsync(currentUserId, maBaiDang, incrementViews: true, ct);
 
-    private async Task<Tv4ServiceResult<PostDetailDto>> GetPostDetailInternalAsync(int? currentUserId, int maBaiDang, bool incrementViews, CancellationToken ct)
+    private async Task<ServiceResult<PostDetailDto>> GetPostDetailInternalAsync(int? currentUserId, int maBaiDang, bool incrementViews, CancellationToken ct)
     {
         var post = await db.BaiDangs
             .Include(b => b.NguoiDung)
@@ -133,7 +133,7 @@ public sealed class CommunityService(
             .FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
 
         if (post == null)
-            return Tv4ServiceResult<PostDetailDto>.Fail("Bài đăng không tồn tại hoặc đã bị ẩn.", 404);
+            return ServiceResult<PostDetailDto>.Fail("Bài đăng không tồn tại hoặc đã bị ẩn.", 404);
 
         if (incrementViews)
         {
@@ -159,7 +159,7 @@ public sealed class CommunityService(
                 currentUserId.HasValue && c.MaNguoiDung == currentUserId.Value))
             .ToList();
 
-        return Tv4ServiceResult<PostDetailDto>.Ok(new PostDetailDto(
+        return ServiceResult<PostDetailDto>.Ok(new PostDetailDto(
             post.MaBaiDang,
             post.MaNguoiDung,
             post.NguoiDung?.HoTen ?? "Thành viên DONET",
@@ -173,18 +173,18 @@ public sealed class CommunityService(
             comments));
     }
 
-    public async Task<Tv4ServiceResult<PostListItemDto>> CreatePostAsync(int maNguoiDung, CreatePostRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<PostListItemDto>> CreatePostAsync(int maNguoiDung, CreatePostRequest request, CancellationToken ct = default)
     {
         var tieuDe = (request.TieuDe ?? string.Empty).Trim();
         var noiDung = (request.NoiDung ?? string.Empty).Trim();
         if (tieuDe.Length < 5)
-            return Tv4ServiceResult<PostListItemDto>.Fail("Tiêu đề bài viết phải có ít nhất 5 ký tự (không tính khoảng trắng).", 400);
+            return ServiceResult<PostListItemDto>.Fail("Tiêu đề bài viết phải có ít nhất 5 ký tự (không tính khoảng trắng).", 400);
         if (noiDung.Length < 10)
-            return Tv4ServiceResult<PostListItemDto>.Fail("Nội dung bài viết phải có ít nhất 10 ký tự (không tính khoảng trắng).", 400);
+            return ServiceResult<PostListItemDto>.Fail("Nội dung bài viết phải có ít nhất 10 ký tự (không tính khoảng trắng).", 400);
 
         var author = await db.NguoiDungs.AsNoTracking().FirstOrDefaultAsync(n => n.MaNguoiDung == maNguoiDung, ct);
         if (author == null)
-            return Tv4ServiceResult<PostListItemDto>.Fail("Không tìm thấy thông tin người dùng.", 404);
+            return ServiceResult<PostListItemDto>.Fail("Không tìm thấy thông tin người dùng.", 404);
 
         var post = new BaiDang
         {
@@ -200,7 +200,7 @@ public sealed class CommunityService(
         db.BaiDangs.Add(post);
         await db.SaveChangesAsync(ct);
 
-        return Tv4ServiceResult<PostListItemDto>.Ok(
+        return ServiceResult<PostListItemDto>.Ok(
             new PostListItemDto(
                 post.MaBaiDang,
                 post.MaNguoiDung,
@@ -213,20 +213,20 @@ public sealed class CommunityService(
             201);
     }
 
-    public async Task<Tv4ServiceResult<PostDetailDto>> UpdatePostAsync(int maNguoiDung, bool isAdmin, int maBaiDang, UpdatePostRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<PostDetailDto>> UpdatePostAsync(int maNguoiDung, bool isAdmin, int maBaiDang, UpdatePostRequest request, CancellationToken ct = default)
     {
         var tieuDe = (request.TieuDe ?? string.Empty).Trim();
         var noiDung = (request.NoiDung ?? string.Empty).Trim();
         if (tieuDe.Length < 5)
-            return Tv4ServiceResult<PostDetailDto>.Fail("Tiêu đề bài viết phải có ít nhất 5 ký tự (không tính khoảng trắng).", 400);
+            return ServiceResult<PostDetailDto>.Fail("Tiêu đề bài viết phải có ít nhất 5 ký tự (không tính khoảng trắng).", 400);
         if (noiDung.Length < 10)
-            return Tv4ServiceResult<PostDetailDto>.Fail("Nội dung bài viết phải có ít nhất 10 ký tự (không tính khoảng trắng).", 400);
+            return ServiceResult<PostDetailDto>.Fail("Nội dung bài viết phải có ít nhất 10 ký tự (không tính khoảng trắng).", 400);
 
         var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
         if (post == null)
-            return Tv4ServiceResult<PostDetailDto>.Fail("Không tìm thấy bài viết.", 404);
+            return ServiceResult<PostDetailDto>.Fail("Không tìm thấy bài viết.", 404);
         if (post.MaNguoiDung != maNguoiDung && !isAdmin)
-            return Tv4ServiceResult<PostDetailDto>.Fail("Bạn không có quyền chỉnh sửa bài viết này.", 403);
+            return ServiceResult<PostDetailDto>.Fail("Bạn không có quyền chỉnh sửa bài viết này.", 403);
 
         post.TieuDe = tieuDe;
         post.NoiDung = noiDung;
@@ -235,33 +235,33 @@ public sealed class CommunityService(
         return await GetPostDetailInternalAsync(maNguoiDung, maBaiDang, incrementViews: false, ct);
     }
 
-    public async Task<Tv4ServiceResult<bool>> SoftDeletePostAsync(int maNguoiDung, bool isAdmin, int maBaiDang, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SoftDeletePostAsync(int maNguoiDung, bool isAdmin, int maBaiDang, CancellationToken ct = default)
     {
         var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
         if (post == null)
-            return Tv4ServiceResult<bool>.Fail("Không tìm thấy bài viết.", 404);
+            return ServiceResult<bool>.Fail("Không tìm thấy bài viết.", 404);
         if (post.MaNguoiDung != maNguoiDung && !isAdmin)
-            return Tv4ServiceResult<bool>.Fail("Bạn không có quyền xóa bài viết này.", 403);
+            return ServiceResult<bool>.Fail("Bạn không có quyền xóa bài viết này.", 403);
 
         post.DaXoaAn = true;
         post.TrangThai = false;
         await db.SaveChangesAsync(ct);
-        return Tv4ServiceResult<bool>.Ok(true, "Đã xóa ẩn bài viết thành công.");
+        return ServiceResult<bool>.Ok(true, "Đã xóa ẩn bài viết thành công.");
     }
 
-    public async Task<Tv4ServiceResult<CommentDto>> AddCommentAsync(int maNguoiDung, int maBaiDang, CreateCommentRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<CommentDto>> AddCommentAsync(int maNguoiDung, int maBaiDang, CreateCommentRequest request, CancellationToken ct = default)
     {
         var noiDung = (request.NoiDung ?? string.Empty).Trim();
         if (noiDung.Length < 2)
-            return Tv4ServiceResult<CommentDto>.Fail("Nội dung bình luận tối thiểu 2 ký tự (không tính khoảng trắng).", 400);
+            return ServiceResult<CommentDto>.Fail("Nội dung bình luận tối thiểu 2 ký tự (không tính khoảng trắng).", 400);
 
         var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
         if (post == null)
-            return Tv4ServiceResult<CommentDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
+            return ServiceResult<CommentDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
 
         var author = await db.NguoiDungs.AsNoTracking().FirstOrDefaultAsync(n => n.MaNguoiDung == maNguoiDung, ct);
         if (author == null)
-            return Tv4ServiceResult<CommentDto>.Fail("Không tìm thấy người dùng.", 404);
+            return ServiceResult<CommentDto>.Fail("Không tìm thấy người dùng.", 404);
 
         var comment = new BinhLuan
         {
@@ -282,29 +282,29 @@ public sealed class CommunityService(
                 $"/Student/Community/Details/{maBaiDang}");
         }
 
-        return Tv4ServiceResult<CommentDto>.Ok(
+        return ServiceResult<CommentDto>.Ok(
             new CommentDto(comment.MaBinhLuan, comment.MaBaiDang, comment.MaNguoiDung, author.HoTen, comment.NoiDung, EnsureUtc(comment.NgayBinhLuan), true),
             "Đã đăng bình luận.",
             201);
     }
 
-    public async Task<Tv4ServiceResult<bool>> SoftDeleteCommentAsync(int maNguoiDung, bool isAdmin, int maBinhLuan, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> SoftDeleteCommentAsync(int maNguoiDung, bool isAdmin, int maBinhLuan, CancellationToken ct = default)
     {
         var comment = await db.BinhLuans.FirstOrDefaultAsync(c => c.MaBinhLuan == maBinhLuan && !c.DaXoaAn, ct);
         if (comment == null)
-            return Tv4ServiceResult<bool>.Fail("Không tìm thấy bình luận.", 404);
+            return ServiceResult<bool>.Fail("Không tìm thấy bình luận.", 404);
         if (comment.MaNguoiDung != maNguoiDung && !isAdmin)
-            return Tv4ServiceResult<bool>.Fail("Bạn không có quyền xóa bình luận này.", 403);
+            return ServiceResult<bool>.Fail("Bạn không có quyền xóa bình luận này.", 403);
 
         comment.DaXoaAn = true;
         await db.SaveChangesAsync(ct);
-        return Tv4ServiceResult<bool>.Ok(true, "Đã xóa ẩn bình luận.");
+        return ServiceResult<bool>.Ok(true, "Đã xóa ẩn bình luận.");
     }
 
-    public async Task<Tv4ServiceResult<VoteResultDto>> ToggleVoteAsync(int maNguoiDung, int maBaiDang, VoteRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<VoteResultDto>> ToggleVoteAsync(int maNguoiDung, int maBaiDang, VoteRequest request, CancellationToken ct = default)
     {
         if (request.DiemVote != 1 && request.DiemVote != -1)
-            return Tv4ServiceResult<VoteResultDto>.Fail("Giá trị vote phải là +1 hoặc -1.", 400);
+            return ServiceResult<VoteResultDto>.Fail("Giá trị vote phải là +1 hoặc -1.", 400);
 
         var postLock = _postVoteLocks.GetOrAdd(maBaiDang, _ => new SemaphoreSlim(1, 1));
         await postLock.WaitAsync(ct);
@@ -316,7 +316,7 @@ public sealed class CommunityService(
 
             var post = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == maBaiDang && !b.DaXoaAn && b.TrangThai, ct);
             if (post == null)
-                return Tv4ServiceResult<VoteResultDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
+                return ServiceResult<VoteResultDto>.Fail("Bài viết không tồn tại hoặc đã bị ẩn.", 404);
 
             var existing = await db.Votes.FindAsync([maBaiDang, maNguoiDung], ct);
             int finalUserVote;
@@ -347,7 +347,7 @@ public sealed class CommunityService(
             if (tx != null)
                 await tx.CommitAsync(ct);
 
-            return Tv4ServiceResult<VoteResultDto>.Ok(new VoteResultDto(maBaiDang, post.DiemVote, finalUserVote), "Đã cập nhật bình chọn.");
+            return ServiceResult<VoteResultDto>.Ok(new VoteResultDto(maBaiDang, post.DiemVote, finalUserVote), "Đã cập nhật bình chọn.");
         }
         finally
         {
@@ -355,14 +355,14 @@ public sealed class CommunityService(
         }
     }
 
-    public async Task<Tv4ServiceResult<ReportDto>> CreateReportAsync(int maNguoiDung, CreateReportRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<ReportDto>> CreateReportAsync(int maNguoiDung, CreateReportRequest request, CancellationToken ct = default)
     {
         var loai = (request.LoaiDoiTuong ?? string.Empty).Trim();
         var lyDo = (request.LyDo ?? string.Empty).Trim();
         if (loai is not ("BaiDang" or "BinhLuan" or "NguoiDung"))
-            return Tv4ServiceResult<ReportDto>.Fail("Loại đối tượng báo cáo không hợp lệ (chỉ nhận BaiDang, BinhLuan hoặc NguoiDung).", 400);
+            return ServiceResult<ReportDto>.Fail("Loại đối tượng báo cáo không hợp lệ (chỉ nhận BaiDang, BinhLuan hoặc NguoiDung).", 400);
         if (lyDo.Length < 5)
-            return Tv4ServiceResult<ReportDto>.Fail("Vui lòng mô tả lý do báo cáo tối thiểu 5 ký tự.", 400);
+            return ServiceResult<ReportDto>.Fail("Vui lòng mô tả lý do báo cáo tối thiểu 5 ký tự.", 400);
 
         string? excerpt = null;
         int targetOwnerId = 0;
@@ -372,7 +372,7 @@ public sealed class CommunityService(
             var post = await db.BaiDangs.AsNoTracking()
                 .FirstOrDefaultAsync(b => b.MaBaiDang == request.MaDoiTuong && !b.DaXoaAn && b.TrangThai, ct);
             if (post == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Bài viết được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
+                return ServiceResult<ReportDto>.Fail("Bài viết được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
             excerpt = post.TieuDe;
             targetOwnerId = post.MaNguoiDung;
         }
@@ -381,7 +381,7 @@ public sealed class CommunityService(
             var comment = await db.BinhLuans.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.MaBinhLuan == request.MaDoiTuong && !c.DaXoaAn, ct);
             if (comment == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Bình luận được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
+                return ServiceResult<ReportDto>.Fail("Bình luận được báo cáo không tồn tại hoặc đã bị ẩn.", 404);
             excerpt = Truncate(comment.NoiDung, 120);
             targetOwnerId = comment.MaNguoiDung;
         }
@@ -390,15 +390,15 @@ public sealed class CommunityService(
             var targetUser = await db.NguoiDungs.AsNoTracking()
                 .FirstOrDefaultAsync(n => n.MaNguoiDung == request.MaDoiTuong, ct);
             if (targetUser == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Người dùng được báo cáo không tồn tại.", 404);
+                return ServiceResult<ReportDto>.Fail("Người dùng được báo cáo không tồn tại.", 404);
             if (targetUser.MaNguoiDung != maNguoiDung && await IsAdminUserAsync(targetUser.MaNguoiDung, targetUser.MaTaiKhoan, ct))
-                return Tv4ServiceResult<ReportDto>.Fail("Không thể báo cáo tài khoản Quản trị viên.", 400);
+                return ServiceResult<ReportDto>.Fail("Không thể báo cáo tài khoản Quản trị viên.", 400);
             excerpt = targetUser.HoTen;
             targetOwnerId = targetUser.MaNguoiDung;
         }
 
         if (targetOwnerId == maNguoiDung)
-            return Tv4ServiceResult<ReportDto>.Fail("Bạn không thể tự báo cáo nội dung hoặc tài khoản của chính mình.", 400);
+            return ServiceResult<ReportDto>.Fail("Bạn không thể tự báo cáo nội dung hoặc tài khoản của chính mình.", 400);
 
         var existingStatuses = await db.BaoCaoViPhams.AsNoTracking()
             .Where(r => r.MaNguoiDungBaoCao == maNguoiDung &&
@@ -409,9 +409,9 @@ public sealed class CommunityService(
             .ToListAsync(ct);
 
         if (existingStatuses.Contains(TrangThaiBaoCao.ChoXuLy))
-            return Tv4ServiceResult<ReportDto>.Fail("Bạn đã gửi báo cáo cho nội dung này và đang chờ Admin xử lý.", 409);
+            return ServiceResult<ReportDto>.Fail("Bạn đã gửi báo cáo cho nội dung này và đang chờ Admin xử lý.", 409);
         if (existingStatuses.Contains(TrangThaiBaoCao.DaXuLy))
-            return Tv4ServiceResult<ReportDto>.Fail("Báo cáo của bạn đối với đối tượng này đã được xử lý trước đó.", 409);
+            return ServiceResult<ReportDto>.Fail("Báo cáo của bạn đối với đối tượng này đã được xử lý trước đó.", 409);
 
         var report = new BaoCaoViPham
         {
@@ -431,7 +431,7 @@ public sealed class CommunityService(
             .Select(n => n.HoTen)
             .FirstOrDefaultAsync(ct) ?? "Thành viên";
 
-        return Tv4ServiceResult<ReportDto>.Ok(
+        return ServiceResult<ReportDto>.Ok(
             new ReportDto(report.MaBaoCao, reporterName, report.LoaiDoiTuong, report.MaDoiTuong, excerpt, report.LyDo, report.TrangThai.ToString(), report.GhiChuXuLy, EnsureUtc(report.NgayTao)),
             "Cảm ơn bạn! Báo cáo vi phạm đã được gửi tới Tổ kiểm duyệt DONET.",
             201);
@@ -498,18 +498,18 @@ public sealed class CommunityService(
         }).ToList();
     }
 
-    public async Task<Tv4ServiceResult<ReportDto>> ResolveReportAsync(int adminUserId, int maBaoCao, ResolveReportRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<ReportDto>> ResolveReportAsync(int adminUserId, int maBaoCao, ResolveReportRequest request, CancellationToken ct = default)
     {
         var report = await db.BaoCaoViPhams
             .Include(r => r.NguoiDungBaoCao)
             .FirstOrDefaultAsync(r => r.MaBaoCao == maBaoCao, ct);
 
         if (report == null)
-            return Tv4ServiceResult<ReportDto>.Fail("Không tìm thấy báo cáo vi phạm.", 404);
+            return ServiceResult<ReportDto>.Fail("Không tìm thấy báo cáo vi phạm.", 404);
         if (report.TrangThai != TrangThaiBaoCao.ChoXuLy)
-            return Tv4ServiceResult<ReportDto>.Fail("Báo cáo này đã được xử lý trước đó.", 409);
+            return ServiceResult<ReportDto>.Fail("Báo cáo này đã được xử lý trước đó.", 409);
         if (report.LoaiDoiTuong is not ("BaiDang" or "BinhLuan" or "NguoiDung"))
-            return Tv4ServiceResult<ReportDto>.Fail("Loại đối tượng báo cáo không hợp lệ.", 400);
+            return ServiceResult<ReportDto>.Fail("Loại đối tượng báo cáo không hợp lệ.", 400);
 
         var note = string.IsNullOrWhiteSpace(request.GhiChuXuLy) ? null : request.GhiChuXuLy.Trim();
         string? excerpt = null;
@@ -522,7 +522,7 @@ public sealed class CommunityService(
         {
             targetPost = await db.BaiDangs.FirstOrDefaultAsync(b => b.MaBaiDang == report.MaDoiTuong, ct);
             if (targetPost == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Bài viết bị báo cáo không tồn tại.", 404);
+                return ServiceResult<ReportDto>.Fail("Bài viết bị báo cáo không tồn tại.", 404);
 
             excerpt = targetPost.TieuDe;
             targetAuthorId = targetPost.MaNguoiDung;
@@ -531,7 +531,7 @@ public sealed class CommunityService(
         {
             targetComment = await db.BinhLuans.FirstOrDefaultAsync(c => c.MaBinhLuan == report.MaDoiTuong, ct);
             if (targetComment == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Bình luận bị báo cáo không tồn tại.", 404);
+                return ServiceResult<ReportDto>.Fail("Bình luận bị báo cáo không tồn tại.", 404);
 
             excerpt = Truncate(targetComment.NoiDung, 100);
             targetAuthorId = targetComment.MaNguoiDung;
@@ -544,13 +544,13 @@ public sealed class CommunityService(
                 .Include(n => n.HoSoHocSinh)
                 .FirstOrDefaultAsync(n => n.MaNguoiDung == report.MaDoiTuong, ct);
             if (targetUser == null)
-                return Tv4ServiceResult<ReportDto>.Fail("Người dùng bị báo cáo không tồn tại.", 404);
+                return ServiceResult<ReportDto>.Fail("Người dùng bị báo cáo không tồn tại.", 404);
 
             excerpt = targetUser.HoTen + (targetUser.TaiKhoan != null && !targetUser.TaiKhoan.TrangThai ? " [Đã khóa]" : "");
             targetAuthorId = targetUser.MaNguoiDung;
 
             if (request.HideContent && await IsAdminUserAsync(targetUser.MaNguoiDung, targetUser.MaTaiKhoan, ct))
-                return Tv4ServiceResult<ReportDto>.Fail("Không thể khóa tài khoản quản trị.", 400);
+                return ServiceResult<ReportDto>.Fail("Không thể khóa tài khoản quản trị.", 400);
         }
 
         var affectedStudentRefunds = new List<(int StudentUserId, int MaDatLich, decimal GiaTien)>();
@@ -771,7 +771,7 @@ public sealed class CommunityService(
             {
                 if (tx != null) await tx.RollbackAsync(ct);
                 logger.LogError(ex, "Lỗi xử lý báo cáo vi phạm #{ReportId}", maBaoCao);
-                return Tv4ServiceResult<ReportDto>.Fail("Không thể xử lý báo cáo vi phạm lúc này.", 500);
+                return ServiceResult<ReportDto>.Fail("Không thể xử lý báo cáo vi phạm lúc này.", 500);
             }
         }
         finally
@@ -829,7 +829,7 @@ public sealed class CommunityService(
                 targetLink);
         }
 
-        return Tv4ServiceResult<ReportDto>.Ok(
+        return ServiceResult<ReportDto>.Ok(
             new ReportDto(
                 report.MaBaoCao,
                 report.NguoiDungBaoCao?.HoTen ?? "Thành viên",
@@ -845,7 +845,7 @@ public sealed class CommunityService(
                 : "Đã bỏ qua báo cáo.");
     }
 
-    private async Task<(bool Success, bool Refunded, Tv4ServiceResult<ReportDto>? ErrorResult)> CancelAndRefundBookingForBanAsync(
+    private async Task<(bool Success, bool Refunded, ServiceResult<ReportDto>? ErrorResult)> CancelAndRefundBookingForBanAsync(
         DatLich booking,
         int adminUserId,
         DateTime now,
@@ -932,7 +932,7 @@ public sealed class CommunityService(
                     await db.SaveChangesAsync(ct);
                 }
 
-                return (false, false, Tv4ServiceResult<ReportDto>.Fail(
+                return (false, false, ServiceResult<ReportDto>.Fail(
                     $"Không thể hoàn tiền cho lịch học #{booking.MaDatLich}: {refundRes.Message}",
                     409));
             }

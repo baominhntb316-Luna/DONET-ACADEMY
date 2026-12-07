@@ -1,7 +1,7 @@
 @model DONET_Academy.Core.Contracts.PagedResult<DONET_Academy.Core.Contracts.PostListItemDto>
 @{
     ViewData["Title"] = "Diễn Đàn Cộng Đồng Học Tập DONET";
-    var isAdmin = User.IsInRole(DONET_Academy.Core.Contracts.Tv1Roles.Admin);
+    var isAdmin = User.IsInRole(DONET_Academy.Core.Contracts.AppRoles.Admin);
     if (isAdmin) Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     string? search = ViewBag.FilterSearch as string;
     string sort = ViewBag.FilterSort as string ?? "newest";
@@ -207,5 +207,5 @@
 }
 
 @section Scripts {
-    <script src="~/js/modules/tv4-community.js" asp-append-version="true"></script>
+    <script src="~/js/modules/community.js" asp-append-version="true"></script>
 }

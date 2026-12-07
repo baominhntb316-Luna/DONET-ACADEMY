@@ -95,7 +95,7 @@
             @if (mine) { <input type="hidden" name="mine" value="true" /> }
             @if (fav) { <input type="hidden" name="fav" value="true" /> }
             @if (toHop.HasValue) { <input type="hidden" name="toHopId" value="@toHop" /> }
-            <input type="search" name="q" value="@Model.TuKhoa" maxlength="@DONET_Academy.Core.Contracts.Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa"
+            <input type="search" name="q" value="@Model.TuKhoa" maxlength="@DONET_Academy.Core.Contracts.AcademicRules.DoDaiTuKhoaTimKhoaHocToiDa"
                    class="form-control form-control-sm" style="max-width: 320px;" placeholder="Tìm khóa học theo tên hoặc môn..." aria-label="Tìm khóa học" />
             <select name="sort" class="form-select form-select-sm" style="max-width: 190px;" aria-label="Sắp xếp" onchange="this.form.submit()">
                 @foreach (var (value, label) in sapXepOptions)

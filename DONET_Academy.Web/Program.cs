@@ -13,7 +13,7 @@ builder.Services.AddHttpClient("Backend", c => { c.BaseAddress = new Uri(backend
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<BackendApiClient>();
-builder.Services.AddScoped<Tv1ApiClient>();
+builder.Services.AddScoped<IdentityApiClient>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
     o.LoginPath = "/Account/Login";

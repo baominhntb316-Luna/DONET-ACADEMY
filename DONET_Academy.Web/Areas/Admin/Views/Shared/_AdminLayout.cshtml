@@ -1,7 +1,7 @@
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
-    string[] tv2Controllers = ["AcademicCatalog", "Combinations", "Courses", "AiUsage"];
+    string[] academicControllers = ["AcademicCatalog", "Combinations", "Courses", "AiUsage"];
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -145,7 +145,7 @@
                             </a>
                         </li>
                         <li class="nav-item dropdown admin-nav-item">
-                            <a class="nav-link dropdown-toggle fw-semibold @(tv2Controllers.Contains(currentController) ? "active" : "")"
+                            <a class="nav-link dropdown-toggle fw-semibold @(academicControllers.Contains(currentController) ? "active" : "")"
                                href="#"
                                id="adminTrainingDropdown"
                                role="button"
