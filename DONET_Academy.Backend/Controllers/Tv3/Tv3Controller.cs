@@ -106,12 +106,14 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     }
 
     [HttpPost("questions/{id:int}/archive"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> ArchiveQuestion(int id)
+    public async Task<IActionResult> ArchiveQuestion(int id, RevisionInput input)
     {
         var question = await db.CauHois.FindAsync(id);
         if (question == null) return NotFound();
         if (!Admin && (question.SubjectId is not int subject || !await CanEdit(question.OwnerTeacherId, subject)))
             return Forbid();
+        if (input.Revision != question.Revision) return StaleEditor("Câu hỏi");
+        if (question.Archived) return Ok(new { id });
         // Even a question removed from all current exams can be referenced in an old paper snapshot.
         question.Archived = true;
         await db.SaveChangesAsync();
@@ -175,7 +177,7 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     }
 
     [HttpPost("exams/{id:int}/publish"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> Publish(int id, PublishExamInput input)
+    public async Task<IActionResult> Publish(int id, RevisionInput input)
     {
         var exam=await db.BoDes.Include(x=>x.ChiTietDes).ThenInclude(i=>i.CauHoi).ThenInclude(q=>q!.DapAns)
             .FirstOrDefaultAsync(x=>x.MaBoDe==id);

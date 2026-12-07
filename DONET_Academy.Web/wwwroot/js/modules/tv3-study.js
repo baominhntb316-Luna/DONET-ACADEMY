@@ -266,15 +266,19 @@ async function assignmentList(staff=false, view=viewVersion, preloaded=null, par
                 score.min='0'; score.max='10'; score.step='any';
                 button(grading,'Lưu điểm',async()=>{
                     if(score.value==='' || !Number.isFinite(+score.value) || +score.value<0 || +score.value>10) {score.focus();throw Error('Nhập điểm từ 0 đến 10.');}
+                    const submitted={score:+score.value,comment:comment.value,revision:sub.revision};
+                    grading.disabled=true;
                     try {
-                        await api('submissions/'+sub.id+'/grade',{score:+score.value,comment:comment.value,revision:sub.revision},true);
-                        sub.revision++; sub.score=+score.value; sub.comment=comment.value;
+                        await api('submissions/'+sub.id+'/grade',submitted,true);
+                        sub.revision=submitted.revision+1; sub.score=submitted.score; sub.comment=submitted.comment;
                         gradeLabel.textContent='Điểm '+sub.score+'/10 · '+sub.comment;
                         delete grading.dataset.dirty;
                         status.textContent='Đã lưu điểm.';
                     } catch(error) {
                         if(error.status===409) throw Error('Điểm đã được sửa ở phiên khác. Tải lại trang để xem điểm mới trước khi chấm tiếp.');
                         throw error;
+                    } finally {
+                        grading.disabled=false;
                     }
                 });
             }
@@ -351,7 +355,9 @@ async function assignmentsStaff(view=viewVersion) {
                 const card=entry(cards,row.title,(row.examId?'Đề trắc nghiệm':'Tự luận')+' · '+row.recipients.length+' học sinh · '+row.submissions.length+' bài nộp');
                 el('p','Hạn nộp '+new Date(row.due.replace(/Z?$/,'Z')).toLocaleString('vi-VN'),card);
                 if(row.instructions) el('p',row.instructions,card);
-                if(!row.submissions.length) button(card,'Sửa bài giao',()=>{
+                if(row.submissions.length) el('p','Đã có bài nộp · Chỉ xem',card);
+                else if(row.hasStarted) el('p','Đã có học sinh bắt đầu làm · Chỉ xem',card);
+                else button(card,'Sửa bài giao',()=>{
                     if(mayReplace(edit)){form(edit,row);edit.querySelector('input').focus();}
                 });
             }

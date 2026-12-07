@@ -180,8 +180,9 @@ export function buildBank(parent,subject,questions,exams) {
             button(row,'Lưu trữ',async()=>{
                 const editingThis=qEdit.childElementCount && Number(qEdit.dataset.questionId)===q.id;
                 if((editingThis && !mayReplace(qEdit)) || !confirm('Lưu trữ câu hỏi này? Các lượt thi cũ vẫn xem được.')) return;
-                await api('questions/'+q.id+'/archive',{});
-                questions.splice(questions.indexOf(q),1);
+                await api('questions/'+q.id+'/archive',{revision:q.revision});
+                const index=questions.findIndex(item=>item.id===q.id);
+                if(index>=0) questions.splice(index,1);
                 if(editingThis) qEdit.replaceChildren();
                 refreshCreate(); refreshEdit?.(); drawQuestions(); drawExams(); status.textContent='Đã lưu trữ câu hỏi.';
             });

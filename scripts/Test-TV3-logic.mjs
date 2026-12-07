@@ -64,8 +64,13 @@ export async function checkLogic({api, teacher, student, other, otherId, admin, 
     const reschedule=row=>api(teacher,'assignments/'+row.id,{...task,revision:row.revision,due:new Date(Date.now()+172800000)},'PUT');
     await reschedule(firstTask);
     await saveExam(updated);
-    if(browserLogin) await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
-    else await reschedule(hiddenTask);
+    if(browserLogin) {
+        await api(student,'exams/'+exam.id+'/attempts',{assignmentId:firstTask.id});
+        await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
+        const graded=(await api(student,'assignments')).find(a=>a.title==='Khởi động').submissions[0];
+        assert.equal(graded.score,7);
+        assert.equal(graded.comment,'Đã chấm');
+    } else await reschedule(hiddenTask);
     for(const assignmentId of [firstTask.id,hiddenTask.id]) {
         const attempt=await api(student,'exams/'+exam.id+'/attempts',{assignmentId});
         const room=await api(student,'attempts/'+attempt.id);
@@ -192,6 +197,12 @@ async function rescheduleInBrowser({base,password,teacherEmail},taskId,examId) {
             assert.equal(await locked.inputValue(),'Toán học');
         }
         await selectMath(page);
+        await tab(page,'Bài đã giao');
+        const started=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Kiểm thử đổi hạn',exact:true})})
+            .filter({hasText:'Đã có học sinh bắt đầu làm · Chỉ xem'});
+        assert.equal(await started.count(),1);
+        assert.equal(await started.getByRole('button',{name:'Sửa bài giao'}).count(),0);
+        await tab(page,'Giao bài mới');
         const kind=page.getByLabel('Loại bài',{exact:true});
         assert.equal(await kind.locator('option',{hasText:'Hệ số góc tiếp tuyến'}).count(),1);
         const stale=await context.newPage();
@@ -216,7 +227,23 @@ async function rescheduleInBrowser({base,password,teacherEmail},taskId,examId) {
         await stale.locator('#tv3-status').filter({hasText:'Bài giao đã thay đổi'}).waitFor();
         assert.equal(await stalePanel.getByLabel('Hướng dẫn').inputValue(),note);
         await tab(page,'Chấm bài');
-        assert(await page.getByRole('tabpanel',{name:'Chấm bài'}).isVisible());
+        const grading=page.getByRole('tabpanel',{name:'Chấm bài'}).locator('section')
+            .filter({has:page.getByRole('heading',{name:'Khởi động',exact:true})});
+        const score=grading.getByLabel('Điểm (0–10)'), comment=grading.getByLabel('Nhận xét');
+        await score.fill('7'); await comment.fill('Đã chấm');
+        const gradePath='**/submissions/*/grade?update=true';
+        let release;
+        const pending=new Promise(resolve=>{release=resolve;});
+        await page.route(gradePath,async route=>{
+            const response=await route.fetch(); await pending; await route.fulfill({response});
+        },{times:1});
+        try {
+            await grading.getByRole('button',{name:'Lưu điểm'}).click();
+            assert(await score.isDisabled()); assert(await comment.isDisabled());
+        } finally {release();}
+        await grading.getByText('Điểm 7/10 · Đã chấm',{exact:true}).waitFor();
+        assert(await score.isEnabled()); assert(await comment.isEnabled());
+        console.log('PASS started assignment is read-only; grade inputs locked until server confirms');
         await page.goto(base+'/Teacher/ExamBank');
         await selectMath(page);
         assert.equal(await page.getByRole('combobox',{name:'Câu hỏi',exact:true}).count(),0);
@@ -274,6 +301,21 @@ async function rescheduleInBrowser({base,password,teacherEmail},taskId,examId) {
         assert.equal(await staleExam.getByLabel('Tên đề').inputValue(),'Tên đang nhập ở tab cũ');
         await examCard(page).getByText('Xem nội dung đề').click();
         await examCard(page).getByText('✓ 4',{exact:true}).waitFor();
+        await tab(stale,'Câu hỏi đã tạo'); await tab(page,'Câu hỏi đã tạo');
+        await questionCard.getByRole('button',{name:'Sửa câu hỏi'}).click();
+        await library.getByLabel('Giải thích').fill('Lời giải mới trước khi lưu trữ');
+        await library.getByRole('button',{name:'Lưu chỉnh sửa'}).click();
+        await page.getByText('Đã lưu câu hỏi.',{exact:true}).waitFor();
+        const staleQuestion=stale.getByRole('article').filter({has:stale.getByRole('heading',{name:body,exact:true})});
+        stale.once('dialog',dialog=>dialog.accept());
+        await staleQuestion.getByRole('button',{name:'Lưu trữ'}).click();
+        await stale.locator('#tv3-status').filter({hasText:'Câu hỏi đã thay đổi'}).waitFor();
+        assert(await staleQuestion.isVisible());
+        page.once('dialog',dialog=>dialog.accept());
+        await questionCard.getByRole('button',{name:'Lưu trữ'}).click();
+        await page.getByText('Đã lưu trữ câu hỏi.',{exact:true}).waitFor();
+        assert.equal(await questionCard.count(),0);
+        console.log('PASS stale archive blocked across tabs; archive with current revision succeeds');
         const multi=await browser.newContext();
         await multi.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
         const p=await multi.newPage();

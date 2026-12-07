@@ -283,10 +283,18 @@ try {
         image:'https://example.test/figure.png',options:['a','b','c','d'],correct:1});
     const created=(await api(teacher,'questions')).find(q=>q.id===extra.id);
     assert.equal(created.difficulty,4);assert.equal(created.image,'https://example.test/figure.png');
-    await api(secondTeacher,'questions/'+extra.id+'/archive',{},'POST',403);
-    await api(teacher,'questions/'+extra.id+'/archive',{});
+    const archive='questions/'+extra.id+'/archive';
+    const changedQuestion=await api(teacher,'questions/'+extra.id,{...created,text:'Nội dung mới',revision:created.revision,
+        options:created.options.map(o=>o.text),correct:1},'PUT');
+    await api(secondTeacher,archive,{revision:changedQuestion.revision},'POST',403);
+    await api(teacher,archive,{},'POST',409);
+    await api(teacher,archive,{revision:created.revision},'POST',409);
+    assert.equal((await api(teacher,'questions')).find(q=>q.id===extra.id).text,'Nội dung mới');
+    await api(teacher,archive,{revision:changedQuestion.revision});
+    await api(teacher,archive,{revision:changedQuestion.revision});
     assert(!(await api(teacher,'questions')).some(q=>q.id===extra.id));
-    await api(teacher,'questions/'+ids[0]+'/archive',{});
+    const usedQuestion=(await api(teacher,'questions')).find(q=>q.id===ids[0]);
+    await api(teacher,'questions/'+usedQuestion.id+'/archive',{revision:usedQuestion.revision});
     assert.equal((await api(student,'attempts/'+attempt+'/result')).score,7);
     const loginPage=await fetch('http://127.0.0.1:5148/Account/Login');
     const cookie=loginPage.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
