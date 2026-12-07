@@ -79,6 +79,7 @@ try {
         soDienThoai:phoneFor(1),maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
+    assert.deepEqual(await call(secondTeacher,'tv3/teaching-subjects'),[]);
     const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
     const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
     await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
@@ -89,6 +90,12 @@ try {
     const student=await login(otherEmail,'HocSinh'), other=demoStudent;
     const me=await call(student,'auth/me');
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    const chemistry=opts.subjects.find(s=>s.name==='Hóa học');
+    await call(secondTeacher,'profiles/teacher/subjects',{maMonHoc:chemistry.id,trinhDo:'Đại học',giaTienMoiGio:100000},'POST',201);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    await call(admin,reviewPath+'/subjects/'+chemistry.id+'/review',{approve:true},'PUT',204);
+    assert.deepEqual(new Set((await api(secondTeacher,'teaching-subjects')).map(s=>s.id)),new Set([subjectId,chemistry.id]));
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
     const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
@@ -350,7 +357,7 @@ try {
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
     await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
-        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail}:null});
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail,teacherEmail}:null});
     if(relational) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;

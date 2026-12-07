@@ -84,3 +84,19 @@
 #tv3 .task-switch [aria-current=page]{background:var(--ink);color:white}
 @media(max-width:580px){#tv3{padding:12px!important}#tv3 .study-heading{padding:22px 18px}#tv3 .study-paper{display:none}#tv3 .study-nav a{font-size:.92rem;padding:10px}#tv3 .study-row{align-items:stretch;flex-direction:column;gap:10px}#tv3 .study-action.primary{width:100%}#tv3 .study-panel{padding:16px}#tv3 .study-tools{align-items:flex-start;flex-direction:column}#tv3 .author-options:not([hidden]){grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#tv3 *{scroll-behavior:auto!important;transition:none!important}}
+#tv3 .subject-toolbar{margin:0;background:#f6f4f1;border-left-color:#a5a09b;justify-content:space-between}
+#tv3 .subject-caption{color:#554c47;font-weight:650}
+#tv3 .locked-subject{display:block;width:fit-content;padding:4px 14px;margin-top:3px;border:1px solid #cac5c0;border-radius:8px;background:#e6e3df;color:#49433e}
+#tv3 .work-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px}
+#tv3 .work-tabs button{background:white;color:#733419;border:1px solid #d9bca8;border-radius:9px;padding:9px 16px;min-height:44px;font-weight:650}
+#tv3 .work-tabs button[aria-selected=true]{background:#923309;color:white;border-color:#923309}
+#tv3 [role=tabpanel][hidden]{display:none}
+#tv3 .staff-entry{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#tv3 .staff-entry h3,#tv3 .author-panel fieldset>h3{font-size:1.12rem;font-weight:700}
+#tv3 .staff-entry summary{cursor:pointer;padding:8px 0;color:var(--accent);font-weight:600}
+#tv3 .staff-entry img{display:block;max-width:100%;max-height:18rem;object-fit:contain;margin:8px 0}
+#tv3 .exam-options{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--muted);cursor:pointer}
+#tv3 .staff-entry .study-meta{margin-bottom:5px}
+#tv3 .author-key label:has(:checked){border-color:#247147;background:#e4f5e9;color:#165b33}
+#tv3 [role=tabpanel] .study-panel+.study-panel,#tv3 [role=tabpanel]>div:not(:empty)+.study-panel{margin-top:14px}
+@media(max-width:580px){#tv3 .work-tabs{display:grid;grid-template-columns:1fr 1fr}#tv3 .work-tabs button{padding:8px}}
