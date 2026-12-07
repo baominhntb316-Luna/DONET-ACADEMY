@@ -28,19 +28,27 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     [HttpPut("me")]
     public async Task<IActionResult> Update(ProfileDto request)
     {
-        if (string.IsNullOrWhiteSpace(request.HoTen) || request.HoTen.Length > 150 ||
-            (request.SoDienThoai != null && (request.SoDienThoai.Length > 20 ||
-                !new System.ComponentModel.DataAnnotations.PhoneAttribute().IsValid(request.SoDienThoai) ||
-                request.SoDienThoai.Count(char.IsDigit) < 7)) || request.DiaChi?.Length > 250 || request.GioiTinh?.Length > 10 ||
-            string.IsNullOrWhiteSpace(request.Timezone) || request.Timezone.Length > 100 || !TimeZoneInfo.TryFindSystemTimeZoneById(request.Timezone, out _) || request.AnhDaiDien?.Length > 500 ||
-            request.NgaySinh > DateTime.UtcNow.Date) return BadRequest("Hồ sơ không hợp lệ.");
+        var hoTen = Tv1Validation.NormalizeName(request.HoTen);
+        if (hoTen == null) return BadRequest(Tv1Validation.NameMessage);
+        string? phone = null;
+        if (!string.IsNullOrWhiteSpace(request.SoDienThoai))
+        {
+            phone = Tv1Validation.NormalizePhone(request.SoDienThoai);
+            if (phone == null) return BadRequest(Tv1Validation.PhoneMessage);
+        }
+        if (!Tv1Validation.TryNormalizeGender(request.GioiTinh, out var gioiTinh)) return BadRequest(Tv1Validation.GenderMessage);
+        if (!Tv1Validation.IsValidBirthDate(request.NgaySinh, DateTime.UtcNow)) return BadRequest(Tv1Validation.BirthDateMessage);
+        if (request.DiaChi?.Length > 250 ||
+            string.IsNullOrWhiteSpace(request.Timezone) || request.Timezone.Length > 100 || !TimeZoneInfo.TryFindSystemTimeZoneById(request.Timezone, out _) || request.AnhDaiDien?.Length > 500)
+            return BadRequest("Hồ sơ không hợp lệ.");
+        if (phone != null && await AccountService.PhoneInUseAsync(db, phone, current.GetCurrentUserId())) return BadRequest(Tv1Validation.PhoneInUseMessage);
         var p = await db.NguoiDungs.FindAsync(current.GetCurrentUserId());
         if (p == null) return NotFound();
         if (request.AnhDaiDien != null && !AccountService.SafeUrl(request.AnhDaiDien) &&
             !(p.AnhDaiDien == request.AnhDaiDien && request.AnhDaiDien.StartsWith("/images/", StringComparison.Ordinal)))
             return BadRequest("Ảnh đại diện mới phải là URL HTTPS.");
-        p.HoTen = request.HoTen.Trim(); p.SoDienThoai = request.SoDienThoai; p.DiaChi = request.DiaChi;
-        p.NgaySinh = request.NgaySinh; p.GioiTinh = request.GioiTinh; p.AnhDaiDien = request.AnhDaiDien; p.Timezone = request.Timezone;
+        p.HoTen = hoTen; p.SoDienThoai = phone; p.DiaChi = request.DiaChi;
+        p.NgaySinh = request.NgaySinh; p.GioiTinh = gioiTinh; p.AnhDaiDien = request.AnhDaiDien; p.Timezone = request.Timezone;
         var identity = await db.Users.SingleAsync(x => x.MaNguoiDung == p.MaNguoiDung);
         identity.HoTen = p.HoTen; identity.PhoneNumber = p.SoDienThoai;
         await db.SaveChangesAsync();
@@ -80,7 +88,12 @@ public sealed class ProfilesController(ApplicationDbContext db, ICurrentUserServ
     [HttpPost("teacher/subjects"), Authorize(Roles = Tv1Roles.Teacher)]
     public async Task<IActionResult> AddSubject(TeacherSubjectRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.TrinhDo) || !await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc) || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio)) return BadRequest();
+        if (string.IsNullOrWhiteSpace(request.TrinhDo)) return BadRequest("Vui lòng nhập trình độ.");
+        // Môn bị Admin ẩn (TrangThai = false) không nhận đăng ký dạy mới.
+        if (!await db.MonHocs.AnyAsync(x => x.MaMonHoc == request.MaMonHoc && x.TrangThai)) return BadRequest("Môn học không tồn tại hoặc đã ngừng sử dụng.");
+        // Cùng mức sàn với ca dạy 1-1 (CreateSlotRequest: 50.000đ).
+        if (request.GiaTienMoiGio < 50000 || request.GiaTienMoiGio > 100000000 || request.GiaTienMoiGio != decimal.Truncate(request.GiaTienMoiGio))
+            return BadRequest("Giá mỗi giờ phải là số nguyên từ 50.000đ đến 100.000.000đ.");
         int teacher = current.GetCurrentTeacherId();
         var existing = await db.GiaoVien_MonHocs.FindAsync(teacher, request.MaMonHoc);
         if (existing != null)

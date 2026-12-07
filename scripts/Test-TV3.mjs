@@ -6,6 +6,10 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {resolve} from 'node:path';
 
 const salt=randomUUID().replaceAll('-','');
+// SĐT phải đúng dạng VN (10 số, đầu 09) và không trùng giữa các tài khoản; họ tên không chứa số.
+const phoneBase=parseInt(salt.slice(0,7),16)%90000000;
+const phoneFor=n=>'09'+String((phoneBase+n)%100000000).padStart(8,'0');
+const letters=n=>String.fromCharCode(65+Math.floor(n/26)%26)+String.fromCharCode(65+n%26);
 const password='Tv3!'+salt, adminEmail='bootstrap-'+salt+'@example.test';
 const sql=process.argv.includes('--sql');
 const postgres=process.argv.includes('--postgres');
@@ -72,7 +76,7 @@ try {
     const subjectId=opts.subjects.find(x=>x.name==='Toán học').id;
     const teacherEmail='teacher-'+salt+'@example.test';
     await call(null,'auth/register',{role:'GiaoVien',email:teacherEmail,password,confirmPassword:password,hoTen:'GV thứ hai',
-        soDienThoai:'0901234568',maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
+        soDienThoai:phoneFor(1),maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
     const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
@@ -81,7 +85,7 @@ try {
     await call(admin,reviewPath+'/subjects/'+subjectId+'/review',{approve:true},'PUT',204);
     const otherEmail='tv3-'+salt+'@example.test';
     await call(null,'auth/register',{role:'HocSinh',email:otherEmail,password,confirmPassword:password,hoTen:'HS kiểm thử',
-        soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+        soDienThoai:phoneFor(2),maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
     const student=await login(otherEmail,'HocSinh'), other=demoStudent;
     const me=await call(student,'auth/me');
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
@@ -309,8 +313,8 @@ try {
         for(let offset=0;offset<30;offset+=5) {
             pupils.push(...await Promise.all(Array.from({length:5},async(_,i)=>{
                 const email='class-'+(offset+i)+'-'+salt+'@example.test';
-                await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'HS '+(offset+i),
-                    soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+                await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'HS lớp '+letters(offset+i),
+                    soDienThoai:phoneFor(10+offset+i),maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
                 return login(email,'HocSinh');
             })));
         }

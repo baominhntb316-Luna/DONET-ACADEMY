@@ -20,10 +20,12 @@ Hoặc chọn **New → Postgres**, đặt tên `donet-academy-db`, database `do
 | Tv1__AdminEmail | Email admin của nhóm |
 | Tv1__AdminPassword | Mật khẩu riêng, từ 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt |
 | Tv1__FrontendBaseUrl | URL HTTPS của service web |
+| Tv2__Gemini__ApiKey | Key Gemini cho Gia sư AI (không commit, chỉ nhập ở đây) |
+| Tv5__EnableSandboxPayment | `true` để bật nạp tiền / rút tiền mô phỏng (tiền ảo) trên bản demo; bỏ trống = tắt |
 
 Bấm **Save and deploy**. Lần đầu, backend chạy migration, tạo dữ liệu danh mục, thư viện luyện tập và tài khoản admin. Các lần chạy sau giữ dữ liệu. Có thể bỏ `Tv1__AdminPassword` khỏi Environment sau khi tạo và kiểm tra tài khoản. Nếu yêu cầu xác nhận email khi học sinh đăng ký, cấu hình SMTP theo `Tv1__Smtp__Host`, `Tv1__Smtp__From`, `Tv1__Smtp__Port`, `Tv1__Smtp__User` và `Tv1__Smtp__Password`. Gia sư AI dùng biến riêng `Tv2__Gemini__ApiKey` trên backend.
 
-Ở service **DONET-ACADEMY-web**, đặt `Backend__BaseUrl` thành URL HTTPS thật của backend, ví dụ `https://ten-backend.onrender.com/`. Lưu và triển khai nếu giá trị thay đổi. Khai báo chuỗi kết nối PostgreSQL duy nhất ở backend.
+Ở service **DONET-ACADEMY-web**, đặt `Backend__BaseUrl` thành URL HTTPS thật của backend, ví dụ `https://ten-backend.onrender.com/`. Nếu bật nạp tiền mô phỏng, đặt thêm `Tv5__EnableSandboxPayment=true` ở service web để Admin thấy nút duyệt rút tiền. Lưu và triển khai nếu giá trị thay đổi. Khai báo chuỗi kết nối PostgreSQL duy nhất ở backend.
 
 ## 3. Kiểm tra dữ liệu
 

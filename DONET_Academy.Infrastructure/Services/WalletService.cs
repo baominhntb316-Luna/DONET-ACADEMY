@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
@@ -745,6 +746,15 @@ namespace DONET_Academy.Infrastructure.Services
         {
             if (string.IsNullOrWhiteSpace(tenNganHang) || string.IsNullOrWhiteSpace(soTaiKhoan) || string.IsNullOrWhiteSpace(tenChuTaiKhoan))
                 return WalletOperationResult.Fail("Vui lòng nhập đầy đủ tên ngân hàng, số tài khoản và tên chủ tài khoản.");
+            var tenNganHangSach = tenNganHang.Trim();
+            if (tenNganHangSach.Length is < 2 or > 100)
+                return WalletOperationResult.Fail(Tv5Validation.BankNameMessage);
+            var soTaiKhoanSach = Tv5Validation.NormalizeBankAccount(soTaiKhoan);
+            if (soTaiKhoanSach == null)
+                return WalletOperationResult.Fail(Tv5Validation.BankAccountMessage);
+            var chuTaiKhoanSach = Tv5Validation.NormalizeBankOwner(tenChuTaiKhoan);
+            if (chuTaiKhoanSach == null)
+                return WalletOperationResult.Fail(Tv5Validation.BankOwnerMessage);
 
             var teacher = await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == maHoSoGiaoVien, ct);
             if (teacher == null)
@@ -753,6 +763,10 @@ namespace DONET_Academy.Infrastructure.Services
             var existingAccounts = await _db.TaiKhoanNhanTiens
                 .Where(t => t.MaHoSoGiaoVien == maHoSoGiaoVien)
                 .ToListAsync(ct);
+
+            if (existingAccounts.Any(t => t.SoTaiKhoan == soTaiKhoanSach &&
+                                          string.Equals(t.TenNganHang.Trim(), tenNganHangSach, StringComparison.OrdinalIgnoreCase)))
+                return WalletOperationResult.Fail("Tài khoản ngân hàng này đã được thêm.");
 
             if (macDinh || !existingAccounts.Any())
             {
@@ -764,9 +778,9 @@ namespace DONET_Academy.Infrastructure.Services
             {
                 MaHoSoGiaoVien = maHoSoGiaoVien,
                 HoSoGiaoVien = teacher,
-                TenNganHang = tenNganHang.Trim(),
-                SoTaiKhoan = soTaiKhoan.Trim(),
-                TenChuTaiKhoan = tenChuTaiKhoan.Trim().ToUpperInvariant(),
+                TenNganHang = tenNganHangSach,
+                SoTaiKhoan = soTaiKhoanSach,
+                TenChuTaiKhoan = chuTaiKhoanSach,
                 ChiNhanh = string.IsNullOrWhiteSpace(chiNhanh) ? null : chiNhanh.Trim(),
                 MacDinh = macDinh
             };

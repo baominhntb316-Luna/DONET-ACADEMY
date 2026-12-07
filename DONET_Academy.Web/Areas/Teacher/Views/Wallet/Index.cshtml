@@ -341,11 +341,13 @@
             </div>
             <div class="mb-3">
                 <label class="form-label small fw-bold">Số tài khoản</label>
-                <input type="text" id="bankNumber" class="form-control" placeholder="VD: 0071000998877" />
+                <input type="text" id="bankNumber" class="form-control" inputmode="numeric" maxlength="25" placeholder="VD: 0071000998877" />
+                <div class="form-text">Chỉ gồm chữ số, 6–19 số.</div>
             </div>
             <div class="mb-4">
                 <label class="form-label small fw-bold">Tên chủ tài khoản</label>
-                <input type="text" id="bankOwner" class="form-control" placeholder="VD: NGUYEN VAN BINH" />
+                <input type="text" id="bankOwner" class="form-control" maxlength="150" placeholder="VD: NGUYEN VAN BINH" />
+                <div class="form-text">Viết như trên thẻ ngân hàng; hệ thống tự đổi sang IN HOA không dấu.</div>
             </div>
             <div class="d-flex gap-2">
                 <button type="button" class="btn-outline-donet flex-grow-1" onclick="closeModal('bankAccountModal')">Hủy</button>
@@ -378,12 +380,21 @@
         }
 
         async function submitAddBank() {
+            const soTaiKhoan = document.getElementById('bankNumber').value.replace(/[\s.\-]/g, '');
+            if (!/^[0-9]{6,19}$/.test(soTaiKhoan)) {
+                showToast('Số tài khoản chỉ gồm chữ số, dài từ 6 đến 19 số.', 'warning');
+                return;
+            }
+            if (document.getElementById('bankOwner').value.trim().length < 2) {
+                showToast('Vui lòng nhập tên chủ tài khoản.', 'warning');
+                return;
+            }
             const res = await fetch('/Teacher/Wallet/AddBankAccount', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': document.querySelector('#tv5-antiforgery input').value },
                 body: new URLSearchParams({
                     tenNganHang: document.getElementById('bankName').value,
-                    soTaiKhoan: document.getElementById('bankNumber').value,
+                    soTaiKhoan: soTaiKhoan,
                     tenChuTaiKhoan: document.getElementById('bankOwner').value,
                     macDinh: true
                 })

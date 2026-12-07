@@ -870,7 +870,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"hoTen\":\"Postman HS A (đã sửa)\",\"soDienThoai\":\"0901000009\",\"timezone\":\"Asia/Ho_Chi_Minh\"}",
+              "raw": "{\"hoTen\":\"Postman HS A đã sửa\",\"soDienThoai\":\"0901000009\",\"timezone\":\"Asia/Ho_Chi_Minh\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -931,7 +931,7 @@
                 "exec": [
                   "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
                   "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
-                  "pm.test('Họ tên đã đổi', () => pm.expect(j.hoTen).to.eql('Postman HS A (đã sửa)'));",
+                  "pm.test('Họ tên đã đổi', () => pm.expect(j.hoTen).to.eql('Postman HS A đã sửa'));",
                   ""
                 ]
               }

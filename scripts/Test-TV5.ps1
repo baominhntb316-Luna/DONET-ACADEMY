@@ -18,7 +18,7 @@ if(!$init.success){throw "Init topup failed"}
 $opts=Call GET "profiles/options"
 $email="tv5-"+[guid]::NewGuid().ToString("N")+"@example.test"
 $pass="Demo-"+[guid]::NewGuid().ToString("N")+"Aa9!"
-Call POST "auth/register" @{hoTen="Wallet Test";email=$email;soDienThoai="0901239876";password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 201
+Call POST "auth/register" @{hoTen="Wallet Test";email=$email;soDienThoai=("09{0:D8}" -f (Get-Random -Minimum 10000000 -Maximum 99999999));password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 201
 $other=Call POST "auth/login" @{username=$email;password=$pass;role="HocSinh"}
 $req=@{maGiaoDichCong=$init.maGiaoDichCong;amount=50000}
 Call POST "tv5/student/demo-confirm" $req $other.accessToken 404
