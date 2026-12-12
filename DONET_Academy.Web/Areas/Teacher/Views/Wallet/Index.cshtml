@@ -276,10 +276,19 @@
             </div>
             <p class="text-muted small mb-3">Lệnh rút tiền sẽ được Admin kiểm duyệt và chuyển khoản trong vòng 24 giờ làm việc.</p>
 
-            <div class="mb-3">
-                <label class="form-label small fw-bold">Số tiền muốn rút (VNĐ):</label>
-                <input type="number" id="payoutAmount" class="form-control" value="500000" min="50000" step="10000" />
-                <div class="form-text small text-muted">Số dư khả dụng có thể rút: @withdrawableBalance.ToString("N0") đ</div>
+            <div class="mb-3" id="payoutSelectBox">
+                <label class="form-label small fw-bold">Chọn nhanh số tiền rút:</label>
+                <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Chọn nhanh số tiền rút">
+                    <button type="button" class="btn-outline-donet py-1 px-3 small" data-amount="50000" onclick="selectPayoutAmount(50000, this)">50.000 đ</button>
+                    <button type="button" class="btn-outline-donet py-1 px-3 small" data-amount="100000" onclick="selectPayoutAmount(100000, this)">100.000 đ</button>
+                    <button type="button" class="btn-outline-donet py-1 px-3 small" data-amount="200000" onclick="selectPayoutAmount(200000, this)">200.000 đ</button>
+                    <button type="button" class="btn-outline-donet py-1 px-3 small active bg-warning text-dark" data-amount="500000" onclick="selectPayoutAmount(500000, this)">500.000 đ</button>
+                    <button type="button" class="btn-outline-donet py-1 px-3 small" data-amount="1000000" onclick="selectPayoutAmount(1000000, this)">1.000.000 đ</button>
+                    <button type="button" class="btn-outline-donet py-1 px-3 small" data-amount="5000000" onclick="selectPayoutAmount(5000000, this)">5.000.000 đ</button>
+                </div>
+                <label for="payoutAmount" class="form-label small fw-bold">Số tiền muốn rút (VNĐ):</label>
+                <input type="text" inputmode="numeric" pattern="[0-9]*" id="payoutAmount" class="form-control input-apple" value="500000" autocomplete="off" />
+                <div class="form-text small text-muted">Tối thiểu 50.000 đ &bull; Số dư khả dụng có thể rút: @withdrawableBalance.ToString("N0") đ</div>
             </div>
 
             <div class="mb-3">
@@ -360,8 +369,31 @@
 <div id="tv5-antiforgery" hidden>@Html.AntiForgeryToken()</div>
 @section Scripts {
     <script>
+        function selectPayoutAmount(amount, btn) {
+            const input = document.getElementById('payoutAmount');
+            if (input) input.value = amount;
+            document.querySelectorAll('#payoutSelectBox [data-amount]').forEach(b => {
+                b.classList.remove('active', 'bg-warning', 'text-dark');
+            });
+            const target = btn || document.querySelector(`#payoutSelectBox [data-amount="${amount}"]`);
+            if (target) target.classList.add('active', 'bg-warning', 'text-dark');
+        }
+
+        document.getElementById('payoutAmount')?.addEventListener('input', function () {
+            const val = this.value.trim();
+            document.querySelectorAll('#payoutSelectBox [data-amount]').forEach(b => {
+                b.classList.toggle('active', b.dataset.amount === val);
+                b.classList.toggle('bg-warning', b.dataset.amount === val);
+                b.classList.toggle('text-dark', b.dataset.amount === val);
+            });
+        });
+
         async function submitPayout() {
-            const soTien = document.getElementById('payoutAmount').value;
+            const soTien = document.getElementById('payoutAmount').value.trim();
+            if (!/^\d+$/.test(soTien) || Number(soTien) < 50000) {
+                showToast('Vui lòng nhập số nguyên tối thiểu 50.000 VNĐ.', 'warning');
+                return;
+            }
             const maTK = document.getElementById('payoutBankId').value;
             const ghiChu = document.getElementById('payoutNote').value;
             if (!maTK) {

@@ -77,6 +77,7 @@ public static class TeamModuleExtensions
     {
         services.AddScoped<IWalletService, WalletService>();
         services.AddScoped<IRevenueReportService, RevenueReportService>();
+        services.AddScoped<IPaymentCheckoutService, PaymentCheckoutService>();
         return services;
     }
 }
