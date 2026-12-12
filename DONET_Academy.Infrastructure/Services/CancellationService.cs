@@ -639,26 +639,7 @@ public sealed class CancellationService(
                         session.GioVaoGiaoVien.HasValue &&
                         now < endUtc)
                     {
-                        if (string.IsNullOrWhiteSpace(session.GhiChuBuoiHoc) ||
-                            !session.GhiChuBuoiHoc.Contains("[SYS:GV_ROI=", StringComparison.Ordinal))
-                        {
-                            var gvLeaveTag = $"[SYS:GV_ROI={now:yyyyMMdd'T'HHmmss'Z'}]";
-                            if (string.IsNullOrWhiteSpace(session.GhiChuBuoiHoc))
-                            {
-                                session.GhiChuBuoiHoc = gvLeaveTag;
-                            }
-                            else
-                            {
-                                var existingNote = session.GhiChuBuoiHoc.Trim();
-                                const int maxLen = 500;
-                                var maxPrefixLen = maxLen - 1 - gvLeaveTag.Length;
-                                if (existingNote.Length > maxPrefixLen)
-                                    existingNote = existingNote[..Math.Max(0, maxPrefixLen)].TrimEnd();
-                                session.GhiChuBuoiHoc = string.IsNullOrEmpty(existingNote)
-                                    ? gvLeaveTag
-                                    : $"{existingNote} {gvLeaveTag}";
-                            }
-                        }
+                        session.GhiChuBuoiHoc = TutoringService.SessionNoteStateHelper.SetTeacherLeaveIfMissing(session.GhiChuBuoiHoc, now);
                     }
 
                     await db.SaveChangesAsync(ct);

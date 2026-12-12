@@ -3,7 +3,7 @@ using DONET_Academy.Core.Interfaces;
 namespace DONET_Academy.Backend.BackgroundJobs;
 
 /// <summary>
-/// BackgroundService tự động xử lý các phiên học 1-1 mỗi 15 giây (đóng web quá 10 phút, vắng mặt 15 phút đầu giờ, rời phòng và quá hạn 2 giờ).
+/// BackgroundService tự động xử lý các phiên học 1-1 mỗi 15 giây (đóng web quá 1 phút, vắng mặt 15 phút đầu giờ, rời phòng 10 phút đơn phương hoặc cả hai rời phòng, và quá hạn 2 giờ).
 /// </summary>
 public sealed class SessionAutoCompletionService(
     IServiceScopeFactory scopeFactory,

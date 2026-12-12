@@ -37,7 +37,11 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         // Học sinh
         if (isStudent)
         {
-            if (session.DaHoanThanhNghiemThu || session.HocSinhDaRoiPhong)
+            var isTerminalOrClosed = session.DaHoanThanhNghiemThu
+                || session.TrangThai == "VangMat"
+                || session.TrangThaiDatLich == "DaHuy"
+                || session.CoViPhamHoacVangMat;
+            if (isTerminalOrClosed || session.HocSinhDaRoiPhong)
             {
                 return View("StudentRoom", session);
             }
@@ -68,7 +72,11 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
         // Giáo viên
         if (isTeacher)
         {
-            if (session.DaHoanThanhNghiemThu || session.GiaoVienDaRoiPhong)
+            var isTerminalOrClosed = session.DaHoanThanhNghiemThu
+                || session.TrangThai == "VangMat"
+                || session.TrangThaiDatLich == "DaHuy"
+                || session.CoViPhamHoacVangMat;
+            if (isTerminalOrClosed || session.GiaoVienDaRoiPhong)
             {
                 return View("TeacherRoom", session);
             }
@@ -107,18 +115,22 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             return StatusCode((int)getRes.Status, new { ok = false, error = getRes.Error });
 
         var s = getRes.Value;
-        var trangThaiBadgeClass = s.DaHoanThanhNghiemThu
-            ? "bg-success-subtle text-success border border-success-subtle"
-            : (s.TrangThai == "VangMat" || s.TrangThaiDatLich == "DaHuy")
-                ? "bg-secondary-subtle text-secondary border"
-                : s.TrangThai == "DangDienRa"
-                    ? "bg-primary-subtle text-primary border border-primary-subtle"
-                    : "bg-warning-subtle text-dark border border-warning";
-        var trangThaiText = s.DaHoanThanhNghiemThu
-            ? DisplayFormatHelper.StatusText("DaHoanThanh")
-            : (s.TrangThaiDatLich == "DaHuy" && s.TrangThai != "VangMat")
-                ? DisplayFormatHelper.StatusText("DaHuy")
-                : DisplayFormatHelper.StatusText(s.TrangThai);
+        var trangThaiBadgeClass = s.CoViPhamHoacVangMat
+            ? "bg-secondary-subtle text-secondary border"
+            : s.DaHoanThanhNghiemThu
+                ? "bg-success-subtle text-success border border-success-subtle"
+                : (s.TrangThai == "VangMat" || s.TrangThaiDatLich == "DaHuy")
+                    ? "bg-secondary-subtle text-secondary border"
+                    : s.TrangThai == "DangDienRa"
+                        ? "bg-primary-subtle text-primary border border-primary-subtle"
+                        : "bg-warning-subtle text-dark border border-warning";
+        var trangThaiText = s.CoViPhamHoacVangMat
+            ? (s.NhanTrangThaiDong ?? "Đã đóng (vắng mặt)")
+            : s.DaHoanThanhNghiemThu
+                ? DisplayFormatHelper.StatusText("DaHoanThanh")
+                : (s.TrangThaiDatLich == "DaHuy" && s.TrangThai != "VangMat")
+                    ? DisplayFormatHelper.StatusText("DaHuy")
+                    : DisplayFormatHelper.StatusText(s.TrangThai);
 
         return Json(new
         {
@@ -127,6 +139,8 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             trangThai = s.TrangThai,
             trangThaiText,
             trangThaiBadgeClass,
+            coViPhamHoacVangMat = s.CoViPhamHoacVangMat,
+            nhanTrangThaiDong = s.NhanTrangThaiDong,
             daHoanThanhNghiemThu = s.DaHoanThanhNghiemThu,
             daCoYeuCauHuy = s.DaCoYeuCauHuy,
             trangThaiYeuCauHuy = s.TrangThaiYeuCauHuy,
@@ -160,21 +174,43 @@ public sealed class ClassroomController(BackendApiClient api) : Controller
             return RedirectToAction(nameof(Room), new { id });
         }
 
+        var isStudent = User.IsInRole(Tv1Roles.Student);
+        var isTeacher = User.IsInRole(Tv1Roles.Teacher);
+
         if (res.Value != null &&
-            ((User.IsInRole(Tv1Roles.Student) && !res.Value.GioVaoHocSinh.HasValue) ||
-             (User.IsInRole(Tv1Roles.Teacher) && !res.Value.GioVaoGiaoVien.HasValue)))
+            ((isStudent && !res.Value.GioVaoHocSinh.HasValue) ||
+             (isTeacher && !res.Value.GioVaoGiaoVien.HasValue)))
         {
             TempData["Success"] = "Bạn đã rời phòng chờ trước giờ bắt đầu. Hãy vào lại trước giờ học để điểm danh.";
             return RedirectByRole();
         }
 
-        if (User.IsInRole(Tv1Roles.Teacher))
+        if (res.Value != null)
         {
-            TempData["Success"] = "Bạn đã tạm rời khỏi phòng dạy. Vui lòng vào lại trong vòng 30 phút; nếu quá hạn hệ thống sẽ tự đóng ca và hoàn tiền cho học sinh theo quy định vi phạm (100% nếu chưa qua 50% thời lượng, 60% nếu đã qua/đủ 50%).";
+            var startUtc = DateTime.SpecifyKind(res.Value.ThoiGianBatDau, DateTimeKind.Utc);
+            var endUtc = DateTime.SpecifyKind(res.Value.ThoiGianKetThuc, DateTimeKind.Utc);
+            var requiredAt = startUtc + TimeSpan.FromTicks((long)Math.Ceiling((endUtc - startUtc).Ticks * 0.96));
+            var isSafeExit = (isStudent && !res.Value.HocSinhDaRoiPhong)
+                || (isTeacher && !res.Value.GiaoVienDaRoiPhong)
+                || DateTime.UtcNow >= requiredAt
+                || res.Value.DaHoanThanhNghiemThu;
+
+            if (isSafeExit)
+            {
+                TempData["Success"] = isTeacher
+                    ? "Buổi dạy đã đạt tối thiểu 96% thời lượng theo quy định. Bạn có thể kết thúc ca học hoặc rời phòng an toàn."
+                    : "Buổi học đã đạt tối thiểu 96% thời lượng theo quy định. Bạn đã rời phòng học an toàn.";
+                return RedirectByRole();
+            }
+        }
+
+        if (isTeacher)
+        {
+            TempData["Success"] = "Bạn đã tạm rời khỏi phòng dạy. Vui lòng vào lại trong vòng 10 phút; nếu quá hạn hệ thống sẽ tự đóng ca và hoàn tiền cho học sinh theo quy định vi phạm (100% nếu chưa qua 50% thời lượng, 85% nếu đã qua/đủ 50%).";
         }
         else
         {
-            TempData["Success"] = "Bạn đã tạm rời khỏi phòng học. Vui lòng vào lại trong vòng 15 phút để buổi học tiếp tục.";
+            TempData["Success"] = "Bạn đã tạm rời khỏi phòng học. Vui lòng vào lại trong vòng 10 phút để buổi học tiếp tục.";
         }
 
         return RedirectToAction(nameof(Room), new { id });

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DONET_Academy.Infrastructure.Services;
 
-internal static class TutoringConcurrencyLocks
+public static class TutoringConcurrencyLocks
 {
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> BookingLocks = new();
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> TeacherLocks = new();
@@ -33,25 +33,19 @@ public sealed class TutoringService(
     INotificationService notificationService,
     ILogger<TutoringService> logger) : ITutoringService
 {
+    private const int MinSlotDurationMinutes = 45;
+    private const int MaxSlotDurationMinutes = 105;
+    private const int MaxTemporaryLeaveMinutes = 10;
+    private const double MaxTemporaryLeaveSeconds = MaxTemporaryLeaveMinutes * 60.0;
+    private const int UnloadConfirmationMinutes = 1;
+    private const double UnloadConfirmationSeconds = UnloadConfirmationMinutes * 60.0;
     private const double UnloadGraceSeconds = 6.0;
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> _slotLocks = new();
 
     private static SemaphoreSlim GetSlotLock(int maLichRanh) =>
         _slotLocks.GetOrAdd(maLichRanh, static _ => new SemaphoreSlim(1, 1));
 
-    private static readonly Regex StudentLeaveTagRegex = new(@"\[SYS:HS_ROI=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex TeacherLeaveTagRegex = new(@"\[SYS:GV_ROI=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex StudentUnloadTagRegex = new(@"\[SYS:HS_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex TeacherUnloadTagRegex = new(@"\[SYS:GV_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex StudentAliveTagRegex = new(@"\[SYS:HS_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex TeacherAliveTagRegex = new(@"\[SYS:GV_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
-    private static readonly Regex StudentAbsentTagRegex = new(@"\[SYS:HS_ABSENT=1\]", RegexOptions.Compiled);
-    private static readonly Regex TeacherAbsentTagRegex = new(@"\[SYS:GV_ABSENT=1\]", RegexOptions.Compiled);
-    private static readonly Regex StudentDroppedTagRegex = new(@"\[SYS:HS_DROPPED=1\]", RegexOptions.Compiled);
-    private static readonly Regex StartedOkTagRegex = new(@"\[SYS:STARTED_OK=1\]", RegexOptions.Compiled);
-    private static readonly Regex AnyLeaveTagRegex = new(@"\s*\[SYS:[^\]]*\]\s*", RegexOptions.Compiled);
-
-    private sealed record SessionSystemState(
+    internal sealed record SessionSystemState(
         DateTime? StudentLeaveUtc,
         DateTime? TeacherLeaveUtc,
         DateTime? StudentUnloadUtc,
@@ -61,7 +55,122 @@ public sealed class TutoringService(
         bool StudentAbsent,
         bool TeacherAbsent,
         bool StudentDropped,
-        bool StartedOk);
+        bool StartedOk,
+        int StudentLeaveAccumulatedSeconds = 0,
+        int TeacherLeaveAccumulatedSeconds = 0);
+
+    internal static class SessionNoteStateHelper
+    {
+        private static readonly Regex StudentLeaveTagRegex = new(@"\[SYS:HS_ROI=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex TeacherLeaveTagRegex = new(@"\[SYS:GV_ROI=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex StudentUnloadTagRegex = new(@"\[SYS:HS_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex TeacherUnloadTagRegex = new(@"\[SYS:GV_UNLOAD=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex StudentAliveTagRegex = new(@"\[SYS:HS_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex TeacherAliveTagRegex = new(@"\[SYS:GV_ALIVE=(\d{8}T\d{6}Z)\]", RegexOptions.Compiled);
+        private static readonly Regex StudentAbsentTagRegex = new(@"\[SYS:HS_ABSENT=1\]", RegexOptions.Compiled);
+        private static readonly Regex TeacherAbsentTagRegex = new(@"\[SYS:GV_ABSENT=1\]", RegexOptions.Compiled);
+        private static readonly Regex StudentDroppedTagRegex = new(@"\[SYS:HS_DROPPED=1\]", RegexOptions.Compiled);
+        private static readonly Regex StartedOkTagRegex = new(@"\[SYS:STARTED_OK=1\]", RegexOptions.Compiled);
+        private static readonly Regex StudentAccumulatedTagRegex = new(@"\[SYS:HS_ROI_TONG=(\d+)\]", RegexOptions.Compiled);
+        private static readonly Regex TeacherAccumulatedTagRegex = new(@"\[SYS:GV_ROI_TONG=(\d+)\]", RegexOptions.Compiled);
+        private static readonly Regex AnyLeaveTagRegex = new(@"\s*\[SYS:[^\]]*\]\s*", RegexOptions.Compiled);
+
+        private static DateTime? ParseLeaveTag(string? note, Regex regex)
+        {
+            if (string.IsNullOrWhiteSpace(note)) return null;
+            var match = regex.Match(note);
+            if (!match.Success) return null;
+            return DateTime.TryParseExact(
+                match.Groups[1].Value,
+                "yyyyMMdd'T'HHmmss'Z'",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var dt)
+                ? DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+                : null;
+        }
+
+        private static int ParseIntTag(string? note, Regex regex)
+        {
+            if (string.IsNullOrWhiteSpace(note)) return 0;
+            var match = regex.Match(note);
+            return match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var val)
+                ? Math.Max(0, val)
+                : 0;
+        }
+
+        public static SessionSystemState Parse(string? note) => new(
+            ParseLeaveTag(note, StudentLeaveTagRegex),
+            ParseLeaveTag(note, TeacherLeaveTagRegex),
+            ParseLeaveTag(note, StudentUnloadTagRegex),
+            ParseLeaveTag(note, TeacherUnloadTagRegex),
+            ParseLeaveTag(note, StudentAliveTagRegex),
+            ParseLeaveTag(note, TeacherAliveTagRegex),
+            !string.IsNullOrWhiteSpace(note) && StudentAbsentTagRegex.IsMatch(note),
+            !string.IsNullOrWhiteSpace(note) && TeacherAbsentTagRegex.IsMatch(note),
+            !string.IsNullOrWhiteSpace(note) && StudentDroppedTagRegex.IsMatch(note),
+            !string.IsNullOrWhiteSpace(note) && StartedOkTagRegex.IsMatch(note),
+            ParseIntTag(note, StudentAccumulatedTagRegex),
+            ParseIntTag(note, TeacherAccumulatedTagRegex));
+
+        public static string? Strip(string? note)
+        {
+            if (string.IsNullOrWhiteSpace(note)) return null;
+            var cleaned = AnyLeaveTagRegex.Replace(note, " ").Trim();
+            return string.IsNullOrWhiteSpace(cleaned) ? null : cleaned;
+        }
+
+        public static string? With(string? note, SessionSystemState state)
+        {
+            var clean = Strip(note);
+            var tags = new List<string>(12);
+            if (state.StudentLeaveUtc.HasValue)
+                tags.Add($"[SYS:HS_ROI={state.StudentLeaveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.TeacherLeaveUtc.HasValue)
+                tags.Add($"[SYS:GV_ROI={state.TeacherLeaveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.StudentUnloadUtc.HasValue)
+                tags.Add($"[SYS:HS_UNLOAD={state.StudentUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.TeacherUnloadUtc.HasValue)
+                tags.Add($"[SYS:GV_UNLOAD={state.TeacherUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.StudentAliveUtc.HasValue)
+                tags.Add($"[SYS:HS_ALIVE={state.StudentAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.TeacherAliveUtc.HasValue)
+                tags.Add($"[SYS:GV_ALIVE={state.TeacherAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
+            if (state.StudentAbsent)
+                tags.Add("[SYS:HS_ABSENT=1]");
+            if (state.TeacherAbsent)
+                tags.Add("[SYS:GV_ABSENT=1]");
+            if (state.StudentDropped)
+                tags.Add("[SYS:HS_DROPPED=1]");
+            if (state.StartedOk)
+                tags.Add("[SYS:STARTED_OK=1]");
+            if (state.StudentLeaveAccumulatedSeconds > 0)
+                tags.Add($"[SYS:HS_ROI_TONG={state.StudentLeaveAccumulatedSeconds}]");
+            if (state.TeacherLeaveAccumulatedSeconds > 0)
+                tags.Add($"[SYS:GV_ROI_TONG={state.TeacherLeaveAccumulatedSeconds}]");
+
+            if (tags.Count == 0) return clean;
+
+            var tagBlock = string.Join(" ", tags);
+            if (string.IsNullOrEmpty(clean)) return tagBlock;
+
+            const int maxLen = 500;
+            var maxCleanLen = maxLen - 1 - tagBlock.Length;
+            if (clean.Length > maxCleanLen)
+                clean = clean[..Math.Max(0, maxCleanLen)].TrimEnd();
+
+            return string.IsNullOrEmpty(clean) ? tagBlock : $"{clean} {tagBlock}";
+        }
+
+        public static string SetTeacherLeaveIfMissing(string? note, DateTime nowUtc)
+        {
+            var state = Parse(note);
+            if (state.TeacherLeaveUtc.HasValue)
+                return With(note, state) ?? string.Empty;
+
+            return With(note, state with { TeacherLeaveUtc = nowUtc }) ?? string.Empty;
+        }
+    }
 
     private static byte[] NextRowVersion() => Guid.NewGuid().ToByteArray().Take(8).ToArray();
 
@@ -78,81 +187,15 @@ public sealed class TutoringService(
         return start + TimeSpan.FromTicks((long)Math.Ceiling((end - start).Ticks * 0.96));
     }
 
-    private static DateTime? ParseLeaveTag(string? note, Regex regex)
-    {
-        if (string.IsNullOrWhiteSpace(note)) return null;
-        var match = regex.Match(note);
-        if (!match.Success) return null;
-        return DateTime.TryParseExact(
-            match.Groups[1].Value,
-            "yyyyMMdd'T'HHmmss'Z'",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-            out var dt)
-            ? DateTime.SpecifyKind(dt, DateTimeKind.Utc)
-            : null;
-    }
+    private static DateTime? ParseStudentLeaveTime(string? note) => SessionNoteStateHelper.Parse(note).StudentLeaveUtc;
 
-    private static DateTime? ParseStudentLeaveTime(string? note) => ParseLeaveTag(note, StudentLeaveTagRegex);
+    private static DateTime? ParseTeacherLeaveTime(string? note) => SessionNoteStateHelper.Parse(note).TeacherLeaveUtc;
 
-    private static DateTime? ParseTeacherLeaveTime(string? note) => ParseLeaveTag(note, TeacherLeaveTagRegex);
+    private static SessionSystemState ParseSystemState(string? note) => SessionNoteStateHelper.Parse(note);
 
-    private static SessionSystemState ParseSystemState(string? note) => new(
-        ParseLeaveTag(note, StudentLeaveTagRegex),
-        ParseLeaveTag(note, TeacherLeaveTagRegex),
-        ParseLeaveTag(note, StudentUnloadTagRegex),
-        ParseLeaveTag(note, TeacherUnloadTagRegex),
-        ParseLeaveTag(note, StudentAliveTagRegex),
-        ParseLeaveTag(note, TeacherAliveTagRegex),
-        !string.IsNullOrWhiteSpace(note) && StudentAbsentTagRegex.IsMatch(note),
-        !string.IsNullOrWhiteSpace(note) && TeacherAbsentTagRegex.IsMatch(note),
-        !string.IsNullOrWhiteSpace(note) && StudentDroppedTagRegex.IsMatch(note),
-        !string.IsNullOrWhiteSpace(note) && StartedOkTagRegex.IsMatch(note));
+    private static string? StripSystemTags(string? note) => SessionNoteStateHelper.Strip(note);
 
-    private static string? StripSystemTags(string? note)
-    {
-        if (string.IsNullOrWhiteSpace(note)) return null;
-        var cleaned = AnyLeaveTagRegex.Replace(note, " ").Trim();
-        return string.IsNullOrWhiteSpace(cleaned) ? null : cleaned;
-    }
-
-    private static string? WithSystemState(string? note, SessionSystemState state)
-    {
-        var clean = StripSystemTags(note);
-        var tags = new List<string>(10);
-        if (state.StudentLeaveUtc.HasValue)
-            tags.Add($"[SYS:HS_ROI={state.StudentLeaveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.TeacherLeaveUtc.HasValue)
-            tags.Add($"[SYS:GV_ROI={state.TeacherLeaveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.StudentUnloadUtc.HasValue)
-            tags.Add($"[SYS:HS_UNLOAD={state.StudentUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.TeacherUnloadUtc.HasValue)
-            tags.Add($"[SYS:GV_UNLOAD={state.TeacherUnloadUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.StudentAliveUtc.HasValue)
-            tags.Add($"[SYS:HS_ALIVE={state.StudentAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.TeacherAliveUtc.HasValue)
-            tags.Add($"[SYS:GV_ALIVE={state.TeacherAliveUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}]");
-        if (state.StudentAbsent)
-            tags.Add("[SYS:HS_ABSENT=1]");
-        if (state.TeacherAbsent)
-            tags.Add("[SYS:GV_ABSENT=1]");
-        if (state.StudentDropped)
-            tags.Add("[SYS:HS_DROPPED=1]");
-        if (state.StartedOk)
-            tags.Add("[SYS:STARTED_OK=1]");
-
-        if (tags.Count == 0) return clean;
-
-        var tagBlock = string.Join(" ", tags);
-        if (string.IsNullOrEmpty(clean)) return tagBlock;
-
-        const int maxLen = 500;
-        var maxCleanLen = maxLen - 1 - tagBlock.Length;
-        if (clean.Length > maxCleanLen)
-            clean = clean[..Math.Max(0, maxCleanLen)].TrimEnd();
-
-        return string.IsNullOrEmpty(clean) ? tagBlock : $"{clean} {tagBlock}";
-    }
+    private static string? WithSystemState(string? note, SessionSystemState state) => SessionNoteStateHelper.With(note, state);
 
     private Task<int?> GetBookingIdBySessionAsync(int maPhienHoc, CancellationToken ct) =>
         db.PhienHoc1V1s
@@ -228,23 +271,83 @@ public sealed class TutoringService(
         }
     }
 
-    private static SlotDto MapSlot(LichRanhGiaoVien slot, string? studentName = null) => new(
-        slot.MaLichRanh,
-        slot.MaHoSoGiaoVien,
-        slot.HoSoGiaoVien?.NguoiDung?.HoTen ?? "Giáo viên DONET",
-        slot.MaMonHoc,
-        slot.MonHoc?.TenMonHoc ?? "Môn học",
-        AsUtc(slot.ThoiGianBatDau),
-        AsUtc(slot.ThoiGianKetThuc),
-        slot.GiaTien,
-        slot.TrangThai.ToString(),
-        EncodeRowVersion(slot.RowVersion),
-        studentName);
+    private static (bool IsClosedByViolationOrAbsence, string? ClosedLabel, bool CanReview) ResolveClosureInfo(
+        DatLich? booking,
+        PhienHoc1V1? session,
+        SessionSystemState? parsedState = null)
+    {
+        if (booking == null || session == null)
+            return (false, null, false);
+
+        var state = parsedState ?? ParseSystemState(session.GhiChuBuoiHoc);
+        var note = StripSystemTags(session.GhiChuBuoiHoc) ?? string.Empty;
+
+        var isAdminManualCancel = booking.YeuCauHuyBuoi != null
+            && booking.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.DaDuyet
+            && booking.YeuCauHuyBuoi.NguoiDuyet.HasValue;
+
+        if (session.TrangThai == TrangThaiPhienHoc.VangMat && !isAdminManualCancel)
+        {
+            if (note.Contains("cả giáo viên và học sinh đều rời phòng", StringComparison.OrdinalIgnoreCase))
+                return (true, "Đã đóng (cả hai rời phòng)", false);
+
+            if (session.GioVaoGiaoVien.HasValue || note.Contains("rời phòng dạy quá", StringComparison.OrdinalIgnoreCase))
+                return (true, "Đã đóng (GV rời phòng)", false);
+
+            if (!session.GioVaoGiaoVien.HasValue && (!session.GioVaoHocSinh.HasValue || state.StudentAbsent || note.Contains("cả giáo viên và học sinh", StringComparison.OrdinalIgnoreCase)))
+                return (true, "Đã đóng (cả hai vắng mặt)", false);
+
+            return (true, "Đã đóng (GV vắng mặt)", false);
+        }
+
+        if (session.DaHoanThanhNghiemThu)
+        {
+            var isStudentDropped = state.StudentDropped || (session.GioVaoHocSinh.HasValue && state.StudentAbsent);
+            if (isStudentDropped)
+                return (true, "Đã đóng (HS rời phòng)", false);
+
+            if (!session.GioVaoHocSinh.HasValue)
+                return (true, "Đã đóng (HS vắng mặt)", false);
+
+            if (!session.GioVaoGiaoVien.HasValue)
+                return (true, "Đã đóng (vắng mặt)", false);
+        }
+
+        var canReview = booking.TrangThai == TrangThaiDatLich.HoanThanh
+            && booking.DanhGia == null
+            && session.GioVaoGiaoVien.HasValue
+            && session.GioVaoHocSinh.HasValue
+            && !state.StudentAbsent
+            && !state.StudentDropped;
+
+        return (false, null, canReview);
+    }
+
+    private static SlotDto MapSlot(LichRanhGiaoVien slot, string? studentName = null)
+    {
+        var booking = slot.DatLichs.FirstOrDefault();
+        var (closedViolation, closedLabel, _) = ResolveClosureInfo(booking, booking?.PhienHoc1V1);
+        return new(
+            slot.MaLichRanh,
+            slot.MaHoSoGiaoVien,
+            slot.HoSoGiaoVien?.NguoiDung?.HoTen ?? "Giáo viên DONET",
+            slot.MaMonHoc,
+            slot.MonHoc?.TenMonHoc ?? "Môn học",
+            AsUtc(slot.ThoiGianBatDau),
+            AsUtc(slot.ThoiGianKetThuc),
+            slot.GiaTien,
+            slot.TrangThai.ToString(),
+            EncodeRowVersion(slot.RowVersion),
+            studentName,
+            closedViolation,
+            closedLabel);
+    }
 
     private static BookingDto MapBooking(DatLich d)
     {
         var slot = d.LichRanhGiaoVien;
         var policy = d.ChinhSachHuy;
+        var (closedViolation, closedLabel, canReview) = ResolveClosureInfo(d, d.PhienHoc1V1);
         return new BookingDto(
             d.MaDatLich,
             d.MaLichRanh,
@@ -267,7 +370,10 @@ public sealed class TutoringService(
             d.YeuCauHuyBuoi?.TrangThai.ToString(),
             d.DanhGia != null,
             policy?.SoGioTruocBuoiHoc ?? 48,
-            policy?.TiLeHoanTien ?? 1.0);
+            policy?.TiLeHoanTien ?? 1.0,
+            closedViolation,
+            closedLabel,
+            canReview);
     }
 
     private static SessionDto MapSession(PhienHoc1V1 p, double activePlatformRate = 0.20)
@@ -283,6 +389,7 @@ public sealed class TutoringService(
             && state.TeacherUnloadUtc.HasValue
             && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;
         var cleanNote = StripSystemTags(p.GhiChuBuoiHoc);
+        var (closedViolation, closedLabel, canReview) = ResolveClosureInfo(d, p, state);
         return new SessionDto(
             p.MaPhienHoc,
             p.MaDatLich,
@@ -310,7 +417,12 @@ public sealed class TutoringService(
             d.YeuCauHuyBuoi != null,
             d.YeuCauHuyBuoi?.TrangThai.ToString(),
             activePlatformRate,
-            d.TrangThai.ToString());
+            d.TrangThai.ToString(),
+            state.StudentLeaveAccumulatedSeconds,
+            state.TeacherLeaveAccumulatedSeconds,
+            closedViolation,
+            closedLabel,
+            canReview);
     }
 
     private static ReviewDto MapReview(DanhGia r)
@@ -441,6 +553,8 @@ public sealed class TutoringService(
             .Include(x => x.MonHoc)
             .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
             .Include(x => x.DatLichs).ThenInclude(d => d.HoSoHocSinh).ThenInclude(hs => hs!.NguoiDung)
+            .Include(x => x.DatLichs).ThenInclude(d => d.PhienHoc1V1)
+            .Include(x => x.DatLichs).ThenInclude(d => d.YeuCauHuyBuoi)
             .Where(x => x.MaHoSoGiaoVien == maHoSoGiaoVien)
             .OrderByDescending(x => x.ThoiGianBatDau)
             .ToListAsync(ct);
@@ -476,10 +590,10 @@ public sealed class TutoringService(
 
         if (start <= DateTime.UtcNow.AddMinutes(10))
             return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
-        if ((end - start).TotalMinutes < 30)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
-        if ((end - start).TotalMinutes > 480)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+        if ((end - start).TotalMinutes < MinSlotDurationMinutes)
+            return Tv4ServiceResult<SlotDto>.Fail($"Thời lượng một buổi học 1-1 tối thiểu phải từ {MinSlotDurationMinutes} phút trở lên.", 400);
+        if ((end - start).TotalMinutes > MaxSlotDurationMinutes)
+            return Tv4ServiceResult<SlotDto>.Fail($"Thời lượng một buổi học 1-1 tối đa 1 giờ 45 phút ({MaxSlotDurationMinutes} phút).", 400);
 
         var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
         await teacherLock.WaitAsync(ct);
@@ -491,6 +605,7 @@ public sealed class TutoringService(
             var hasOverlap = await db.LichRanhGiaoViens.AnyAsync(x =>
                 x.MaHoSoGiaoVien == maHoSoGiaoVien &&
                 x.TrangThai != TrangThaiLichRanh.DaHuy &&
+                x.TrangThai != TrangThaiLichRanh.HoanThanh &&
                 x.ThoiGianBatDau < end &&
                 x.ThoiGianKetThuc > start, ct);
 
@@ -534,10 +649,10 @@ public sealed class TutoringService(
         var end = NormalizeToUtc(request.ThoiGianKetThuc);
         if (start <= DateTime.UtcNow.AddMinutes(10))
             return Tv4ServiceResult<SlotDto>.Fail("Thời gian bắt đầu ca dạy phải ở tương lai (ít nhất sau hiện tại 10 phút).", 400);
-        if ((end - start).TotalMinutes < 30)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối thiểu phải từ 30 phút trở lên.", 400);
-        if ((end - start).TotalMinutes > 480)
-            return Tv4ServiceResult<SlotDto>.Fail("Thời lượng một buổi học 1-1 tối đa 8 giờ (480 phút).", 400);
+        if ((end - start).TotalMinutes < MinSlotDurationMinutes)
+            return Tv4ServiceResult<SlotDto>.Fail($"Thời lượng một buổi học 1-1 tối thiểu phải từ {MinSlotDurationMinutes} phút trở lên.", 400);
+        if ((end - start).TotalMinutes > MaxSlotDurationMinutes)
+            return Tv4ServiceResult<SlotDto>.Fail($"Thời lượng một buổi học 1-1 tối đa 1 giờ 45 phút ({MaxSlotDurationMinutes} phút).", 400);
 
         var teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien);
         await teacherLock.WaitAsync(ct);
@@ -582,6 +697,7 @@ public sealed class TutoringService(
                     x.MaHoSoGiaoVien == maHoSoGiaoVien &&
                     x.MaLichRanh != maLichRanh &&
                     x.TrangThai != TrangThaiLichRanh.DaHuy &&
+                    x.TrangThai != TrangThaiLichRanh.HoanThanh &&
                     x.ThoiGianBatDau < end &&
                     x.ThoiGianKetThuc > start, ct);
 
@@ -724,6 +840,7 @@ public sealed class TutoringService(
                 var hasStudentOverlap = await db.DatLichs.AnyAsync(d =>
                     d.MaHoSoHocSinh == maHoSoHocSinh &&
                     d.TrangThai != TrangThaiDatLich.DaHuy &&
+                    d.TrangThai != TrangThaiDatLich.HoanThanh &&
                     d.LichRanhGiaoVien != null &&
                     d.LichRanhGiaoVien.ThoiGianBatDau < slot.ThoiGianKetThuc &&
                     d.LichRanhGiaoVien.ThoiGianKetThuc > slot.ThoiGianBatDau, ct);
@@ -840,11 +957,17 @@ public sealed class TutoringService(
 
                     return Tv4ServiceResult<BookingDto>.Ok(MapBooking(loaded), "Đặt lịch học 1-1 và tạm giữ học phí thành công!", 201);
                 }
-                catch (DbUpdateConcurrencyException)
+                catch (DbUpdateConcurrencyException ex)
                 {
                     if (tx != null) await tx.RollbackAsync(ct);
                     else if (datLich != null) await RollbackInMemoryBookingAsync(slot, datLich, session, bookingSaved, escrowCreated);
-                    return Tv4ServiceResult<BookingDto>.Fail("Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác.", 409);
+
+                    var isSlotConcurrency = !bookingSaved || ex.Entries.Any(e => e.Entity is LichRanhGiaoVien);
+                    return Tv4ServiceResult<BookingDto>.Fail(
+                        isSlotConcurrency
+                            ? "Khung giờ này vừa được học sinh khác đặt trước trong tích tắc. Vui lòng chọn ca khác."
+                            : "Ví tiền đang có giao dịch xử lý đồng thời. Vui lòng thử đặt lịch lại sau vài giây.",
+                        409);
                 }
                 catch (DbUpdateException ex)
                 {
@@ -1005,6 +1128,8 @@ public sealed class TutoringService(
             .Include(x => x.MonHoc)
             .Include(x => x.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
             .Include(x => x.DatLichs).ThenInclude(d => d.HoSoHocSinh).ThenInclude(hs => hs!.NguoiDung)
+            .Include(x => x.DatLichs).ThenInclude(d => d.PhienHoc1V1)
+            .Include(x => x.DatLichs).ThenInclude(d => d.YeuCauHuyBuoi)
             .AsQueryable();
 
         if (teacherId.HasValue)
@@ -1140,7 +1265,12 @@ public sealed class TutoringService(
         if (!isStudent && !isTeacher && role != Tv1Roles.Admin)
             return Tv4ServiceResult<SessionDto>.Fail("Bạn không thuộc phiên học 1-1 này.", 403);
 
-        if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy && role != Tv1Roles.Admin)
+        var isAdminManualCancel = session.DatLich.YeuCauHuyBuoi != null
+            && session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.DaDuyet
+            && session.DatLich.YeuCauHuyBuoi.NguoiDuyet.HasValue;
+        var isViewableClosedAbsence = session.TrangThai == TrangThaiPhienHoc.VangMat && !isAdminManualCancel;
+
+        if (session.DatLich.TrangThai == TrangThaiDatLich.DaHuy && role != Tv1Roles.Admin && !isViewableClosedAbsence)
         {
             var reason = StripSystemTags(session.GhiChuBuoiHoc);
             var msg = string.IsNullOrWhiteSpace(reason)
@@ -1228,25 +1358,60 @@ public sealed class TutoringService(
             var state = ParseSystemState(session.GhiChuBuoiHoc);
             bool hadSignificantLeave = false;
 
+            if (slot != null && (session.DatLich.YeuCauHuyBuoi == null || session.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi))
+            {
+                var preRejoinSettlement = EvaluateLeaveSettlementCandidate(session, state, now, forBackgroundJob: false);
+                if (preRejoinSettlement.Kind == LeaveSettlementKind.BothLeft)
+                {
+                    var bothClosed = await AutoCloseBothLeftViolationInternalAsync(session.MaPhienHoc, ct);
+                    if (bothClosed)
+                    {
+                        return Tv4ServiceResult<SessionDto>.Fail(
+                            $"Cả giáo viên và học sinh đều đã rời phòng quá {MaxTemporaryLeaveMinutes} phút (hoặc không quay lại trước khi hết giờ). Hệ thống đã tự động đóng ca học và hoàn 100% học phí cho học sinh.",
+                            409);
+                    }
+                }
+            }
+
             if (isTeacher)
             {
                 if (state.TeacherLeaveUtc.HasValue)
                 {
+                    var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
+                    var endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;
                     var gvLeftUtc = AsUtc(state.TeacherLeaveUtc.Value);
-                    var requiredAt = slot != null ? GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc) : (DateTime?)null;
+                    var effectiveLeaveStart = (startUtc.HasValue && gvLeftUtc < startUtc.Value) ? startUtc.Value : gvLeftUtc;
+                    var elapsedLeaveSec = Math.Max(0, (int)Math.Floor((now - effectiveLeaveStart).TotalSeconds));
+                    var totalLeaveSec = state.TeacherLeaveAccumulatedSeconds + elapsedLeaveSec;
+                    var requiredAt = (startUtc.HasValue && endUtc.HasValue)
+                        ? GetRequiredCompletionUtc(startUtc.Value, endUtc.Value)
+                        : (DateTime?)null;
                     var leftBeforeRequired = !requiredAt.HasValue || gvLeftUtc < requiredAt.Value;
                     var studentLeftEarlier = state.StudentLeaveUtc.HasValue && AsUtc(state.StudentLeaveUtc.Value) <= gvLeftUtc;
-                    if (leftBeforeRequired && !studentLeftEarlier && (now - gvLeftUtc).TotalMinutes >= 30)
+                    var returnedAfterEnd = endUtc.HasValue && now >= endUtc.Value;
+
+                    if (leftBeforeRequired && !studentLeftEarlier &&
+                        (totalLeaveSec >= MaxTemporaryLeaveSeconds || returnedAfterEnd))
                     {
-                        var violated = await AutoRefundTeacherLeaveViolationInternalAsync(session.MaPhienHoc, gvLeftUtc, ct);
+                        var violated = await AutoRefundTeacherLeaveViolationInternalAsync(
+                            session.MaPhienHoc,
+                            gvLeftUtc,
+                            ct,
+                            bypassLeaveDurationCheck: returnedAfterEnd);
                         if (violated)
                         {
                             return Tv4ServiceResult<SessionDto>.Fail(
-                                "Bạn đã rời phòng dạy quá 30 phút. Hệ thống đã tự động đóng ca học, ghi nhận giáo viên vi phạm và hoàn tiền cho học sinh theo quy định.",
+                                $"Bạn đã rời phòng dạy quá {MaxTemporaryLeaveMinutes} phút (hoặc không quay lại trước khi hết giờ học). Hệ thống đã tự động đóng ca học, ghi nhận giáo viên vi phạm và hoàn tiền cho học sinh theo quy định.",
                                 409);
                         }
                     }
 
+                    state = state with
+                    {
+                        TeacherLeaveAccumulatedSeconds = leftBeforeRequired
+                            ? Math.Min(3600, totalLeaveSec)
+                            : state.TeacherLeaveAccumulatedSeconds
+                    };
                     hadSignificantLeave = true;
                 }
                 else if (state.TeacherAbsent || (state.TeacherUnloadUtc.HasValue && (now - state.TeacherUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds))
@@ -1269,27 +1434,42 @@ public sealed class TutoringService(
                 if (state.StudentLeaveUtc.HasValue)
                 {
                     var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
+                    var endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;
                     var hsLeftUtc = AsUtc(state.StudentLeaveUtc.Value);
                     var effectiveLeaveStart = (startUtc.HasValue && hsLeftUtc < startUtc.Value) ? startUtc.Value : hsLeftUtc;
-                    if ((!startUtc.HasValue || now >= startUtc.Value.AddMinutes(15)) &&
-                        (now - effectiveLeaveStart).TotalMinutes >= 15)
+                    var elapsedLeaveSec = Math.Max(0, (int)Math.Floor((now - effectiveLeaveStart).TotalSeconds));
+                    var totalLeaveSec = state.StudentLeaveAccumulatedSeconds + elapsedLeaveSec;
+                    var requiredAt = (startUtc.HasValue && endUtc.HasValue)
+                        ? GetRequiredCompletionUtc(startUtc.Value, endUtc.Value)
+                        : (DateTime?)null;
+                    var leftBeforeRequired = !requiredAt.HasValue || hsLeftUtc < requiredAt.Value;
+
+                    if (leftBeforeRequired &&
+                        (!startUtc.HasValue || now >= startUtc.Value.AddMinutes(MaxTemporaryLeaveMinutes)) &&
+                        totalLeaveSec >= MaxTemporaryLeaveSeconds)
                     {
                         if (session.GioVaoGiaoVien.HasValue && !state.TeacherLeaveUtc.HasValue && !state.TeacherAbsent)
                         {
                             var settleRes = await CompleteSessionInternalAsync(
                                 session,
-                                new CompleteSessionRequest("Tự động kết thúc do học sinh rời phòng học quá 15 phút."),
+                                new CompleteSessionRequest($"Tự động kết thúc do học sinh rời phòng học quá {MaxTemporaryLeaveMinutes} phút."),
                                 ct,
                                 markStudentDropped: true);
                             if (!settleRes.Success)
                                 return Tv4ServiceResult<SessionDto>.Fail(settleRes.Message, settleRes.StatusCode);
 
                             return Tv4ServiceResult<SessionDto>.Fail(
-                                "Bạn đã rời phòng học quá 15 phút. Hệ thống đã tự động kết thúc buổi học và chuyển học phí cho giáo viên theo quy định.",
+                                $"Bạn đã rời phòng học quá {MaxTemporaryLeaveMinutes} phút. Hệ thống đã tự động kết thúc buổi học và chuyển học phí cho giáo viên theo quy định.",
                                 409);
                         }
                     }
 
+                    state = state with
+                    {
+                        StudentLeaveAccumulatedSeconds = leftBeforeRequired
+                            ? Math.Min(3600, totalLeaveSec)
+                            : state.StudentLeaveAccumulatedSeconds
+                    };
                     hadSignificantLeave = true;
                 }
                 else if (state.StudentAbsent || (state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds))
@@ -1400,8 +1580,8 @@ public sealed class TutoringService(
                     if (state.StudentAliveUtc.HasValue && (now - AsUtc(state.StudentAliveUtc.Value)).TotalSeconds <= 2.5)
                         return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Đã bỏ qua tín hiệu rời trang cũ.");
 
-                    if (endUtc.HasValue && now >= endUtc.Value)
-                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
+                    if ((endUtc.HasValue && now >= endUtc.Value) || (requiredAt.HasValue && now >= requiredAt.Value))
+                        return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến hoặc đạt ngưỡng hoàn thành.");
 
                     if (!state.StudentLeaveUtc.HasValue && !state.StudentUnloadUtc.HasValue)
                     {
@@ -1421,7 +1601,8 @@ public sealed class TutoringService(
                         StudentLeaveUtc = null,
                         StudentUnloadUtc = null,
                         StudentAbsent = false,
-                        StudentAliveUtc = null
+                        StudentAliveUtc = null,
+                        StudentLeaveAccumulatedSeconds = 0
                     };
                     session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
 
@@ -1455,6 +1636,20 @@ public sealed class TutoringService(
                 if (endUtc.HasValue && now >= endUtc.Value)
                     return Tv4ServiceResult<SessionDto>.Ok(MapSession(session, activeRate), "Buổi học đã hết thời lượng dự kiến.");
 
+                if (requiredAt.HasValue && now >= requiredAt.Value)
+                {
+                    if (state.StudentUnloadUtc.HasValue)
+                    {
+                        state = state with { StudentUnloadUtc = null };
+                        session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
+                        await db.SaveChangesAsync(ct);
+                    }
+
+                    return Tv4ServiceResult<SessionDto>.Ok(
+                        MapSession(session, activeRate),
+                        "Buổi học đã đạt tối thiểu 96% thời lượng theo quy định; bạn không bị tính rời phòng bỏ dở.");
+                }
+
                 if (!state.StudentLeaveUtc.HasValue)
                 {
                     state = state with { StudentLeaveUtc = now, StudentUnloadUtc = null };
@@ -1466,13 +1661,13 @@ public sealed class TutoringService(
                     {
                         await SafeNotifyAsync(teacherUserId,
                             "Học sinh đã rời phòng học 1-1",
-                            $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} vừa rời phòng học #{session.MaPhong}. Nếu học sinh không quay lại sau 15 phút, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho bạn.");
+                            $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} vừa rời phòng học #{session.MaPhong}. Nếu học sinh không quay lại trong tổng tối đa {MaxTemporaryLeaveMinutes} phút, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho bạn.");
                     }
                 }
 
                 return Tv4ServiceResult<SessionDto>.Ok(
                     MapSession(session, activeRate),
-                    "Đã ghi nhận bạn rời phòng học. Nếu không quay lại trong vòng 15 phút, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.");
+                    $"Đã ghi nhận bạn rời phòng học. Nếu không quay lại trong vòng {MaxTemporaryLeaveMinutes} phút, hệ thống sẽ tự động kết thúc buổi học và chuyển học phí cho giáo viên.");
             }
 
             if (session.GioVaoGiaoVien == null)
@@ -1504,7 +1699,8 @@ public sealed class TutoringService(
                     TeacherLeaveUtc = null,
                     TeacherUnloadUtc = null,
                     TeacherAbsent = false,
-                    TeacherAliveUtc = null
+                    TeacherAliveUtc = null,
+                    TeacherLeaveAccumulatedSeconds = 0
                 };
                 session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
 
@@ -1563,13 +1759,13 @@ public sealed class TutoringService(
                 {
                     await SafeNotifyAsync(studentUserId,
                         "Giáo viên tạm rời phòng dạy 1-1",
-                        $"Giáo viên {slot?.HoSoGiaoVien?.NguoiDung?.HoTen} vừa tạm rời phòng dạy #{session.MaPhong}. Quy định 30 phút: nếu giáo viên không quay lại sau 30 phút, hệ thống sẽ tự động hủy ca và hoàn tiền bảo vệ quyền lợi học sinh (100% nếu trước 50% thời lượng, 60% nếu từ 50% thời lượng trở đi).");
+                        $"Giáo viên {slot?.HoSoGiaoVien?.NguoiDung?.HoTen} vừa tạm rời phòng dạy #{session.MaPhong}. Quy định {MaxTemporaryLeaveMinutes} phút: nếu giáo viên không quay lại trong tổng tối đa {MaxTemporaryLeaveMinutes} phút, hệ thống sẽ tự động hủy ca và hoàn tiền bảo vệ quyền lợi học sinh (100% nếu trước 50% thời lượng, 85% nếu từ 50% thời lượng trở đi).");
                 }
             }
 
             return Tv4ServiceResult<SessionDto>.Ok(
                 MapSession(session, activeRate),
-                "Đã ghi nhận bạn tạm rời phòng dạy. Vui lòng quay lại trong vòng 30 phút để tránh bị tính vi phạm và hoàn tiền cho học sinh.");
+                $"Đã ghi nhận bạn tạm rời phòng dạy. Vui lòng quay lại trong vòng {MaxTemporaryLeaveMinutes} phút để tránh bị tính vi phạm và hoàn tiền cho học sinh.");
         }
         finally
         {
@@ -1691,7 +1887,8 @@ public sealed class TutoringService(
                             StudentLeaveUtc = null,
                             StudentUnloadUtc = null,
                             StudentAbsent = false,
-                            StudentAliveUtc = null
+                            StudentAliveUtc = null,
+                            StudentLeaveAccumulatedSeconds = 0
                         });
                         if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && booking.TrangThai == TrangThaiDatLich.DangDienRa)
                         {
@@ -1721,7 +1918,8 @@ public sealed class TutoringService(
                             TeacherLeaveUtc = null,
                             TeacherUnloadUtc = null,
                             TeacherAbsent = false,
-                            TeacherAliveUtc = null
+                            TeacherAliveUtc = null,
+                            TeacherLeaveAccumulatedSeconds = 0
                         });
                         if (session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null && booking.TrangThai == TrangThaiDatLich.DangDienRa)
                         {
@@ -1749,6 +1947,16 @@ public sealed class TutoringService(
 
                 if (isStudent && (session.GioVaoHocSinh.HasValue || state.StudentUnloadUtc.HasValue))
                 {
+                    if (checkNow >= requiredAt && session.GioVaoHocSinh.HasValue && !state.StudentAbsent)
+                    {
+                        if (state.StudentUnloadUtc.HasValue)
+                        {
+                            session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with { StudentUnloadUtc = null });
+                            await db.SaveChangesAsync(ct);
+                        }
+                        continue;
+                    }
+
                     if (!state.StudentAbsent || !state.StudentLeaveUtc.HasValue)
                     {
                         session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state with
@@ -1765,7 +1973,7 @@ public sealed class TutoringService(
                         {
                             await SafeNotifyAsync(teacherUserId,
                                 "Học sinh đã đăng xuất khi đang trong ca học",
-                                $"Học sinh {booking.HoSoHocSinh?.NguoiDung?.HoTen} vừa đăng xuất tài khoản khỏi phòng #{session.MaPhong}. Hệ thống đã ghi nhận vắng mặt và kích hoạt bộ đếm 15 phút.");
+                                $"Học sinh {booking.HoSoHocSinh?.NguoiDung?.HoTen} vừa đăng xuất tài khoản khỏi phòng #{session.MaPhong}. Hệ thống đã ghi nhận vắng mặt và kích hoạt bộ đếm {MaxTemporaryLeaveMinutes} phút.");
                         }
                     }
                 }
@@ -1797,7 +2005,7 @@ public sealed class TutoringService(
                         {
                             await SafeNotifyAsync(studentUserId,
                                 "Giáo viên đã đăng xuất khi đang trong ca dạy",
-                                $"Giáo viên {slot.HoSoGiaoVien?.NguoiDung?.HoTen} vừa đăng xuất tài khoản khỏi phòng #{session.MaPhong}. Hệ thống đã ghi nhận vắng mặt và kích hoạt quy định bảo vệ học sinh 30 phút.");
+                                $"Giáo viên {slot.HoSoGiaoVien?.NguoiDung?.HoTen} vừa đăng xuất tài khoản khỏi phòng #{session.MaPhong}. Hệ thống đã ghi nhận vắng mặt và kích hoạt quy định bảo vệ học sinh {MaxTemporaryLeaveMinutes} phút.");
                         }
                     }
                 }
@@ -1946,18 +2154,44 @@ public sealed class TutoringService(
             var studentUserId = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
             var teacherUserId = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung ?? 0;
             var subjectName = session.DatLich.LichRanhGiaoVien?.MonHoc?.TenMonHoc ?? "môn học";
+            var studentJoined = session.GioVaoHocSinh.HasValue;
+            var teacherJoined = session.GioVaoGiaoVien.HasValue;
+            var studentAbsentOrDropped = !studentJoined || currentState.StudentAbsent || currentState.StudentDropped || markStudentDropped;
+            var isViolationClosure = !teacherJoined || studentAbsentOrDropped;
 
             if (studentUserId > 0)
             {
-                await SafeNotifyAsync(studentUserId,
-                    "Buổi học 1-1 đã hoàn thành",
-                    $"Buổi học {subjectName} (#{session.MaDatLich}) đã hoàn thành. Bạn hãy gửi đánh giá chất lượng cho giáo viên nhé!");
+                if (isViolationClosure)
+                {
+                    var closeReason = !studentJoined || currentState.StudentAbsent
+                        ? $"Buổi học {subjectName} (#{session.MaDatLich}) đã tự động đóng do không ghi nhận học sinh điểm danh vào lớp đúng giờ. Học phí được xử lý theo quy định."
+                        : studentAbsentOrDropped
+                            ? $"Buổi học {subjectName} (#{session.MaDatLich}) đã tự động đóng do học sinh rời phòng quá thời hạn quy định. Học phí được xử lý theo quy định."
+                            : $"Buổi học {subjectName} (#{session.MaDatLich}) đã đóng theo quy định điểm danh của hệ thống.";
+                    await SafeNotifyAsync(studentUserId, "Buổi học 1-1 đã đóng", closeReason);
+                }
+                else
+                {
+                    await SafeNotifyAsync(studentUserId,
+                        "Buổi học 1-1 đã hoàn thành",
+                        $"Buổi học {subjectName} (#{session.MaDatLich}) đã hoàn thành. Bạn hãy gửi đánh giá chất lượng cho giáo viên nhé!");
+                }
             }
             if (teacherUserId > 0)
             {
-                await SafeNotifyAsync(teacherUserId,
-                    "Nhận học phí buổi dạy 1-1",
-                    $"Buổi dạy {subjectName} (#{session.MaDatLich}) đã hoàn thành. Học phí đã được chuyển vào ví của bạn.");
+                if (isViolationClosure)
+                {
+                    var teacherMsg = !studentJoined || currentState.StudentAbsent
+                        ? $"Ca dạy {subjectName} (#{session.MaDatLich}) đã tự động đóng do học sinh vắng mặt quá thời hạn điểm danh. Học phí đã được chuyển vào ví của bạn theo quy định."
+                        : $"Ca dạy {subjectName} (#{session.MaDatLich}) đã tự động đóng do học sinh rời phòng quá thời hạn quy định. Học phí đã được chuyển vào ví của bạn theo quy định.";
+                    await SafeNotifyAsync(teacherUserId, "Ca dạy 1-1 đã đóng & xử lý học phí", teacherMsg);
+                }
+                else
+                {
+                    await SafeNotifyAsync(teacherUserId,
+                        "Nhận học phí buổi dạy 1-1",
+                        $"Buổi dạy {subjectName} (#{session.MaDatLich}) đã hoàn thành. Học phí đã được chuyển vào ví của bạn.");
+                }
             }
 
             var activeRate = await GetActiveCommissionRateAsync(ct);
@@ -1978,7 +2212,7 @@ public sealed class TutoringService(
         var count = 0;
         var handledSessionIds = new HashSet<int>();
 
-        // Pass 0: Đóng web quá 10 phút -> đánh dấu vắng mặt (_ABSENT=1) và kích hoạt bộ đếm Tạm rời phòng (không phạt nếu đóng tab sau ThoiGianKetThuc / GV >= 96%; hủy điểm danh nếu rời phòng chờ < startUtc)
+        // Pass 0: Đóng web quá 1 phút -> đánh dấu vắng mặt (_ABSENT=1) và kích hoạt bộ đếm Tạm rời phòng 10 phút (không phạt nếu đóng tab sau ThoiGianKetThuc / >= 96%; hủy điểm danh nếu rời phòng chờ < startUtc)
         var pendingUnloadSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
@@ -2056,8 +2290,8 @@ public sealed class TutoringService(
             }
         }
 
-        // Pass 1A: Giáo viên tạm rời phòng >= 30 phút (và rời trước ngưỡng 96% thời lượng, khi HS chưa rời trước) -> vi phạm: hủy ca & hoàn 100% (< 50%) hoặc 60% (>= 50%)
-        var teacherLeftSessions = await db.PhienHoc1V1s
+        // Pass 1AB: Xử lý rời phòng 10 phút (đơn phương hoặc cả hai đều rời phòng tính theo bộ đếm của người rời trước)
+        var leaveCandidateSessions = await db.PhienHoc1V1s
             .AsNoTracking()
             .Where(p => !p.DaHoanThanhNghiemThu &&
                         p.DatLich != null &&
@@ -2066,85 +2300,20 @@ public sealed class TutoringService(
                         p.GioVaoGiaoVien != null &&
                         p.DatLich.LichRanhGiaoVien != null &&
                         p.GhiChuBuoiHoc != null &&
-                        p.GhiChuBuoiHoc.Contains("[SYS:GV_ROI="))
+                        (p.GhiChuBuoiHoc.Contains("[SYS:GV_ROI=") ||
+                         p.GhiChuBuoiHoc.Contains("[SYS:HS_ROI=") ||
+                         p.GhiChuBuoiHoc.Contains("[SYS:GV_ABSENT=1]") ||
+                         p.GhiChuBuoiHoc.Contains("[SYS:HS_ABSENT=1]")))
             .Select(p => new
             {
                 p.MaPhienHoc,
-                p.MaDatLich,
-                p.GhiChuBuoiHoc,
-                p.DatLich!.LichRanhGiaoVien!.ThoiGianBatDau,
-                p.DatLich!.LichRanhGiaoVien!.ThoiGianKetThuc
+                p.MaDatLich
             })
             .ToListAsync(ct);
 
-        foreach (var item in teacherLeftSessions)
+        foreach (var item in leaveCandidateSessions)
         {
             if (handledSessionIds.Contains(item.MaPhienHoc)) continue;
-
-            var gvLeftAt = ParseTeacherLeaveTime(item.GhiChuBuoiHoc);
-            if (!gvLeftAt.HasValue || (now - gvLeftAt.Value).TotalMinutes < 30) continue;
-
-            var gvLeftUtc = AsUtc(gvLeftAt.Value);
-            var hsLeftAt = ParseStudentLeaveTime(item.GhiChuBuoiHoc);
-            if (hsLeftAt.HasValue && AsUtc(hsLeftAt.Value) <= gvLeftUtc)
-                continue;
-
-            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
-            await gate.WaitAsync(ct);
-            try
-            {
-                if (await AutoRefundTeacherLeaveViolationInternalAsync(item.MaPhienHoc, gvLeftUtc, ct))
-                {
-                    count++;
-                    handledSessionIds.Add(item.MaPhienHoc);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Lỗi xử lý Pass 1A cho phiên học #{SessionId}", item.MaPhienHoc);
-                db.ChangeTracker.Clear();
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
-
-        // Pass 1B: Học sinh rời phòng >= 15 phút (tính từ max(hsLeftAt, startUtc), sau startUtc + 15p) và giáo viên vẫn đang có mặt -> tự động kết thúc & chia tiền cho giáo viên
-        var leftSessions = await db.PhienHoc1V1s
-            .AsNoTracking()
-            .Where(p => !p.DaHoanThanhNghiemThu &&
-                        p.DatLich != null &&
-                        (p.DatLich.TrangThai == TrangThaiDatLich.DaDat || p.DatLich.TrangThai == TrangThaiDatLich.DangDienRa) &&
-                        (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
-                        p.GioVaoGiaoVien != null &&
-                        p.GioVaoHocSinh != null &&
-                        p.DatLich.LichRanhGiaoVien != null &&
-                        p.GhiChuBuoiHoc != null &&
-                        p.GhiChuBuoiHoc.Contains("[SYS:HS_ROI="))
-            .Select(p => new
-            {
-                p.MaPhienHoc,
-                p.MaDatLich,
-                p.GhiChuBuoiHoc,
-                p.DatLich!.LichRanhGiaoVien!.ThoiGianBatDau
-            })
-            .ToListAsync(ct);
-
-        foreach (var item in leftSessions)
-        {
-            if (handledSessionIds.Contains(item.MaPhienHoc)) continue;
-
-            var preState = ParseSystemState(item.GhiChuBuoiHoc);
-            if (preState.TeacherLeaveUtc.HasValue || preState.TeacherAbsent || !preState.StudentLeaveUtc.HasValue)
-                continue;
-
-            var startUtc = AsUtc(item.ThoiGianBatDau);
-            if (now < startUtc.AddMinutes(15)) continue;
-
-            var hsLeftUtc = AsUtc(preState.StudentLeaveUtc.Value);
-            var effectiveLeaveStart = hsLeftUtc < startUtc ? startUtc : hsLeftUtc;
-            if ((now - effectiveLeaveStart).TotalMinutes < 15) continue;
 
             var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
             await gate.WaitAsync(ct);
@@ -2154,37 +2323,72 @@ public sealed class TutoringService(
                 if (session?.DatLich == null || session.DaHoanThanhNghiemThu) continue;
                 if (session.DatLich.TrangThai != TrangThaiDatLich.DaDat && session.DatLich.TrangThai != TrangThaiDatLich.DangDienRa) continue;
                 if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi) continue;
-                if (!session.GioVaoGiaoVien.HasValue || !session.GioVaoHocSinh.HasValue) continue;
+                if (session.DatLich.LichRanhGiaoVien == null || !session.GioVaoGiaoVien.HasValue) continue;
 
-                var freshSlot = session.DatLich.LichRanhGiaoVien;
-                if (freshSlot == null) continue;
                 var freshNow = DateTime.UtcNow;
-                var freshStartUtc = AsUtc(freshSlot.ThoiGianBatDau);
-                if (freshNow < freshStartUtc.AddMinutes(15)) continue;
-
                 var freshState = ParseSystemState(session.GhiChuBuoiHoc);
-                if (freshState.TeacherLeaveUtc.HasValue || freshState.TeacherAbsent || !freshState.StudentLeaveUtc.HasValue)
-                    continue;
+                var freshSlot = session.DatLich.LichRanhGiaoVien;
+                var freshStartUtc = AsUtc(freshSlot.ThoiGianBatDau);
+                var freshEndUtc = AsUtc(freshSlot.ThoiGianKetThuc);
+                var freshRequiredAt = GetRequiredCompletionUtc(freshStartUtc, freshEndUtc);
 
-                var freshHsLeftUtc = AsUtc(freshState.StudentLeaveUtc.Value);
-                var freshEffectiveLeaveStart = freshHsLeftUtc < freshStartUtc ? freshStartUtc : freshHsLeftUtc;
-                if ((freshNow - freshEffectiveLeaveStart).TotalMinutes < 15)
-                    continue;
-
-                var res = await CompleteSessionInternalAsync(
-                    session,
-                    new CompleteSessionRequest("Tự động kết thúc do học sinh rời phòng quá 15 phút."),
-                    ct,
-                    markStudentDropped: true);
-                if (res.Success)
+                // Dọn tag rời phòng nếu mốc rời hợp lệ >= 96% thời lượng
+                var clearedPostThresholdTag = false;
+                if (freshState.StudentLeaveUtc.HasValue && AsUtc(freshState.StudentLeaveUtc.Value) >= freshRequiredAt)
                 {
+                    freshState = freshState with { StudentLeaveUtc = null, StudentUnloadUtc = null, StudentAbsent = false };
+                    clearedPostThresholdTag = true;
+                }
+                if (freshState.TeacherLeaveUtc.HasValue && AsUtc(freshState.TeacherLeaveUtc.Value) >= freshRequiredAt)
+                {
+                    freshState = freshState with { TeacherLeaveUtc = null, TeacherUnloadUtc = null, TeacherAbsent = false };
+                    clearedPostThresholdTag = true;
+                }
+                if (clearedPostThresholdTag)
+                {
+                    session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, freshState);
+                    await db.SaveChangesAsync(ct);
                     count++;
-                    handledSessionIds.Add(item.MaPhienHoc);
+                }
+
+                var decision = EvaluateLeaveSettlementCandidate(session, freshState, freshNow, forBackgroundJob: true);
+                if (decision.Kind == LeaveSettlementKind.BothLeft)
+                {
+                    if (await AutoCloseBothLeftViolationInternalAsync(session.MaPhienHoc, ct))
+                    {
+                        count++;
+                        handledSessionIds.Add(item.MaPhienHoc);
+                    }
+                }
+                else if (decision.Kind == LeaveSettlementKind.TeacherOnlyLeft && decision.TriggerUtc.HasValue)
+                {
+                    if (await AutoRefundTeacherLeaveViolationInternalAsync(
+                            session.MaPhienHoc,
+                            decision.TriggerUtc.Value,
+                            ct,
+                            bypassLeaveDurationCheck: decision.BypassDurationCheck))
+                    {
+                        count++;
+                        handledSessionIds.Add(item.MaPhienHoc);
+                    }
+                }
+                else if (decision.Kind == LeaveSettlementKind.StudentOnlyLeft)
+                {
+                    var res = await CompleteSessionInternalAsync(
+                        session,
+                        new CompleteSessionRequest($"Tự động kết thúc do học sinh rời phòng quá {MaxTemporaryLeaveMinutes} phút."),
+                        ct,
+                        markStudentDropped: true);
+                    if (res.Success)
+                    {
+                        count++;
+                        handledSessionIds.Add(item.MaPhienHoc);
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Lỗi xử lý Pass 1B cho phiên học #{SessionId}", item.MaPhienHoc);
+                logger.LogWarning(ex, "Lỗi xử lý Pass 1AB cho phiên học #{SessionId}", item.MaPhienHoc);
                 db.ChangeTracker.Clear();
             }
             finally
@@ -2223,19 +2427,41 @@ public sealed class TutoringService(
                 if (slot == null || AsUtc(slot.ThoiGianKetThuc) > DateTime.UtcNow.AddHours(-2)) continue;
 
                 var state = ParseSystemState(session.GhiChuBuoiHoc);
-                var teacherPresent = session.GioVaoGiaoVien.HasValue && !state.TeacherAbsent;
-                var studentPresent = session.GioVaoHocSinh.HasValue && !state.StudentAbsent;
+                var startUtc = AsUtc(slot.ThoiGianBatDau);
+                var requiredAt = GetRequiredCompletionUtc(startUtc, AsUtc(slot.ThoiGianKetThuc));
 
-                if (teacherPresent)
+                var gvLeftEarly = (state.TeacherLeaveUtc.HasValue && AsUtc(state.TeacherLeaveUtc.Value) < requiredAt) || state.TeacherAbsent;
+                var hsLeftEarly = (state.StudentLeaveUtc.HasValue && AsUtc(state.StudentLeaveUtc.Value) < requiredAt) || state.StudentAbsent;
+
+                if (session.GioVaoGiaoVien.HasValue && session.GioVaoHocSinh.HasValue && gvLeftEarly && hsLeftEarly)
+                {
+                    if (await AutoCloseBothLeftViolationInternalAsync(session.MaPhienHoc, ct))
+                        count++;
+                    continue;
+                }
+
+                if (session.GioVaoGiaoVien.HasValue && gvLeftEarly && !hsLeftEarly)
+                {
+                    var triggerAt = AsUtc(state.TeacherLeaveUtc) ?? startUtc;
+                    if (await AutoRefundTeacherLeaveViolationInternalAsync(session.MaPhienHoc, triggerAt, ct, bypassLeaveDurationCheck: true))
+                        count++;
+                    continue;
+                }
+
+                if (session.GioVaoGiaoVien.HasValue)
                 {
                     var res = await CompleteSessionInternalAsync(
                         session,
-                        new CompleteSessionRequest("Tự động kết thúc sau 2 giờ kết thúc ca học."),
-                        ct);
+                        new CompleteSessionRequest(hsLeftEarly
+                            ? "Tự động kết thúc do học sinh rời phòng và không quay lại trước khi kết thúc ca học."
+                            : "Tự động kết thúc sau 2 giờ kết thúc ca học."),
+                        ct,
+                        markStudentDropped: hsLeftEarly && session.GioVaoHocSinh.HasValue);
                     if (res.Success) count++;
                 }
                 else
                 {
+                    var studentPresent = session.GioVaoHocSinh.HasValue && !state.StudentAbsent && !state.StudentLeaveUtc.HasValue;
                     if (await AutoRefundNoShowSessionInternalAsync(session.MaPhienHoc, bothAbsent: !studentPresent, ct))
                         count++;
                 }
@@ -2269,27 +2495,36 @@ public sealed class TutoringService(
         var hsUnload = AsUtc(state.StudentUnloadUtc);
         var gvUnload = AsUtc(state.TeacherUnloadUtc);
 
-        bool clearStudentUnloadAfterEnd = hsUnload.HasValue && endUtc.HasValue && hsUnload.Value >= endUtc.Value;
-        bool resetStudentWaiting = !clearStudentUnloadAfterEnd && hsUnload.HasValue && startUtc.HasValue && hsUnload.Value < startUtc.Value &&
-            ((now >= startUtc.Value && (now - hsUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - hsUnload.Value).TotalMinutes >= 10);
-        bool promoteStudent = !clearStudentUnloadAfterEnd && !resetStudentWaiting && hsUnload.HasValue &&
-            (!startUtc.HasValue || hsUnload.Value >= startUtc.Value) && (now - hsUnload.Value).TotalMinutes >= 10;
+        bool clearStudentUnloadAfterEndOrRequired = hsUnload.HasValue &&
+            ((endUtc.HasValue && hsUnload.Value >= endUtc.Value) || (requiredAt.HasValue && hsUnload.Value >= requiredAt.Value));
+        bool resetStudentWaiting = !clearStudentUnloadAfterEndOrRequired && hsUnload.HasValue && startUtc.HasValue && hsUnload.Value < startUtc.Value &&
+            ((now >= startUtc.Value && (now - hsUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - hsUnload.Value).TotalSeconds >= UnloadConfirmationSeconds);
+        bool promoteStudent = !clearStudentUnloadAfterEndOrRequired && !resetStudentWaiting && hsUnload.HasValue &&
+            (!startUtc.HasValue || hsUnload.Value >= startUtc.Value) && (now - hsUnload.Value).TotalSeconds >= UnloadConfirmationSeconds;
 
         bool clearTeacherUnloadAfterEndOrRequired = gvUnload.HasValue &&
             ((endUtc.HasValue && gvUnload.Value >= endUtc.Value) || (requiredAt.HasValue && gvUnload.Value >= requiredAt.Value));
         bool resetTeacherWaiting = !clearTeacherUnloadAfterEndOrRequired && gvUnload.HasValue && startUtc.HasValue && gvUnload.Value < startUtc.Value &&
-            ((now >= startUtc.Value && (now - gvUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - gvUnload.Value).TotalMinutes >= 10);
+            ((now >= startUtc.Value && (now - gvUnload.Value).TotalSeconds >= UnloadGraceSeconds) || (now - gvUnload.Value).TotalSeconds >= UnloadConfirmationSeconds);
         bool promoteTeacher = !clearTeacherUnloadAfterEndOrRequired && !resetTeacherWaiting && gvUnload.HasValue &&
-            (!startUtc.HasValue || gvUnload.Value >= startUtc.Value) && (now - gvUnload.Value).TotalMinutes >= 10;
+            (!startUtc.HasValue || gvUnload.Value >= startUtc.Value) && (now - gvUnload.Value).TotalSeconds >= UnloadConfirmationSeconds;
 
-        if (!clearStudentUnloadAfterEnd && !resetStudentWaiting && !promoteStudent &&
+        if (!clearStudentUnloadAfterEndOrRequired && !resetStudentWaiting && !promoteStudent &&
             !clearTeacherUnloadAfterEndOrRequired && !resetTeacherWaiting && !promoteTeacher)
         {
             return false;
         }
 
+        DateTime ComputePromotedLeaveUtc(DateTime unloadUtc)
+        {
+            var promoted = unloadUtc.AddMinutes(UnloadConfirmationMinutes);
+            if (requiredAt.HasValue && unloadUtc < requiredAt.Value && promoted >= requiredAt.Value)
+                promoted = requiredAt.Value.AddSeconds(-1);
+            return promoted;
+        }
+
         var updated = state;
-        if (clearStudentUnloadAfterEnd)
+        if (clearStudentUnloadAfterEndOrRequired)
         {
             updated = updated with { StudentUnloadUtc = null };
         }
@@ -2301,16 +2536,18 @@ public sealed class TutoringService(
                 StudentUnloadUtc = null,
                 StudentAliveUtc = null,
                 StudentLeaveUtc = null,
-                StudentAbsent = false
+                StudentAbsent = false,
+                StudentLeaveAccumulatedSeconds = 0
             };
         }
         else if (promoteStudent)
         {
+            var promotedHsLeave = ComputePromotedLeaveUtc(hsUnload!.Value);
             updated = updated with
             {
                 StudentUnloadUtc = null,
                 StudentAbsent = true,
-                StudentLeaveUtc = updated.StudentLeaveUtc ?? hsUnload
+                StudentLeaveUtc = updated.StudentLeaveUtc ?? promotedHsLeave
             };
         }
 
@@ -2326,23 +2563,25 @@ public sealed class TutoringService(
                 TeacherUnloadUtc = null,
                 TeacherAliveUtc = null,
                 TeacherLeaveUtc = null,
-                TeacherAbsent = false
+                TeacherAbsent = false,
+                TeacherLeaveAccumulatedSeconds = 0
             };
         }
         else if (promoteTeacher)
         {
+            var promotedGvLeave = ComputePromotedLeaveUtc(gvUnload!.Value);
             updated = updated with
             {
                 TeacherUnloadUtc = null,
                 TeacherAbsent = true,
-                TeacherLeaveUtc = updated.TeacherLeaveUtc ?? gvUnload
+                TeacherLeaveUtc = updated.TeacherLeaveUtc ?? promotedGvLeave
             };
         }
 
         session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, updated);
 
         if ((resetStudentWaiting || resetTeacherWaiting) &&
-            startUtc.HasValue && now < startUtc.Value &&
+            startUtc.HasValue &&
             session.GioVaoHocSinh == null && session.GioVaoGiaoVien == null &&
             session.DatLich.TrangThai == TrangThaiDatLich.DangDienRa)
         {
@@ -2377,31 +2616,33 @@ public sealed class TutoringService(
 
         if (promoteStudent && teacherUserId > 0)
         {
-            var hsRemainMinutes = hsUnload.HasValue
-                ? Math.Max(0, (int)Math.Ceiling((hsUnload.Value.AddMinutes(15) - now).TotalMinutes))
+            var hsCountdownStart = updated.StudentLeaveUtc.HasValue ? AsUtc(updated.StudentLeaveUtc.Value) : hsUnload;
+            var hsRemainMinutes = hsCountdownStart.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((hsCountdownStart.Value.AddMinutes(MaxTemporaryLeaveMinutes) - now).TotalMinutes) - (int)Math.Floor(updated.StudentLeaveAccumulatedSeconds / 60.0))
                 : 0;
             var hsCountdownText = hsRemainMinutes > 0
-                ? $"còn khoảng {hsRemainMinutes} phút nữa trước khi hệ thống tự động kết thúc buổi học."
+                ? $"hệ thống đã kích hoạt bộ đếm tạm rời phòng ({hsRemainMinutes} phút còn lại trước khi tự động đóng ca)."
                 : "hệ thống đang tiến hành kiểm tra để tự động kết thúc buổi học theo quy định.";
             await SafeNotifyAsync(teacherUserId,
-                "Học sinh rời phòng và vắng mặt (quá 10 phút đóng web)",
-                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã đóng trang học quá 10 phút mà chưa quay lại phòng #{session.MaPhong}; {hsCountdownText}");
+                $"Học sinh rời phòng và vắng mặt (quá {UnloadConfirmationMinutes} phút đóng web)",
+                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} đã đóng trang học quá {UnloadConfirmationMinutes} phút mà chưa quay lại phòng #{session.MaPhong}; {hsCountdownText}");
         }
 
         if (promoteTeacher && studentUserId > 0)
         {
-            var gvRemainMinutes = gvUnload.HasValue
-                ? Math.Max(0, (int)Math.Ceiling((gvUnload.Value.AddMinutes(30) - now).TotalMinutes))
+            var gvCountdownStart = updated.TeacherLeaveUtc.HasValue ? AsUtc(updated.TeacherLeaveUtc.Value) : gvUnload;
+            var gvRemainMinutes = gvCountdownStart.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((gvCountdownStart.Value.AddMinutes(MaxTemporaryLeaveMinutes) - now).TotalMinutes) - (int)Math.Floor(updated.TeacherLeaveAccumulatedSeconds / 60.0))
                 : 0;
             var gvCountdownText = gvRemainMinutes > 0
-                ? $"còn khoảng {gvRemainMinutes} phút nữa trước khi hệ thống áp dụng quy định bảo vệ học sinh."
+                ? $"hệ thống đã kích hoạt bộ đếm tạm rời phòng ({gvRemainMinutes} phút còn lại để bảo vệ học sinh)."
                 : "hệ thống đang tiến hành kiểm tra áp dụng quy định bảo vệ học sinh.";
             await SafeNotifyAsync(studentUserId,
-                "Giáo viên rời phòng và vắng mặt (quá 10 phút đóng web)",
-                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} đã đóng trang dạy quá 10 phút mà chưa quay lại phòng #{session.MaPhong}; {gvCountdownText}");
+                $"Giáo viên rời phòng và vắng mặt (quá {UnloadConfirmationMinutes} phút đóng web)",
+                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} đã đóng trang dạy quá {UnloadConfirmationMinutes} phút mà chưa quay lại phòng #{session.MaPhong}; {gvCountdownText}");
         }
 
-        return resetStudentWaiting || resetTeacherWaiting || promoteStudent || promoteTeacher;
+        return clearStudentUnloadAfterEndOrRequired || clearTeacherUnloadAfterEndOrRequired || resetStudentWaiting || resetTeacherWaiting || promoteStudent || promoteTeacher;
     }
 
     private async Task<(bool Handled, string? Message)> EvaluateInitial15MinNoShowForSessionAsync(
@@ -2509,9 +2750,12 @@ public sealed class TutoringService(
             : (teacherUserId > 0 ? teacherUserId : studentUserId);
         if (actorUserId <= 0) return false;
 
-        var lyDo = bothAbsent
-            ? "Cả giáo viên và học sinh đều không vào phòng học đúng giờ."
-            : "Giáo viên vắng mặt quá 15 phút đầu giờ, hệ thống tự động hủy ca và hoàn 100% học phí cho học sinh.";
+        var bothEnteredThenLeft = bothAbsent && session.GioVaoGiaoVien.HasValue && session.GioVaoHocSinh.HasValue;
+        var lyDo = bothEnteredThenLeft
+            ? "Cả giáo viên và học sinh đều rời phòng và vắng mặt quá thời hạn điểm danh đầu giờ, hệ thống tự động đóng ca và hoàn 100% học phí cho học sinh."
+            : bothAbsent
+                ? "Cả giáo viên và học sinh đều không vào phòng học đúng giờ."
+                : "Giáo viên vắng mặt quá 15 phút đầu giờ, hệ thống tự động hủy ca và hoàn 100% học phí cho học sinh.";
 
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
@@ -2562,9 +2806,11 @@ public sealed class TutoringService(
 
             await db.SaveChangesAsync(ct);
 
-            var noShowDesc = bothAbsent
-                ? $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả hai bên vắng mặt [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]"
-                : $"Hoàn 100% ({booking.GiaTien:N0}đ) do giáo viên vắng mặt đầu giờ [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]";
+            var noShowDesc = bothEnteredThenLeft
+                ? $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả hai bên rời phòng quá thời hạn điểm danh đầu giờ [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]"
+                : bothAbsent
+                    ? $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả hai bên vắng mặt [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]"
+                    : $"Hoàn 100% ({booking.GiaTien:N0}đ) do giáo viên vắng mặt đầu giờ [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]";
             var refundResult = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, booking.GiaTien, ct, lyDoMoTa: noShowDesc);
             if (!refundResult.Success)
             {
@@ -2617,14 +2863,18 @@ public sealed class TutoringService(
                 if (studentUserId > 0)
                 {
                     await SafeNotifyAsync(studentUserId,
-                        "Buổi học bị hủy do cả hai bên vắng mặt",
-                        $"Cả giáo viên và học sinh đều không vào phòng học đúng giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã hủy ca học và hoàn {booking.GiaTien:N0}đ vào ví của bạn.");
+                        bothEnteredThenLeft ? "Buổi học đã đóng do cả hai rời phòng" : "Buổi học bị hủy do cả hai bên vắng mặt",
+                        bothEnteredThenLeft
+                            ? $"Cả giáo viên và học sinh đều rời phòng và vắng mặt quá thời hạn điểm danh đầu giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã đóng ca và hoàn {booking.GiaTien:N0}đ vào ví của bạn."
+                            : $"Cả giáo viên và học sinh đều không vào phòng học đúng giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã hủy ca học và hoàn {booking.GiaTien:N0}đ vào ví của bạn.");
                 }
                 if (teacherUserId > 0)
                 {
                     await SafeNotifyAsync(teacherUserId,
-                        "Ca dạy bị hủy do cả hai bên vắng mặt",
-                        $"Cả giáo viên và học sinh đều không vào phòng học đúng giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã đóng ca và hoàn học phí về ví học sinh.");
+                        bothEnteredThenLeft ? "Ca dạy đã đóng do cả hai rời phòng" : "Ca dạy bị hủy do cả hai bên vắng mặt",
+                        bothEnteredThenLeft
+                            ? $"Cả giáo viên và học sinh đều rời phòng và vắng mặt quá thời hạn điểm danh đầu giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã đóng ca và hoàn học phí về ví học sinh."
+                            : $"Cả giáo viên và học sinh đều không vào phòng học đúng giờ cho buổi {subjectName} (#{booking.MaDatLich}). Hệ thống đã đóng ca và hoàn học phí về ví học sinh.");
                 }
             }
             else
@@ -2655,7 +2905,7 @@ public sealed class TutoringService(
     }
 
     // Caller must hold TutoringConcurrencyLocks.GetBookingLock(maDatLich)
-    private async Task<bool> AutoRefundTeacherLeaveViolationInternalAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct)
+    private async Task<bool> AutoRefundTeacherLeaveViolationInternalAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct, bool bypassLeaveDurationCheck = false)
     {
         var session = await db.PhienHoc1V1s
             .Include(p => p.DatLich).ThenInclude(d => d!.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
@@ -2667,11 +2917,6 @@ public sealed class TutoringService(
         if (session?.DatLich == null || session.DaHoanThanhNghiemThu || session.GioVaoGiaoVien == null)
             return false;
 
-        // Tái kiểm tra ngay sau khi load DB để chống race condition với Rejoin
-        var latestState = ParseSystemState(session.GhiChuBuoiHoc);
-        if (!latestState.TeacherLeaveUtc.HasValue || (DateTime.UtcNow - latestState.TeacherLeaveUtc.Value).TotalMinutes < 30)
-            return false;
-
         var booking = session.DatLich;
         if (booking.TrangThai != TrangThaiDatLich.DaDat && booking.TrangThai != TrangThaiDatLich.DangDienRa)
             return false;
@@ -2681,8 +2926,18 @@ public sealed class TutoringService(
         var slot = booking.LichRanhGiaoVien;
         if (slot == null) return false;
 
+        // Tái kiểm tra ngay sau khi load DB để chống race condition với Rejoin hoặc trường hợp cả hai cùng rời phòng
+        var latestState = ParseSystemState(session.GhiChuBuoiHoc);
+        if (!latestState.TeacherLeaveUtc.HasValue)
+            return false;
+        if (latestState.StudentLeaveUtc.HasValue || latestState.StudentAbsent)
+            return false;
+
         var gvLeftUtc = AsUtc(latestState.TeacherLeaveUtc.Value);
-        var requiredAt = GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc);
+        var startUtc = AsUtc(slot.ThoiGianBatDau);
+        var endUtc = AsUtc(slot.ThoiGianKetThuc);
+        var now = DateTime.UtcNow;
+        var requiredAt = GetRequiredCompletionUtc(startUtc, endUtc);
         if (gvLeftUtc >= requiredAt)
         {
             if (latestState.TeacherLeaveUtc.HasValue || latestState.TeacherUnloadUtc.HasValue || latestState.TeacherAbsent)
@@ -2698,7 +2953,10 @@ public sealed class TutoringService(
             return false;
         }
 
-        if (latestState.StudentLeaveUtc.HasValue && AsUtc(latestState.StudentLeaveUtc.Value) <= gvLeftUtc)
+        var effectiveLeaveStart = gvLeftUtc < startUtc ? startUtc : gvLeftUtc;
+        var totalLeaveSec = latestState.TeacherLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveLeaveStart).TotalSeconds);
+        var missedClassEnd = bypassLeaveDurationCheck && now >= endUtc;
+        if (!missedClassEnd && totalLeaveSec < MaxTemporaryLeaveSeconds)
             return false;
 
         var studentUserId = booking.HoSoHocSinh?.MaNguoiDung ?? 0;
@@ -2710,11 +2968,11 @@ public sealed class TutoringService(
         bool isBeforeHalf = gvLeftUtc < halfTime;
         decimal refundAmount = isBeforeHalf
             ? booking.GiaTien
-            : Math.Round(booking.GiaTien * 0.60m, 0, MidpointRounding.AwayFromZero);
-        var refundPercent = isBeforeHalf ? 100 : 60;
+            : Math.Round(booking.GiaTien * 0.85m, 0, MidpointRounding.AwayFromZero);
+        var refundPercent = isBeforeHalf ? 100 : 85;
         var lyDo = isBeforeHalf
-            ? "Giáo viên rời phòng dạy quá 30 phút (trước 50% thời lượng): hoàn 100% học phí cho học sinh."
-            : "Giáo viên rời phòng dạy quá 30 phút (từ 50% thời lượng trở đi): hoàn 60% học phí cho học sinh, tất toán phần còn lại.";
+            ? $"Giáo viên rời phòng dạy quá {MaxTemporaryLeaveMinutes} phút (trước 50% thời lượng): hoàn 100% học phí cho học sinh."
+            : $"Giáo viên rời phòng dạy quá {MaxTemporaryLeaveMinutes} phút (từ 50% thời lượng trở đi): hoàn 85% học phí cho học sinh, tất toán phần còn lại.";
 
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
@@ -2732,7 +2990,6 @@ public sealed class TutoringService(
 
         try
         {
-            var now = DateTime.UtcNow;
             YeuCauHuyBuoi yc;
             if (existingCancel != null)
             {
@@ -2770,7 +3027,7 @@ public sealed class TutoringService(
                 booking.MaDatLich,
                 refundAmount,
                 ct,
-                lyDoMoTa: $"Hoàn {refundPercent}% ({refundAmount:N0}đ) do giáo viên rời phòng quá 30 phút [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]");
+                lyDoMoTa: $"Hoàn {refundPercent}% ({refundAmount:N0}đ) do giáo viên rời phòng quá {MaxTemporaryLeaveMinutes} phút [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]");
             if (!refundResult.Success)
             {
                 if (tx != null)
@@ -2808,7 +3065,7 @@ public sealed class TutoringService(
 
             session.TrangThai = TrangThaiPhienHoc.VangMat;
             var cleanNote = StripSystemTags(session.GhiChuBuoiHoc);
-            var violationNote = $"Giáo viên rời phòng dạy quá 30 phút (vi phạm), hệ thống tự động hủy ca và hoàn {refundPercent}% học phí cho học sinh.";
+            var violationNote = $"Giáo viên rời phòng dạy quá {MaxTemporaryLeaveMinutes} phút (vi phạm), hệ thống tự động hủy ca và hoàn {refundPercent}% học phí cho học sinh.";
             var mergedNote = string.IsNullOrWhiteSpace(cleanNote)
                 ? violationNote
                 : $"{cleanNote} | {violationNote}";
@@ -2821,14 +3078,14 @@ public sealed class TutoringService(
             if (studentUserId > 0)
             {
                 await SafeNotifyAsync(studentUserId,
-                    $"Hoàn {refundPercent}% học phí do giáo viên rời phòng quá 30 phút",
-                    $"Buổi học {subjectName} (#{booking.MaDatLich}) đã tự động đóng do giáo viên rời phòng quá 30 phút. Hệ thống đã hoàn {refundAmount:N0}đ ({refundPercent}%) vào ví của bạn.");
+                    $"Hoàn {refundPercent}% học phí do giáo viên rời phòng quá {MaxTemporaryLeaveMinutes} phút",
+                    $"Buổi học {subjectName} (#{booking.MaDatLich}) đã tự động đóng do giáo viên rời phòng quá {MaxTemporaryLeaveMinutes} phút. Hệ thống đã hoàn {refundAmount:N0}đ ({refundPercent}%) vào ví của bạn.");
             }
             if (teacherUserId > 0)
             {
                 await SafeNotifyAsync(teacherUserId,
-                    "Ca dạy bị đóng do rời phòng quá 30 phút",
-                    $"Buổi dạy {subjectName} (#{booking.MaDatLich}) đã bị đóng và ghi nhận vi phạm do bạn rời phòng quá 30 phút. Hệ thống đã hoàn {refundPercent}% ({refundAmount:N0}đ) cho học sinh.");
+                    $"Ca dạy bị đóng do rời phòng quá {MaxTemporaryLeaveMinutes} phút",
+                    $"Buổi dạy {subjectName} (#{booking.MaDatLich}) đã bị đóng và ghi nhận vi phạm do bạn rời phòng quá {MaxTemporaryLeaveMinutes} phút. Hệ thống đã hoàn {refundPercent}% ({refundAmount:N0}đ) cho học sinh.");
             }
 
             return true;
@@ -3030,5 +3287,284 @@ public sealed class TutoringService(
             .ToListAsync(ct);
 
         return items.Select(MapReview).ToList();
+    }
+
+    private enum LeaveSettlementKind
+    {
+        None,
+        BothLeft,
+        TeacherOnlyLeft,
+        StudentOnlyLeft
+    }
+
+    private static (LeaveSettlementKind Kind, DateTime? TriggerUtc, bool BypassDurationCheck) EvaluateLeaveSettlementCandidate(
+        PhienHoc1V1 session,
+        SessionSystemState state,
+        DateTime now,
+        bool forBackgroundJob)
+    {
+        var slot = session.DatLich?.LichRanhGiaoVien;
+        if (slot == null || session.DaHoanThanhNghiemThu)
+            return (LeaveSettlementKind.None, null, false);
+
+        var startUtc = AsUtc(slot.ThoiGianBatDau);
+        var endUtc = AsUtc(slot.ThoiGianKetThuc);
+        var requiredAt = GetRequiredCompletionUtc(startUtc, endUtc);
+
+        var hsUnloadUtc = AsUtc(state.StudentUnloadUtc);
+        var gvUnloadUtc = AsUtc(state.TeacherUnloadUtc);
+        var hsPendingUnload = !state.StudentLeaveUtc.HasValue
+            && hsUnloadUtc.HasValue
+            && (now - hsUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;
+        var gvPendingUnload = !state.TeacherLeaveUtc.HasValue
+            && gvUnloadUtc.HasValue
+            && (now - gvUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;
+
+        var gvOut = state.TeacherLeaveUtc.HasValue || state.TeacherAbsent;
+        var hsOut = state.StudentLeaveUtc.HasValue || state.StudentAbsent;
+        var effectiveGvLeftUtc = AsUtc(state.TeacherLeaveUtc) ?? (state.TeacherAbsent ? startUtc : (DateTime?)null);
+        var effectiveHsLeftUtc = AsUtc(state.StudentLeaveUtc) ?? (state.StudentAbsent ? startUtc : (DateTime?)null);
+
+        if (session.GioVaoGiaoVien.HasValue && session.GioVaoHocSinh.HasValue && gvOut && hsOut)
+        {
+            var gvEligible = effectiveGvLeftUtc.HasValue && effectiveGvLeftUtc.Value < requiredAt;
+            var hsEligible = effectiveHsLeftUtc.HasValue && effectiveHsLeftUtc.Value < requiredAt;
+            if (!gvEligible && !hsEligible)
+                return (LeaveSettlementKind.None, null, false);
+
+            if (gvEligible && hsEligible)
+            {
+                // Luôn xét theo bộ đếm của người rời đi trước
+                var teacherFirst = effectiveGvLeftUtc!.Value <= effectiveHsLeftUtc!.Value;
+                if (teacherFirst)
+                {
+                    var effectiveStart = effectiveGvLeftUtc.Value < startUtc ? startUtc : effectiveGvLeftUtc.Value;
+                    var totalSec = state.TeacherLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+                    var missedEnd = now >= endUtc;
+                    return (totalSec >= MaxTemporaryLeaveSeconds || missedEnd)
+                        ? (LeaveSettlementKind.BothLeft, effectiveGvLeftUtc.Value, missedEnd)
+                        : (LeaveSettlementKind.None, null, false);
+                }
+                else
+                {
+                    var effectiveStart = effectiveHsLeftUtc!.Value < startUtc ? startUtc : effectiveHsLeftUtc.Value;
+                    var totalSec = state.StudentLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+                    var missedEnd = now >= endUtc;
+                    var pastInitialWindow = now >= startUtc.AddMinutes(MaxTemporaryLeaveMinutes);
+                    return ((pastInitialWindow && totalSec >= MaxTemporaryLeaveSeconds) || missedEnd)
+                        ? (LeaveSettlementKind.BothLeft, effectiveHsLeftUtc.Value, missedEnd)
+                        : (LeaveSettlementKind.None, null, false);
+                }
+            }
+
+            if (gvEligible)
+            {
+                var effectiveStart = effectiveGvLeftUtc!.Value < startUtc ? startUtc : effectiveGvLeftUtc.Value;
+                var totalSec = state.TeacherLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+                var missedEnd = now >= endUtc;
+                if (totalSec >= MaxTemporaryLeaveSeconds || missedEnd)
+                    return (LeaveSettlementKind.TeacherOnlyLeft, effectiveGvLeftUtc.Value, missedEnd);
+            }
+
+            if (hsEligible)
+            {
+                var effectiveStart = effectiveHsLeftUtc!.Value < startUtc ? startUtc : effectiveHsLeftUtc.Value;
+                var totalSec = state.StudentLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+                if (now >= startUtc.AddMinutes(MaxTemporaryLeaveMinutes) && totalSec >= MaxTemporaryLeaveSeconds)
+                    return (LeaveSettlementKind.StudentOnlyLeft, effectiveHsLeftUtc.Value, false);
+            }
+
+            return (LeaveSettlementKind.None, null, false);
+        }
+
+        if (gvOut && !hsOut && session.GioVaoGiaoVien.HasValue && effectiveGvLeftUtc.HasValue && effectiveGvLeftUtc.Value < requiredAt)
+        {
+            if (forBackgroundJob && hsPendingUnload)
+                return (LeaveSettlementKind.None, null, false);
+
+            var effectiveStart = effectiveGvLeftUtc.Value < startUtc ? startUtc : effectiveGvLeftUtc.Value;
+            var totalSec = state.TeacherLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+            var missedEnd = now >= endUtc;
+            if (totalSec >= MaxTemporaryLeaveSeconds || missedEnd)
+                return (LeaveSettlementKind.TeacherOnlyLeft, effectiveGvLeftUtc.Value, missedEnd);
+        }
+
+        if (hsOut && !gvOut && session.GioVaoGiaoVien.HasValue && session.GioVaoHocSinh.HasValue && effectiveHsLeftUtc.HasValue && effectiveHsLeftUtc.Value < requiredAt)
+        {
+            if (forBackgroundJob && gvPendingUnload)
+                return (LeaveSettlementKind.None, null, false);
+
+            var effectiveStart = effectiveHsLeftUtc.Value < startUtc ? startUtc : effectiveHsLeftUtc.Value;
+            var totalSec = state.StudentLeaveAccumulatedSeconds + Math.Max(0, (now - effectiveStart).TotalSeconds);
+            if (now >= startUtc.AddMinutes(MaxTemporaryLeaveMinutes) && totalSec >= MaxTemporaryLeaveSeconds)
+                return (LeaveSettlementKind.StudentOnlyLeft, effectiveHsLeftUtc.Value, false);
+        }
+
+        return (LeaveSettlementKind.None, null, false);
+    }
+
+    // Caller must hold TutoringConcurrencyLocks.GetBookingLock(maDatLich)
+    private async Task<bool> AutoCloseBothLeftViolationInternalAsync(int sessionId, CancellationToken ct)
+    {
+        var session = await db.PhienHoc1V1s
+            .Include(p => p.DatLich).ThenInclude(d => d!.HoSoHocSinh).ThenInclude(h => h!.NguoiDung)
+            .Include(p => p.DatLich).ThenInclude(d => d!.LichRanhGiaoVien).ThenInclude(l => l!.MonHoc)
+            .Include(p => p.DatLich).ThenInclude(d => d!.LichRanhGiaoVien).ThenInclude(l => l!.HoSoGiaoVien).ThenInclude(g => g!.NguoiDung)
+            .Include(p => p.DatLich).ThenInclude(d => d!.YeuCauHuyBuoi)
+            .FirstOrDefaultAsync(p => p.MaPhienHoc == sessionId, ct);
+
+        if (session?.DatLich == null || session.DaHoanThanhNghiemThu)
+            return false;
+        if (!session.GioVaoGiaoVien.HasValue || !session.GioVaoHocSinh.HasValue)
+            return false;
+
+        var booking = session.DatLich;
+        if (booking.TrangThai != TrangThaiDatLich.DaDat && booking.TrangThai != TrangThaiDatLich.DangDienRa)
+            return false;
+        if (booking.YeuCauHuyBuoi != null && booking.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi)
+            return false;
+
+        var slot = booking.LichRanhGiaoVien;
+        if (slot == null) return false;
+
+        // Tái kiểm tra ngay sau khi tải DB để chống race condition nếu 1 bên vừa quay lại
+        var latestState = ParseSystemState(session.GhiChuBuoiHoc);
+        var gvOut = latestState.TeacherLeaveUtc.HasValue || latestState.TeacherAbsent;
+        var hsOut = latestState.StudentLeaveUtc.HasValue || latestState.StudentAbsent;
+        if (!gvOut || !hsOut)
+            return false;
+
+        var startUtc = AsUtc(slot.ThoiGianBatDau);
+        var endUtc = AsUtc(slot.ThoiGianKetThuc);
+        var requiredAt = GetRequiredCompletionUtc(startUtc, endUtc);
+        var gvLeftUtc = AsUtc(latestState.TeacherLeaveUtc) ?? startUtc;
+        var hsLeftUtc = AsUtc(latestState.StudentLeaveUtc) ?? startUtc;
+        if (gvLeftUtc >= requiredAt || hsLeftUtc >= requiredAt)
+            return false;
+
+        var studentUserId = booking.HoSoHocSinh?.MaNguoiDung ?? 0;
+        var teacherUserId = slot.HoSoGiaoVien?.MaNguoiDung ?? 0;
+        var actorUserId = studentUserId > 0 ? studentUserId : teacherUserId;
+        if (actorUserId <= 0) return false;
+
+        var now = DateTime.UtcNow;
+        var lyDo = $"Cả giáo viên và học sinh đều rời phòng học quá thời hạn quy định ({MaxTemporaryLeaveMinutes} phút), hệ thống tự động đóng ca và hoàn 100% học phí cho học sinh.";
+
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+
+        var existingCancel = booking.YeuCauHuyBuoi;
+        var prevCancelUser = existingCancel?.MaNguoiDungHuy ?? 0;
+        var prevCancelTime = existingCancel?.ThoiGianHuy ?? DateTime.UtcNow;
+        var prevCancelReason = existingCancel?.LyDoHuy;
+        var prevRefundAmount = existingCancel?.SoTienDuocHoan ?? 0;
+        var prevDungHan = existingCancel?.DungHan ?? false;
+        var prevTrangThai = existingCancel?.TrangThai ?? TrangThaiYeuCauHuy.TuChoi;
+        var prevNguoiDuyet = existingCancel?.NguoiDuyet;
+        var prevDaDuyet = existingCancel?.DaDuyet ?? false;
+
+        try
+        {
+            YeuCauHuyBuoi yc;
+            if (existingCancel != null)
+            {
+                yc = existingCancel;
+                yc.MaNguoiDungHuy = actorUserId;
+                yc.ThoiGianHuy = now;
+                yc.LyDoHuy = lyDo;
+                yc.SoTienDuocHoan = booking.GiaTien;
+                yc.DungHan = true;
+                yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
+                yc.DaDuyet = true;
+                yc.NguoiDuyet = null;
+            }
+            else
+            {
+                yc = new YeuCauHuyBuoi
+                {
+                    MaDatLich = booking.MaDatLich,
+                    MaNguoiDungHuy = actorUserId,
+                    ThoiGianHuy = now,
+                    LyDoHuy = lyDo,
+                    SoTienDuocHoan = booking.GiaTien,
+                    DungHan = true,
+                    TrangThai = TrangThaiYeuCauHuy.DaDuyet,
+                    DaDuyet = true,
+                    NguoiDuyet = null
+                };
+                db.YeuCauHuyBuois.Add(yc);
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            var refundDesc = $"Hoàn 100% ({booking.GiaTien:N0}đ) do cả giáo viên và học sinh đều rời phòng học quá {MaxTemporaryLeaveMinutes} phút [DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]";
+            var refundResult = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, booking.GiaTien, ct, lyDoMoTa: refundDesc);
+            if (!refundResult.Success)
+            {
+                if (tx != null)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                }
+                else
+                {
+                    if (existingCancel == null)
+                    {
+                        db.YeuCauHuyBuois.Remove(yc);
+                    }
+                    else
+                    {
+                        yc.MaNguoiDungHuy = prevCancelUser;
+                        yc.ThoiGianHuy = prevCancelTime;
+                        yc.LyDoHuy = prevCancelReason;
+                        yc.SoTienDuocHoan = prevRefundAmount;
+                        yc.DungHan = prevDungHan;
+                        yc.TrangThai = prevTrangThai;
+                        yc.NguoiDuyet = prevNguoiDuyet;
+                        yc.DaDuyet = prevDaDuyet;
+                    }
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+
+                logger.LogWarning("Không thể tự động hoàn tiền ca cả hai rời phòng #{SessionId}: {Reason}", sessionId, refundResult.Message);
+                return false;
+            }
+
+            booking.TrangThai = TrangThaiDatLich.DaHuy;
+            booking.NguoiHuy = actorUserId;
+            slot.TrangThai = TrangThaiLichRanh.DaHuy;
+            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+
+            session.TrangThai = TrangThaiPhienHoc.VangMat;
+            var cleanNote = StripSystemTags(session.GhiChuBuoiHoc);
+            var mergedNote = string.IsNullOrWhiteSpace(cleanNote) ? lyDo : $"{cleanNote} | {lyDo}";
+            session.GhiChuBuoiHoc = mergedNote.Length > 500 ? mergedNote[..500] : mergedNote;
+
+            await db.SaveChangesAsync(ct);
+            if (tx != null) await tx.CommitAsync(ct);
+
+            var subjectName = slot.MonHoc?.TenMonHoc ?? "môn học";
+            if (studentUserId > 0)
+            {
+                await SafeNotifyAsync(studentUserId,
+                    "Buổi học đã đóng do cả hai bên rời phòng",
+                    $"Buổi học {subjectName} (#{booking.MaDatLich}) đã tự động đóng do cả giáo viên và học sinh đều rời phòng và không quay lại trước khi hết thời hạn chờ. Hệ thống đã hoàn {booking.GiaTien:N0}đ vào ví của bạn.");
+            }
+            if (teacherUserId > 0)
+            {
+                await SafeNotifyAsync(teacherUserId,
+                    "Ca dạy đã đóng do cả hai bên rời phòng",
+                    $"Ca dạy {subjectName} (#{booking.MaDatLich}) đã tự động đóng do cả giáo viên và học sinh đều rời phòng và không quay lại trước khi hết thời hạn chờ. Học phí đã được hoàn 100% về ví học sinh.");
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (tx != null) await tx.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear();
+            logger.LogError(ex, "Lỗi đóng ca cả hai đều rời phòng #{SessionId}", sessionId);
+            return false;
+        }
     }
 }

@@ -4,6 +4,7 @@ using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
+using DONET_Academy.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +20,11 @@ public sealed class AdminIdentityController(
     INotificationService notifications,
     IWalletService walletService) : ControllerBase
 {
+    private static DateTime EnsureUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
+    private static byte[] NextRowVersion() => Guid.NewGuid().ToByteArray().Take(8).ToArray();
+
     private async Task<(bool Success, string? ErrorMessage, List<(int StudentUserId, int MaDatLich, decimal GiaTien)> Refunds)>
         CleanupTeacherSlotsAndRefundBookingsAsync(int teacherProfileId, int? specificSubjectId, int adminUserId, string reason, CancellationToken ct)
     {
@@ -29,14 +35,13 @@ public sealed class AdminIdentityController(
 
         var openSlots = await openSlotsQuery.ToListAsync(ct);
         foreach (var slot in openSlots)
+        {
             slot.TrangThai = TrangThaiLichRanh.DaHuy;
+            if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+        }
 
-        var activeBookingsQuery = db.DatLichs
-            .Include(d => d.LichRanhGiaoVien)
-            .Include(d => d.HoSoHocSinh)
-            .Include(d => d.PhienHoc1V1)
-            .Include(d => d.KhoanTamGiu)
-            .Include(d => d.YeuCauHuyBuoi)
+        var candidateBookingIdsQuery = db.DatLichs
+            .AsNoTracking()
             .Where(d => d.LichRanhGiaoVien != null
                         && d.LichRanhGiaoVien.MaHoSoGiaoVien == teacherProfileId
                         && (d.TrangThai == TrangThaiDatLich.DaDat || d.TrangThai == TrangThaiDatLich.DangDienRa)
@@ -45,60 +50,111 @@ public sealed class AdminIdentityController(
                         && !d.KhoanTamGiu.DaGiaiPhong);
 
         if (specificSubjectId.HasValue)
-            activeBookingsQuery = activeBookingsQuery.Where(d => d.LichRanhGiaoVien!.MaMonHoc == specificSubjectId.Value);
+            candidateBookingIdsQuery = candidateBookingIdsQuery.Where(d => d.LichRanhGiaoVien!.MaMonHoc == specificSubjectId.Value);
 
-        var activeBookings = await activeBookingsQuery.ToListAsync(ct);
+        var bookingIdsToLock = new SortedSet<int>(await candidateBookingIdsQuery.Select(d => d.MaDatLich).ToListAsync(ct));
         var refunds = new List<(int StudentUserId, int MaDatLich, decimal GiaTien)>();
+        if (bookingIdsToLock.Count == 0)
+            return (true, null, refunds);
+
         var truncatedReason = reason.Length <= 500 ? reason : reason[..500];
+        var now = DateTime.UtcNow;
+        var acquiredBookingLocks = new List<SemaphoreSlim>(bookingIdsToLock.Count);
 
-        foreach (var d in activeBookings)
+        try
         {
-            var yc = d.YeuCauHuyBuoi;
-            if (yc == null)
+            foreach (var bookingId in bookingIdsToLock)
             {
-                yc = new YeuCauHuyBuoi
+                var bookingLock = TutoringConcurrencyLocks.GetBookingLock(bookingId);
+                await bookingLock.WaitAsync(ct);
+                acquiredBookingLocks.Add(bookingLock);
+            }
+
+            var activeBookings = await db.DatLichs
+                .Include(d => d.LichRanhGiaoVien)
+                .Include(d => d.HoSoHocSinh)
+                .Include(d => d.PhienHoc1V1)
+                .Include(d => d.KhoanTamGiu)
+                .Include(d => d.YeuCauHuyBuoi)
+                .Where(d => bookingIdsToLock.Contains(d.MaDatLich))
+                .ToListAsync(ct);
+
+            foreach (var d in activeBookings)
+            {
+                if (d.TrangThai != TrangThaiDatLich.DaDat && d.TrangThai != TrangThaiDatLich.DangDienRa)
+                    continue;
+                if (d.PhienHoc1V1?.DaHoanThanhNghiemThu == true)
+                    continue;
+                if (d.KhoanTamGiu == null || d.KhoanTamGiu.DaGiaiPhong)
+                    continue;
+
+                var slot = d.LichRanhGiaoVien;
+                var session = d.PhienHoc1V1;
+                // Không tự động thu hồi 100% đối với buổi DangDienRa đã dạy xong qua ThoiGianKetThuc mà cả 2 bên đều đã điểm danh
+                if (d.TrangThai == TrangThaiDatLich.DangDienRa &&
+                    slot != null &&
+                    EnsureUtc(slot.ThoiGianKetThuc) <= now &&
+                    session?.GioVaoGiaoVien != null &&
+                    session?.GioVaoHocSinh != null)
                 {
-                    MaDatLich = d.MaDatLich,
-                    MaNguoiDungHuy = adminUserId,
-                    ThoiGianHuy = DateTime.UtcNow,
-                    LyDoHuy = truncatedReason,
-                    DungHan = true,
-                    SoTienDuocHoan = d.GiaTien,
-                    TrangThai = TrangThaiYeuCauHuy.DaDuyet,
-                    DaDuyet = true,
-                    NguoiDuyet = adminUserId
-                };
-                db.YeuCauHuyBuois.Add(yc);
+                    continue;
+                }
+
+                var yc = d.YeuCauHuyBuoi;
+                if (yc == null)
+                {
+                    yc = new YeuCauHuyBuoi
+                    {
+                        MaDatLich = d.MaDatLich,
+                        MaNguoiDungHuy = adminUserId,
+                        ThoiGianHuy = now,
+                        LyDoHuy = truncatedReason,
+                        DungHan = true,
+                        SoTienDuocHoan = d.GiaTien,
+                        TrangThai = TrangThaiYeuCauHuy.DaDuyet,
+                        DaDuyet = true,
+                        NguoiDuyet = adminUserId
+                    };
+                    db.YeuCauHuyBuois.Add(yc);
+                }
+                else
+                {
+                    yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
+                    yc.DaDuyet = true;
+                    yc.SoTienDuocHoan = d.GiaTien;
+                    yc.DungHan = true;
+                    yc.NguoiDuyet = adminUserId;
+                    if (string.IsNullOrWhiteSpace(yc.LyDoHuy))
+                        yc.LyDoHuy = truncatedReason;
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                var refundResult = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, d.MaDatLich, d.GiaTien, ct);
+                if (!refundResult.Success)
+                    return (false, refundResult.Message, refunds);
+
+                d.TrangThai = TrangThaiDatLich.DaHuy;
+                d.NguoiHuy = adminUserId;
+                if (slot != null)
+                {
+                    slot.TrangThai = TrangThaiLichRanh.DaHuy;
+                    if (!db.Database.IsRelational()) slot.RowVersion = NextRowVersion();
+                }
+                if (session != null)
+                    session.TrangThai = TrangThaiPhienHoc.VangMat;
+
+                if (d.HoSoHocSinh != null)
+                    refunds.Add((d.HoSoHocSinh.MaNguoiDung, d.MaDatLich, d.GiaTien));
             }
-            else
-            {
-                yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet;
-                yc.DaDuyet = true;
-                yc.SoTienDuocHoan = d.GiaTien;
-                yc.DungHan = true;
-                yc.NguoiDuyet = adminUserId;
-                if (string.IsNullOrWhiteSpace(yc.LyDoHuy))
-                    yc.LyDoHuy = truncatedReason;
-            }
 
-            await db.SaveChangesAsync(ct);
-
-            var refundResult = await walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, d.MaDatLich, d.GiaTien, ct);
-            if (!refundResult.Success)
-                return (false, refundResult.Message, refunds);
-
-            d.TrangThai = TrangThaiDatLich.DaHuy;
-            d.NguoiHuy = adminUserId;
-            if (d.LichRanhGiaoVien != null)
-                d.LichRanhGiaoVien.TrangThai = TrangThaiLichRanh.DaHuy;
-            if (d.PhienHoc1V1 != null)
-                d.PhienHoc1V1.TrangThai = TrangThaiPhienHoc.VangMat;
-
-            if (d.HoSoHocSinh != null)
-                refunds.Add((d.HoSoHocSinh.MaNguoiDung, d.MaDatLich, d.GiaTien));
+            return (true, null, refunds);
         }
-
-        return (true, null, refunds);
+        finally
+        {
+            for (var i = acquiredBookingLocks.Count - 1; i >= 0; i--)
+                acquiredBookingLocks[i].Release();
+        }
     }
 
     private async Task SendRefundNotificationsAsync(List<(int StudentUserId, int MaDatLich, decimal GiaTien)> refunds, string reason)

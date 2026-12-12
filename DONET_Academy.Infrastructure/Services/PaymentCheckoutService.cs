@@ -18,7 +18,6 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 {
     private readonly ApplicationDbContext _db;
     private readonly IConfiguration _config;
-    private static readonly ConcurrentDictionary<int, SemaphoreSlim> _walletLocks = new();
 
     public PaymentCheckoutService(ApplicationDbContext db, IConfiguration config)
     {
@@ -27,7 +26,7 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
     }
 
     private static SemaphoreSlim GetLock(int maViTien) =>
-        _walletLocks.GetOrAdd(maViTien, _ => new SemaphoreSlim(1, 1));
+        WalletConcurrencyLocks.GetWalletLock(maViTien);
 
     private bool IsSandboxKeyConfigured() =>
         !string.IsNullOrWhiteSpace(_config["Tv5:VnpayTmnCode"])
@@ -94,19 +93,31 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
         var wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDung, ct);
         if (wallet != null) return wallet;
 
-        if (!await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct))
-            return null;
-
-        wallet = new ViTien
+        var initGate = WalletConcurrencyLocks.GetUserInitLock(maNguoiDung);
+        await initGate.WaitAsync(ct);
+        try
         {
-            MaNguoiDung = maNguoiDung,
-            SoDuKhaDung = 0,
-            SoDuDongBang = 0,
-            NgayCapNhat = DateTime.UtcNow
-        };
-        _db.ViTiens.Add(wallet);
-        await _db.SaveChangesAsync(ct);
-        return wallet;
+            wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDung, ct);
+            if (wallet != null) return wallet;
+
+            if (!await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct))
+                return null;
+
+            wallet = new ViTien
+            {
+                MaNguoiDung = maNguoiDung,
+                SoDuKhaDung = 0,
+                SoDuDongBang = 0,
+                NgayCapNhat = DateTime.UtcNow
+            };
+            _db.ViTiens.Add(wallet);
+            await _db.SaveChangesAsync(ct);
+            return wallet;
+        }
+        finally
+        {
+            initGate.Release();
+        }
     }
 
     private async Task<(bool Ok, string Error, decimal Amount, string Title, string Description, bool AlreadyOwned)> ResolveServerOrderAsync(
@@ -513,6 +524,7 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
                 var wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaViTien == gdtt.MaViTien, ct);
                 if (wallet == null)
                     return FailedResult("Không tìm thấy ví tiền.", gdtt.MaGiaoDichNgoai);
+                await _db.Entry(wallet).ReloadAsync(ct);
 
                 var keyTag = $"[Key:{gdtt.MaGiaoDichNgoai}]";
 

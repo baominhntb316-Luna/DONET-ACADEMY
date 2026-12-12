@@ -85,7 +85,7 @@
                         <div>
                             <strong>@payment.MaGiaoDichNgoai</strong> — <span class="fw-semibold text-dark">@payment.SoTien.ToString("N0") đ</span>
                         </div>
-                        <button type="button" class="btn-outline-donet py-1 px-3 small" data-code="@payment.MaGiaoDichNgoai" data-amount="@payment.SoTien.ToString(System.Globalization.CultureInfo.InvariantCulture)" onclick="resumeTopup(this)">Xem hướng dẫn</button>
+                        <button type="button" class="btn-outline-donet py-1 px-3 small" data-code="@payment.MaGiaoDichNgoai" data-amount="@payment.SoTien.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-method="@payment.PhuongThuc" onclick="resumeTopup(this)">Xem hướng dẫn</button>
                     </div>
                 }
             </div>
@@ -290,9 +290,12 @@
             document.getElementById('topupSum').textContent = Number(amount).toLocaleString('vi-VN');
             document.getElementById('topupExtraLine').textContent = extraText || '';
             const qrWrap = document.getElementById('topupQrWrap');
+            const qrImg = document.getElementById('topupQr');
             if (qrWrap) qrWrap.hidden = !showQr;
             if (showQr) {
-                document.getElementById('topupQr').src = '/Student/Wallet/TopupQr?code=' + encodeURIComponent(code);
+                if (qrImg) qrImg.src = '/Student/Wallet/TopupQr?code=' + encodeURIComponent(code);
+            } else if (qrImg) {
+                qrImg.removeAttribute('src');
             }
             document.getElementById('topupSelect').hidden = true;
             document.getElementById('topupFailedResult').hidden = true;
@@ -302,8 +305,18 @@
         function resumeTopup(button) {
             const code = button.dataset.code;
             const amount = button.dataset.amount;
+            const rawMethod = (button.dataset.method || '').split('|')[0].trim();
             const isLegacy = code && code.startsWith('VQR');
-            showTopup(code, amount, isLegacy ? 'VietQR Demo' : 'Cổng thanh toán Sandbox', 'DONET NAP ' + code, true, isLegacy);
+            const methodNames = {
+                VNPAY_QR: 'VNPAY QR',
+                VNPAY_ATM: 'VNPAY ATM nội địa',
+                CARD_INTL: 'Thẻ quốc tế (Visa / Mastercard test)',
+                MOMO: 'Ví MoMo'
+            };
+            const showQr = isLegacy || rawMethod !== 'CARD_INTL';
+            const methodLabel = isLegacy ? 'VietQR mô phỏng' : (methodNames[rawMethod] || 'Cổng thanh toán Sandbox');
+            const extraText = !showQr ? 'Mã tham chiếu: ' + code : 'Nội dung CK: DONET NAP ' + code;
+            showTopup(code, amount, methodLabel, extraText, showQr, isLegacy);
             openModal('topupModal');
         }
 

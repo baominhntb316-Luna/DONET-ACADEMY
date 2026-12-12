@@ -168,11 +168,33 @@ public static class DisplayFormatHelper
     /// <summary>
     /// Chuyển mã phương thức thanh toán sang nhãn tiếng Việt dễ hiểu.
     /// </summary>
-    public static string PaymentMethodText(string? method) => method?.Trim() switch
+    public static string PaymentMethodText(string? method)
     {
-        null or "" => "—",
-        "VietQR-Demo" => "VietQR mô phỏng",
-        "ViNoiBo" => "Ví nội bộ",
-        _ => method
-    };
+        if (string.IsNullOrWhiteSpace(method)) return "—";
+        var parts = method.Trim().Split('|', StringSplitOptions.TrimEntries);
+        var label = parts[0] switch
+        {
+            "VietQR-Demo" or "VietQR" => "VietQR mô phỏng",
+            "ViNoiBo" or "INTERNAL_WALLET" => "Ví nội bộ DONET",
+            "VNPAY_QR" => "VNPAY QR",
+            "VNPAY_ATM" => "VNPAY ATM nội địa",
+            "CARD_INTL" => "Thẻ quốc tế",
+            "MOMO" => "Ví MoMo",
+            _ => parts[0]
+        };
+
+        if (parts.Length > 1)
+        {
+            var purpose = parts[1] switch
+            {
+                "topup" => "Nạp ví",
+                "course" => "Mua khóa học",
+                "premium" => "Nâng cấp tài khoản",
+                _ => null
+            };
+            if (purpose != null) return $"{label} ({purpose})";
+        }
+
+        return label;
+    }
 }

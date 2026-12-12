@@ -11,9 +11,12 @@ public sealed class TeacherEligibilityService(ApplicationDbContext db) : ITeache
 {
     private IQueryable<GiaoVien_MonHoc> ApprovedSubjects(int teacherId) =>
         db.GiaoVien_MonHocs.Where(x => x.MaHoSoGiaoVien == teacherId &&
-            x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet && x.MonHoc!.TrangThai &&
-            x.HoSoGiaoVien!.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
-            x.HoSoGiaoVien.NguoiDung!.TaiKhoan!.TrangThai == true);
+            x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+            x.MonHoc != null && x.MonHoc.TrangThai &&
+            x.HoSoGiaoVien != null && x.HoSoGiaoVien.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
+            x.HoSoGiaoVien.NguoiDung != null &&
+            x.HoSoGiaoVien.NguoiDung.TaiKhoan != null &&
+            x.HoSoGiaoVien.NguoiDung.TaiKhoan.TrangThai == true);
 
     public Task<bool> CanTeachAsync(int maHoSoGiaoVien, int maMonHoc, CancellationToken ct = default) =>
         ApprovedSubjects(maHoSoGiaoVien).AnyAsync(x => x.MaMonHoc == maMonHoc, ct);
