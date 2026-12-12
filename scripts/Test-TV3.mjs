@@ -79,6 +79,7 @@ try {
         soDienThoai:phoneFor(1),maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
+    assert.deepEqual(await call(secondTeacher,'tv3/teaching-subjects'),[]);
     const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
     const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
     await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
@@ -89,6 +90,12 @@ try {
     const student=await login(otherEmail,'HocSinh'), other=demoStudent;
     const me=await call(student,'auth/me');
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    const chemistry=opts.subjects.find(s=>s.name==='Hóa học');
+    await call(secondTeacher,'profiles/teacher/subjects',{maMonHoc:chemistry.id,trinhDo:'Đại học',giaTienMoiGio:100000},'POST',201);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    await call(admin,reviewPath+'/subjects/'+chemistry.id+'/review',{approve:true},'PUT',204);
+    assert.deepEqual(new Set((await api(secondTeacher,'teaching-subjects')).map(s=>s.id)),new Set([subjectId,chemistry.id]));
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
     const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
@@ -276,10 +283,18 @@ try {
         image:'https://example.test/figure.png',options:['a','b','c','d'],correct:1});
     const created=(await api(teacher,'questions')).find(q=>q.id===extra.id);
     assert.equal(created.difficulty,4);assert.equal(created.image,'https://example.test/figure.png');
-    await api(secondTeacher,'questions/'+extra.id+'/archive',{},'POST',403);
-    await api(teacher,'questions/'+extra.id+'/archive',{});
+    const archive='questions/'+extra.id+'/archive';
+    const changedQuestion=await api(teacher,'questions/'+extra.id,{...created,text:'Nội dung mới',revision:created.revision,
+        options:created.options.map(o=>o.text),correct:1},'PUT');
+    await api(secondTeacher,archive,{revision:changedQuestion.revision},'POST',403);
+    await api(teacher,archive,{},'POST',409);
+    await api(teacher,archive,{revision:created.revision},'POST',409);
+    assert.equal((await api(teacher,'questions')).find(q=>q.id===extra.id).text,'Nội dung mới');
+    await api(teacher,archive,{revision:changedQuestion.revision});
+    await api(teacher,archive,{revision:changedQuestion.revision});
     assert(!(await api(teacher,'questions')).some(q=>q.id===extra.id));
-    await api(teacher,'questions/'+ids[0]+'/archive',{});
+    const usedQuestion=(await api(teacher,'questions')).find(q=>q.id===ids[0]);
+    await api(teacher,'questions/'+usedQuestion.id+'/archive',{revision:usedQuestion.revision});
     assert.equal((await api(student,'attempts/'+attempt+'/result')).score,7);
     const loginPage=await fetch('http://127.0.0.1:5148/Account/Login');
     const cookie=loginPage.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
@@ -350,7 +365,7 @@ try {
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
     await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
-        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail}:null});
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail,teacherEmail}:null});
     if(relational) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;

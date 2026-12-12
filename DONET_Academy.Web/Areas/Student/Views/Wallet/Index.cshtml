@@ -171,6 +171,34 @@
                 </div>
                 <label for="topupAmount" class="form-label small fw-bold">Số tiền nạp (VNĐ)</label>
                 <input id="topupAmount" type="text" inputmode="numeric" pattern="[0-9]*" class="form-control input-apple mb-3" value="500000" autocomplete="off" />
+
+                <label class="form-label small fw-bold">Chọn cổng thanh toán (Demo/Sandbox):</label>
+                <div class="d-flex flex-column gap-2 mb-3">
+                    <label class="p-2 border rounded-3 d-flex align-items-center gap-2 cursor-pointer">
+                        <input class="form-check-input mt-0" type="radio" name="topupMethod" value="VNPAY_QR" checked onchange="toggleTopupCardFields()" />
+                        <span class="small fw-semibold">VNPAY QR (Quét mã QR)</span>
+                    </label>
+                    <label class="p-2 border rounded-3 d-flex align-items-center gap-2 cursor-pointer">
+                        <input class="form-check-input mt-0" type="radio" name="topupMethod" value="CARD_INTL" onchange="toggleTopupCardFields()" />
+                        <span class="small fw-semibold">Thẻ quốc tế (Visa / Mastercard test)</span>
+                    </label>
+                    <div id="topupCardFields" class="p-2 bg-light rounded-3 border" hidden>
+                        <input id="topupCardNumber" type="text" class="form-control form-control-sm mb-2" placeholder="Số thẻ test (VD: 4242 4242 4242 4242)" />
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <input id="topupCardExpiry" type="text" class="form-control form-control-sm" placeholder="MM/YY (VD: 12/28)" />
+                            </div>
+                            <div class="col-6">
+                                <input id="topupCardCvv" type="text" class="form-control form-control-sm" placeholder="CVV (VD: 123)" />
+                            </div>
+                        </div>
+                    </div>
+                    <label class="p-2 border rounded-3 d-flex align-items-center gap-2 cursor-pointer">
+                        <input class="form-check-input mt-0" type="radio" name="topupMethod" value="MOMO" onchange="toggleTopupCardFields()" />
+                        <span class="small fw-semibold">Ví MoMo</span>
+                    </label>
+                </div>
+
                 <div class="d-flex gap-2">
                     <button type="button" class="btn-outline-donet flex-grow-1" onclick="closeModal('topupModal')">Đóng</button>
                     <button type="button" id="initTopup" onclick="initTopup()" class="btn-donet flex-grow-1">Tạo giao dịch</button>
@@ -178,22 +206,35 @@
             </div>
 
             <div id="topupInstructions" hidden>
-                <div class="text-center mb-3">
-                    <img id="topupQr" alt="Mã QR thông tin giao dịch mô phỏng" width="220" height="220" class="rounded-3 border bg-white p-2" />
-                    <p class="small text-muted mt-2 mb-0">QR mô phỏng, chỉ chứa thông tin giao dịch; không dùng để chuyển khoản ngân hàng.</p>
+                <div id="topupQrWrap" class="text-center mb-3">
+                    <img id="topupQr" alt="Mã QR thông tin giao dịch mô phỏng" width="200" height="200" class="rounded-3 border bg-white p-2" />
+                    <p class="small text-muted mt-2 mb-0">QR mô phỏng Demo/Sandbox; không dùng để chuyển khoản ngân hàng thật.</p>
                 </div>
                 <div class="p-3 bg-light rounded-3 mb-3 border">
-                    <p class="small text-muted mb-2">Giao dịch đang chờ thanh toán.</p>
+                    <p class="small text-muted mb-2">Giao dịch đang chờ xác nhận cổng thanh toán.</p>
+                    <p class="mb-1">Cổng thanh toán: <strong id="topupMethodLabel"></strong></p>
                     <p class="mb-1">Mã giao dịch: <strong id="topupCode"></strong></p>
                     <p class="mb-1">Số tiền: <strong id="topupSum"></strong> VNĐ</p>
-                    <p class="mb-0">Nội dung chuyển khoản: <strong id="topupMemo"></strong></p>
+                    <p class="mb-0" id="topupExtraLine"></p>
+                </div>
+                <div class="d-flex flex-column gap-2">
+                    @if (ViewBag.DemoEnabled == true)
+                    {
+                        <button type="button" id="confirmTopup" onclick="confirmTopup(true)" class="btn-donet w-100">Xác nhận thanh toán thành công</button>
+                        <button type="button" id="failTopup" onclick="confirmTopup(false)" class="btn btn-outline-danger w-100 rounded-pill fw-semibold">Mô phỏng thanh toán thất bại</button>
+                    }
+                    <button type="button" class="btn-outline-donet w-100" onclick="closeModal('topupModal')">Đóng</button>
+                </div>
+            </div>
+
+            <div id="topupFailedResult" hidden>
+                <div class="alert alert-danger rounded-3 border-0 mb-3">
+                    <div class="fw-bold mb-1">Thanh toán thất bại (Mô phỏng)</div>
+                    <div class="small" id="topupFailReason"></div>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn-outline-donet flex-grow-1" onclick="closeModal('topupModal')">Đóng</button>
-                    @if (ViewBag.DemoEnabled == true)
-                    {
-                        <button type="button" id="confirmTopup" onclick="confirmTopup()" class="btn-donet flex-grow-1">Xác nhận thanh toán mô phỏng</button>
-                    }
+                    <button type="button" class="btn-donet flex-grow-1" onclick="openNewTopupModal()">Thanh toán lại</button>
                 </div>
             </div>
         </div>
@@ -225,27 +266,44 @@
             });
         });
 
+        function toggleTopupCardFields() {
+            const method = document.querySelector('input[name="topupMethod"]:checked')?.value;
+            const cardBox = document.getElementById('topupCardFields');
+            if (cardBox) cardBox.hidden = method !== 'CARD_INTL';
+        }
+
         function openNewTopupModal() {
             pendingTopup = null;
             const qr = document.getElementById('topupQr');
             if (qr) qr.removeAttribute('src');
             document.getElementById('topupSelect').hidden = false;
             document.getElementById('topupInstructions').hidden = true;
+            document.getElementById('topupFailedResult').hidden = true;
+            toggleTopupCardFields();
             openModal('topupModal');
         }
 
-        function showTopup(code, amount, memo) {
-            pendingTopup = { code, amount };
+        function showTopup(code, amount, methodName, extraText, showQr, isLegacy) {
+            pendingTopup = { code, amount, isLegacy: !!isLegacy };
+            document.getElementById('topupMethodLabel').textContent = methodName || 'VietQR Demo';
             document.getElementById('topupCode').textContent = code;
             document.getElementById('topupSum').textContent = Number(amount).toLocaleString('vi-VN');
-            document.getElementById('topupMemo').textContent = memo;
-            document.getElementById('topupQr').src = '/Student/Wallet/TopupQr?code=' + encodeURIComponent(code);
+            document.getElementById('topupExtraLine').textContent = extraText || '';
+            const qrWrap = document.getElementById('topupQrWrap');
+            if (qrWrap) qrWrap.hidden = !showQr;
+            if (showQr) {
+                document.getElementById('topupQr').src = '/Student/Wallet/TopupQr?code=' + encodeURIComponent(code);
+            }
             document.getElementById('topupSelect').hidden = true;
+            document.getElementById('topupFailedResult').hidden = true;
             document.getElementById('topupInstructions').hidden = false;
         }
 
         function resumeTopup(button) {
-            showTopup(button.dataset.code, button.dataset.amount, 'DONET NAP ' + button.dataset.code);
+            const code = button.dataset.code;
+            const amount = button.dataset.amount;
+            const isLegacy = code && code.startsWith('VQR');
+            showTopup(code, amount, isLegacy ? 'VietQR Demo' : 'Cổng thanh toán Sandbox', 'DONET NAP ' + code, true, isLegacy);
             openModal('topupModal');
         }
 
@@ -268,15 +326,30 @@
                 showToast('Vui lòng nhập số nguyên từ 10.000 đến 100.000.000 VNĐ.', 'danger');
                 return;
             }
+            const method = document.querySelector('input[name="topupMethod"]:checked')?.value || 'VNPAY_QR';
+            const payload = {
+                OrderType: 'topup',
+                TopupAmount: amount,
+                PaymentMethod: method
+            };
+            if (method === 'CARD_INTL') {
+                payload.CardNumber = document.getElementById('topupCardNumber')?.value || '';
+                payload.CardExpiry = document.getElementById('topupCardExpiry')?.value || '';
+                payload.CardCvv = document.getElementById('topupCardCvv')?.value || '';
+            }
+
             const button = document.getElementById('initTopup');
             topupBusy = button.disabled = true;
             try {
-                const data = await topupPost('/Student/Wallet/InitTopup', { amount });
+                const data = await topupPost('/Student/Wallet/InitCheckoutTopup', payload);
                 if (!data.success) {
                     showToast(data.message || 'Không thể tạo giao dịch.', 'danger');
                     return;
                 }
-                showTopup(data.maGiaoDichCong, data.soTien, data.noiDungChuyenKhoan);
+                const extra = data.maskedCard
+                    ? 'Thẻ test: ' + data.maskedCard
+                    : 'Nội dung CK: DONET NAP ' + data.transactionCode;
+                showTopup(data.transactionCode, data.amount, data.paymentMethodName, extra, !!data.qrContent, false);
             } catch {
                 showToast('Lỗi kết nối máy chủ.', 'danger');
             } finally {
@@ -284,17 +357,27 @@
             }
         }
 
-        async function confirmTopup() {
+        async function confirmTopup(simulateSuccess = true) {
             if (topupBusy || !pendingTopup) return;
-            const button = document.getElementById('confirmTopup');
-            topupBusy = button.disabled = true;
+            const okBtn = document.getElementById('confirmTopup');
+            const failBtn = document.getElementById('failTopup');
+            topupBusy = true;
+            if (okBtn) okBtn.disabled = true;
+            if (failBtn) failBtn.disabled = true;
             try {
-                const data = await topupPost('/Student/Wallet/SimulateWebhook', {
-                    maGiaoDichCong: pendingTopup.code,
-                    amount: pendingTopup.amount
-                });
-                if (!data.success) {
-                    showToast(data.message || 'Xác nhận thất bại.', 'danger');
+                const data = pendingTopup.isLegacy
+                    ? await topupPost('/Student/Wallet/SimulateWebhook', {
+                        maGiaoDichCong: pendingTopup.code,
+                        amount: pendingTopup.amount
+                    })
+                    : await topupPost('/Student/Wallet/ConfirmCheckoutDemo', {
+                        TransactionCode: pendingTopup.code,
+                        SimulateSuccess: simulateSuccess,
+                        FailureReason: simulateSuccess ? '' : 'Mô phỏng thanh toán thất bại từ cổng Sandbox.'
+                    });
+
+                if (!pendingTopup.isLegacy) {
+                    window.location.href = '/Student/Wallet/Result?code=' + encodeURIComponent(pendingTopup.code);
                     return;
                 }
                 closeModal('topupModal');
@@ -303,7 +386,9 @@
             } catch {
                 showToast('Lỗi kết nối máy chủ.', 'danger');
             } finally {
-                topupBusy = button.disabled = false;
+                topupBusy = false;
+                if (okBtn) okBtn.disabled = false;
+                if (failBtn) failBtn.disabled = false;
             }
         }
     </script>
