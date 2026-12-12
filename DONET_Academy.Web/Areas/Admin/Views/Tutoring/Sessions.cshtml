@@ -122,6 +122,12 @@
                                         {
                                             <span class="badge @bookingBadge">Lịch: @DisplayFormatHelper.StatusText(s.TrangThaiDatLich)</span>
                                         }
+                                        @if (s.CoViPhamHoacVangMat)
+                                        {
+                                            <span class="badge bg-warning-subtle text-dark border border-warning">
+                                                @(s.NhanTrangThaiDong ?? "Đóng do vắng mặt")
+                                            </span>
+                                        }
                                         @if (s.DaCoYeuCauHuy && !string.IsNullOrWhiteSpace(s.TrangThaiYeuCauHuy))
                                         {
                                             <span class="badge bg-warning-subtle text-dark border border-warning">

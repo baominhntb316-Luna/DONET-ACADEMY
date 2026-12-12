@@ -12,7 +12,7 @@ public sealed record LoginRequest([Required, MaxLength(150)] string Username, [R
 public sealed record RegisterRequest(
     [Required, StringLength(150)] string HoTen,
     [Required, EmailAddress, StringLength(150)] string Email,
-    [Required, Phone, StringLength(20)] string SoDienThoai,
+    [Required, StringLength(20)] string SoDienThoai, // kiểm tra định dạng VN ở Tv1Validation.NormalizePhone
     [Required, StringLength(128, MinimumLength = 8)] string Password,
     [Required] string ConfirmPassword,
     [Required] string Role,

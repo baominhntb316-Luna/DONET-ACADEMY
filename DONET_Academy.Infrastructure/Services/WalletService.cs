@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using DONET_Academy.Core.Contracts;
 using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
@@ -7,10 +8,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DONET_Academy.Infrastructure.Services
 {
+    internal static class WalletConcurrencyLocks
+    {
+        private static readonly ConcurrentDictionary<int, SemaphoreSlim> WalletLocks = new();
+        private static readonly ConcurrentDictionary<int, SemaphoreSlim> UserInitLocks = new();
+
+        public static SemaphoreSlim GetWalletLock(int maViTien) =>
+            WalletLocks.GetOrAdd(maViTien, static _ => new SemaphoreSlim(1, 1));
+
+        public static SemaphoreSlim GetUserInitLock(int maNguoiDung) =>
+            UserInitLocks.GetOrAdd(maNguoiDung, static _ => new SemaphoreSlim(1, 1));
+    }
+
     public class WalletService : IWalletService
     {
         private readonly ApplicationDbContext _db;
-        private static readonly ConcurrentDictionary<int, SemaphoreSlim> _walletLocks = new();
 
         public WalletService(ApplicationDbContext db)
         {
@@ -18,7 +30,7 @@ namespace DONET_Academy.Infrastructure.Services
         }
 
         private static SemaphoreSlim GetLock(int key) =>
-            _walletLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+            WalletConcurrencyLocks.GetWalletLock(key);
 
         private static string FormatRefundDescription(string? lyDoMoTa, string defaultMoTa, int maDatLich, int maYeuCauHuy)
         {
@@ -66,43 +78,42 @@ namespace DONET_Academy.Infrastructure.Services
 
             if (wallet != null) return wallet;
 
-            var userExists = await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct);
-            if (!userExists) return null;
-
-            wallet = new ViTien
+            var initGate = WalletConcurrencyLocks.GetUserInitLock(maNguoiDung);
+            await initGate.WaitAsync(ct);
+            try
             {
-                MaNguoiDung = maNguoiDung,
-                SoDuKhaDung = 0,
-                SoDuDongBang = 0,
-                NgayCapNhat = DateTime.UtcNow
-            };
-            _db.ViTiens.Add(wallet);
-            await _db.SaveChangesAsync(ct);
-            return wallet;
+                wallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDung, ct);
+                if (wallet != null) return wallet;
+
+                var userExists = await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct);
+                if (!userExists) return null;
+
+                wallet = new ViTien
+                {
+                    MaNguoiDung = maNguoiDung,
+                    SoDuKhaDung = 0,
+                    SoDuDongBang = 0,
+                    NgayCapNhat = DateTime.UtcNow
+                };
+                _db.ViTiens.Add(wallet);
+                await _db.SaveChangesAsync(ct);
+                return wallet;
+            }
+            finally
+            {
+                initGate.Release();
+            }
         }
 
         public async Task<ViTien?> GetOrCreateWalletByUserIdAsync(int maNguoiDung, CancellationToken ct = default)
         {
-            var wallet = await _db.ViTiens
+            var existing = await GetOrCreateWalletRowAsync(maNguoiDung, ct);
+            if (existing == null) return null;
+
+            return await _db.ViTiens
                 .Include(v => v.GiaoDichVis.OrderByDescending(g => g.NgayTao))
                 .Include(v => v.GiaoDichThanhToans.OrderByDescending(g => g.NgayTao))
-                .FirstOrDefaultAsync(v => v.MaNguoiDung == maNguoiDung, ct);
-
-            if (wallet != null) return wallet;
-
-            var userExists = await _db.NguoiDungs.AnyAsync(n => n.MaNguoiDung == maNguoiDung, ct);
-            if (!userExists) return null;
-
-            wallet = new ViTien
-            {
-                MaNguoiDung = maNguoiDung,
-                SoDuKhaDung = 0,
-                SoDuDongBang = 0,
-                NgayCapNhat = DateTime.UtcNow
-            };
-            _db.ViTiens.Add(wallet);
-            await _db.SaveChangesAsync(ct);
-            return wallet;
+                .FirstOrDefaultAsync(v => v.MaViTien == existing.MaViTien, ct);
         }
 
         public async Task<TopupInitResult> KhoiTaoNapTienVietQRAsync(int maNguoiDung, decimal soTien, string phuongThuc = "VietQR", CancellationToken ct = default)
@@ -745,6 +756,15 @@ namespace DONET_Academy.Infrastructure.Services
         {
             if (string.IsNullOrWhiteSpace(tenNganHang) || string.IsNullOrWhiteSpace(soTaiKhoan) || string.IsNullOrWhiteSpace(tenChuTaiKhoan))
                 return WalletOperationResult.Fail("Vui lòng nhập đầy đủ tên ngân hàng, số tài khoản và tên chủ tài khoản.");
+            var tenNganHangSach = tenNganHang.Trim();
+            if (tenNganHangSach.Length is < 2 or > 100)
+                return WalletOperationResult.Fail(Tv5Validation.BankNameMessage);
+            var soTaiKhoanSach = Tv5Validation.NormalizeBankAccount(soTaiKhoan);
+            if (soTaiKhoanSach == null)
+                return WalletOperationResult.Fail(Tv5Validation.BankAccountMessage);
+            var chuTaiKhoanSach = Tv5Validation.NormalizeBankOwner(tenChuTaiKhoan);
+            if (chuTaiKhoanSach == null)
+                return WalletOperationResult.Fail(Tv5Validation.BankOwnerMessage);
 
             var teacher = await _db.HoSoGiaoViens.FirstOrDefaultAsync(g => g.MaHoSoGiaoVien == maHoSoGiaoVien, ct);
             if (teacher == null)
@@ -753,6 +773,10 @@ namespace DONET_Academy.Infrastructure.Services
             var existingAccounts = await _db.TaiKhoanNhanTiens
                 .Where(t => t.MaHoSoGiaoVien == maHoSoGiaoVien)
                 .ToListAsync(ct);
+
+            if (existingAccounts.Any(t => t.SoTaiKhoan == soTaiKhoanSach &&
+                                          string.Equals(t.TenNganHang.Trim(), tenNganHangSach, StringComparison.OrdinalIgnoreCase)))
+                return WalletOperationResult.Fail("Tài khoản ngân hàng này đã được thêm.");
 
             if (macDinh || !existingAccounts.Any())
             {
@@ -764,9 +788,9 @@ namespace DONET_Academy.Infrastructure.Services
             {
                 MaHoSoGiaoVien = maHoSoGiaoVien,
                 HoSoGiaoVien = teacher,
-                TenNganHang = tenNganHang.Trim(),
-                SoTaiKhoan = soTaiKhoan.Trim(),
-                TenChuTaiKhoan = tenChuTaiKhoan.Trim().ToUpperInvariant(),
+                TenNganHang = tenNganHangSach,
+                SoTaiKhoan = soTaiKhoanSach,
+                TenChuTaiKhoan = chuTaiKhoanSach,
                 ChiNhanh = string.IsNullOrWhiteSpace(chiNhanh) ? null : chiNhanh.Trim(),
                 MacDinh = macDinh
             };

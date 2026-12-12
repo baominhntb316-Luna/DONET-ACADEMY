@@ -14,8 +14,9 @@ namespace DONET_Academy.Backend.Controllers;
 public sealed class Tv5FinanceController(ApplicationDbContext db, IWalletService wallets, IRevenueReportService reports, ICurrentUserService current, IWebHostEnvironment env, IConfiguration config) : ControllerBase
 {
     // Mở nạp/rút VietQR Sandbox ở môi trường Development cho cả InMemoryDemo và SQL Server thật (đã được duyệt ở P2)
-    private bool DemoEnabled => env.IsDevelopment() && config.GetValue<bool>("Tv1:SeedDemo");
-    private IActionResult DemoUnavailable() => StatusCode(503, new { success = false, message = "Cổng thanh toán Sandbox chỉ hoạt động trong môi trường Development." });
+    // Bản deploy demo (Production) bật riêng bằng Tv5:EnableSandboxPayment=true — tiền nạp là tiền ảo, không qua cổng thật.
+    private bool DemoEnabled => (env.IsDevelopment() && config.GetValue<bool>("Tv1:SeedDemo")) || config.GetValue<bool>("Tv5:EnableSandboxPayment");
+    private IActionResult DemoUnavailable() => StatusCode(503, new { success = false, message = "Cổng thanh toán Sandbox đang tắt. Bật bằng Tv5__EnableSandboxPayment=true trên backend." });
     [HttpGet("student/wallet"), Authorize(Roles=Tv1Roles.Student)]
     public async Task<IActionResult> StudentWallet(CancellationToken ct)
     {

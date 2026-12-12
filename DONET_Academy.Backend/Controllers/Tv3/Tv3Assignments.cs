@@ -90,6 +90,7 @@ public sealed partial class Tv3Controller
         else if(!Admin) { var owner=Owner; rows=rows.Where(a=>a.MaHoSoGiaoVien==owner); }
         return Ok(await rows.OrderByDescending(a=>a.MaBaiTapGiao).Select(a=>new {id=a.MaBaiTapGiao,title=a.TieuDe,
             instructions=a.GhiChu,due=a.HanNop,examId=a.MaBoDe,subjectId=a.MaMonHoc,teacherId=a.MaHoSoGiaoVien,a.Revision,
+            hasStarted=student==null && db.BaiLams.Any(b=>b.AssignmentId==a.MaBaiTapGiao),
             recipients=db.Set<AssignmentRecipient>().Where(r=>r.AssignmentId==a.MaBaiTapGiao && (student==null || r.StudentId==student)).Select(r=>r.StudentId).ToList(),
             attemptId=db.BaiLams.Where(b=>b.AssignmentId==a.MaBaiTapGiao && b.MaHoSoHocSinh==student && b.DaNop).Select(b=>(int?)b.MaBaiLam).FirstOrDefault(),
             submissions=a.NopBaiTaps.Where(s=>student==null || s.MaHoSoHocSinh==student).Select(s=>new {

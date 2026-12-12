@@ -232,20 +232,26 @@
                         var startUtc = DateTime.SpecifyKind(b.ThoiGianBatDau, DateTimeKind.Utc);
                         var isBeforeOpen = DateTime.UtcNow < startUtc.AddMinutes(-15);
                         var hoursLeft = (startUtc - DateTime.UtcNow).TotalHours;
-                        var statusBadge = b.TrangThai switch
-                        {
-                            "DaDat" => "bg-warning-subtle text-dark border border-warning",
-                            "DangDienRa" => "bg-primary-subtle text-primary border border-primary-subtle",
-                            "HoanThanh" => "bg-success-subtle text-success border border-success-subtle",
-                            "DaHuy" => "bg-secondary-subtle text-secondary border",
-                            _ => "bg-light text-dark border"
-                        };
+                        var isViolationClosed = b.CoViPhamHoacVangMat;
+                        var displayBookingStatus = isViolationClosed
+                            ? (b.NhanTrangThaiDong ?? "Đã đóng (vắng mặt)")
+                            : DisplayFormatHelper.StatusText(b.TrangThai);
+                        var statusBadge = isViolationClosed
+                            ? "bg-secondary-subtle text-secondary border"
+                            : b.TrangThai switch
+                            {
+                                "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                "DangDienRa" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                "HoanThanh" => "bg-success-subtle text-success border border-success-subtle",
+                                "DaHuy" => "bg-secondary-subtle text-secondary border",
+                                _ => "bg-light text-dark border"
+                            };
                         <div class="card-donet">
                             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
                                 <div>
                                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                         <span class="fw-bold text-dark">Lịch #@b.MaDatLich — @b.TenMonHoc</span>
-                                        <span class="badge @statusBadge">@DisplayFormatHelper.StatusText(b.TrangThai)</span>
+                                        <span class="badge @statusBadge">@displayBookingStatus</span>
                                         @if (b.DaCoYeuCauHuy)
                                         {
                                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Yêu cầu hủy: @DisplayFormatHelper.StatusText(b.TrangThaiYeuCauHuy)</span>
@@ -260,7 +266,11 @@
                                     {
                                         <div class="small text-muted mt-1">
                                             Mã phòng: <code>@b.MaPhong</code>
-                                            @if (b.MaPhienHoc.HasValue && b.TrangThai == "HoanThanh")
+                                            @if (b.MaPhienHoc.HasValue && isViolationClosed)
+                                            {
+                                                <span> · <a href="/Classroom/Room/@b.MaPhienHoc.Value">Xem chi tiết đóng ca</a></span>
+                                            }
+                                            else if (b.MaPhienHoc.HasValue && b.TrangThai == "HoanThanh")
                                             {
                                                 <span> · <a href="/Classroom/Room/@b.MaPhienHoc.Value">Xem tóm tắt buổi học</a></span>
                                             }
@@ -295,7 +305,7 @@
                                         </button>
                                     }
 
-                                    @if (b.TrangThai == "HoanThanh" && !b.DaDanhGia)
+                                    @if (b.CoTheDanhGia && !b.DaDanhGia)
                                     {
                                         <button type="button"
                                                 class="btn-donet py-1 px-3 small"
