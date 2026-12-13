@@ -7,11 +7,26 @@ namespace DONET_Academy.Infrastructure.Data;
 
 public static class PracticeLibrarySeeder
 {
+    public const string SeedKey = "Seed:PracticeLibrary:v1";
+
     private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
         string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task,
         string? Video = null, int? Phut = null);
 
     public static void Seed(ApplicationDbContext db, bool includeDemoAssignments = true)
+    {
+        if (db.CauHinhHeThongs.Any(x => x.Khoa == SeedKey)) return;
+
+        // Older deployments have no marker. Adopt their library without replaying edits or deletions.
+        if (!db.KhoaHocTriThucs.Any(x => x.TenKhoaHoc.StartsWith("Ôn tập theo chuyên đề · ")) &&
+            !db.BoDes.Any(x => x.TieuDe.StartsWith("Luyện nhanh · ")))
+            Import(db, includeDemoAssignments);
+
+        db.CauHinhHeThongs.Add(new CauHinhHeThong { Khoa = SeedKey, GiaTri = "1" });
+        db.SaveChanges();
+    }
+
+    private static void Import(ApplicationDbContext db, bool includeDemoAssignments)
     {
         using var stream = typeof(PracticeLibrarySeeder).Assembly.GetManifestResourceStream("PracticeUnits.json")!;
         var units = JsonSerializer.Deserialize<Unit[]>(stream, JsonSerializerOptions.Web)!;
@@ -37,7 +52,10 @@ public static class PracticeLibrarySeeder
 
         foreach (var group in units.GroupBy(u => u.Subject))
         {
-            var subject = db.MonHocs.Single(s => s.TenMonHoc == group.Key);
+            // The library can be enabled after an admin has changed the default subjects.
+            var matches = db.MonHocs.Where(s => s.TenMonHoc == group.Key).Take(2).ToList();
+            if (matches.Count != 1) continue;
+            var subject = matches[0];
             var courseName = "Ôn tập theo chuyên đề · " + group.Key;
             if (!db.KhoaHocTriThucs.Any(c => c.TenKhoaHoc == courseName && c.MaMonHoc == subject.MaMonHoc))
             {

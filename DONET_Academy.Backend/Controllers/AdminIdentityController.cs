@@ -352,7 +352,7 @@ public sealed class AdminIdentityController(
         return NoContent();
     }
     [HttpGet("settings")]
-    public async Task<IActionResult> Settings() => Ok(await db.CauHinhHeThongs.Select(x => new SettingDto(x.Khoa, x.GiaTri, x.MoTa)).ToListAsync());
+    public async Task<IActionResult> Settings() => Ok(await db.CauHinhHeThongs.Where(x => x.Khoa != PracticeLibrarySeeder.SeedKey).Select(x => new SettingDto(x.Khoa, x.GiaTri, x.MoTa)).ToListAsync());
     [HttpPut("settings")]
     public async Task<IActionResult> SaveSetting(SettingDto request)
     {

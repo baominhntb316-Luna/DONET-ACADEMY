@@ -9,6 +9,37 @@ public static class ReferenceDataSeeder
 {
     public static void Seed(ApplicationDbContext db)
     {
+        // SiteName is persisted by every previous bootstrap, even if all catalog rows are later deleted.
+        if (!db.CauHinhHeThongs.Any(x => x.Khoa == "SiteName") &&
+            !db.KhoiLops.Any() && !db.MonHocs.Any() && !db.ToHopMons.Any())
+            SeedCatalog(db);
+
+        foreach (var role in new[] {"HocSinh","GiaoVien","Admin"})
+            if (!db.VaiTros.Any(x => x.TenVaiTro == role))
+                db.VaiTros.Add(new VaiTro { TenVaiTro = role });
+        foreach (var (name, xp, icon) in new[] {("Tân Binh",0,"seedling"),("Chiến Binh Sách",500,"book"),("Đại Kiện Tướng",1200,"award"),("Thủ Khoa DONET",3000,"trophy")})
+            if (!db.CapDos.Any(x => x.DiemXPToiThieu == xp))
+                db.CapDos.Add(new CapDo { TenCapDo = name, DiemXPToiThieu = xp, IconHuyHieu = icon });
+        if (!db.ChinhSachHuys.Any())
+            db.ChinhSachHuys.Add(new ChinhSachHuy { TenChinhSach = "Hủy trước 48 giờ hoàn 100%", SoGioTruocBuoiHoc = 48, TiLeHoanTien = 1, TrangThai = true });
+        if (!db.ChinhSachHoaHongs.Any())
+            db.ChinhSachHoaHongs.Add(new ChinhSachHoaHong { TenChinhSach = "Phí sàn tiêu chuẩn 20%", TiLeSanNhan = 0.20, HieuLuc = true });
+        // Prices are existing demo plan defaults; group can configure them in Admin.
+        if (!db.GoiPremiums.Any())
+            db.GoiPremiums.AddRange(new GoiPremium { TenGoi="Premium 30 ngày", GiaThang=99000, SoNgay=30 },
+                new GoiPremium { TenGoi="Premium 90 ngày", GiaThang=249000, SoNgay=90 });
+        foreach (var (key,value) in new[] {("SiteName","DONET Academy"),("SupportEmail","support@donet.academy"),("Announcement","")})
+            if (!db.CauHinhHeThongs.Any(x => x.Khoa == key))
+                db.CauHinhHeThongs.Add(new CauHinhHeThong { Khoa = key, GiaTri = value });
+        foreach (var (condition, name, xp) in new[] {("exam","Chiến binh luyện đề",100),("assignment","Nộp bài tập",50),("lesson","Học tập chăm chỉ",50),("ai","Hỏi bài cùng AI",30)})
+            if (!db.MauNhiemVus.Any(x => x.Condition == condition))
+                db.MauNhiemVus.Add(new MauNhiemVu { Condition = condition, TenNhiemVu = name, PhanThuongXP = xp });
+        db.SaveChanges();
+        SeedDaily(db);
+    }
+
+    private static void SeedCatalog(ApplicationDbContext db)
+    {
         foreach (var grade in new[] {10, 11, 12})
             if (!db.KhoiLops.Any(x => x.ThuTu == grade))
                 db.KhoiLops.Add(new KhoiLop { ThuTu = grade, TenKhoi = $"Lớp {grade}" });
@@ -50,28 +81,6 @@ public static class ReferenceDataSeeder
             }
             db.SaveChanges();
         }
-        foreach (var role in new[] {"HocSinh","GiaoVien","Admin"})
-            if (!db.VaiTros.Any(x => x.TenVaiTro == role))
-                db.VaiTros.Add(new VaiTro { TenVaiTro = role });
-        foreach (var (name, xp, icon) in new[] {("Tân Binh",0,"seedling"),("Chiến Binh Sách",500,"book"),("Đại Kiện Tướng",1200,"award"),("Thủ Khoa DONET",3000,"trophy")})
-            if (!db.CapDos.Any(x => x.DiemXPToiThieu == xp))
-                db.CapDos.Add(new CapDo { TenCapDo = name, DiemXPToiThieu = xp, IconHuyHieu = icon });
-        if (!db.ChinhSachHuys.Any())
-            db.ChinhSachHuys.Add(new ChinhSachHuy { TenChinhSach = "Hủy trước 48 giờ hoàn 100%", SoGioTruocBuoiHoc = 48, TiLeHoanTien = 1, TrangThai = true });
-        if (!db.ChinhSachHoaHongs.Any())
-            db.ChinhSachHoaHongs.Add(new ChinhSachHoaHong { TenChinhSach = "Phí sàn tiêu chuẩn 20%", TiLeSanNhan = 0.20, HieuLuc = true });
-        // Prices are existing demo plan defaults; group can configure them in Admin.
-        if (!db.GoiPremiums.Any())
-            db.GoiPremiums.AddRange(new GoiPremium { TenGoi="Premium 30 ngày", GiaThang=99000, SoNgay=30 },
-                new GoiPremium { TenGoi="Premium 90 ngày", GiaThang=249000, SoNgay=90 });
-        foreach (var (key,value) in new[] {("SiteName","DONET Academy"),("SupportEmail","support@donet.academy"),("Announcement","")})
-            if (!db.CauHinhHeThongs.Any(x => x.Khoa == key))
-                db.CauHinhHeThongs.Add(new CauHinhHeThong { Khoa = key, GiaTri = value });
-        foreach (var (condition, name, xp) in new[] {("exam","Chiến binh luyện đề",100),("assignment","Nộp bài tập",50),("lesson","Học tập chăm chỉ",50),("ai","Hỏi bài cùng AI",30)})
-            if (!db.MauNhiemVus.Any(x => x.Condition == condition))
-                db.MauNhiemVus.Add(new MauNhiemVu { Condition = condition, TenNhiemVu = name, PhanThuongXP = xp });
-        db.SaveChanges();
-        SeedDaily(db);
     }
 
     // Preserve all existing scheduled snapshots and use Vietnam calendar days.

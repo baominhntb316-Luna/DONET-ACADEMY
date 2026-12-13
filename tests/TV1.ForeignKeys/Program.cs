@@ -125,3 +125,35 @@ await using (var db = new ApplicationDbContext(sqlOptions))
     Check(!string.IsNullOrWhiteSpace(db.Database.GenerateCreateScript()), "Empty SQL DDL");
 }
 Console.WriteLine("PASS SQL Server model and DDL generation (no live database)");
+
+var seedOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+    .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+await using (var db = new ApplicationDbContext(seedOptions))
+{
+    ReferenceDataSeeder.Seed(db);
+    PracticeLibrarySeeder.Seed(db, includeDemoAssignments: false);
+    // Simulate the database before the one-time library marker was introduced.
+    db.CauHinhHeThongs.Remove(db.CauHinhHeThongs.Single(x => x.Khoa == PracticeLibrarySeeder.SeedKey));
+    db.MonHocs.Single(x => x.TenMonHoc == "Toán học").TenMonHoc = "Toán nâng cao";
+    db.ToHopMons.Single(x => x.TenToHop == "A00").TenToHop = "A00 mới";
+    db.ToHop_MonHocs.Remove(db.ToHop_MonHocs.First());
+    db.KhoiLops.Remove(db.KhoiLops.Single(x => x.ThuTu == 10));
+    db.NhiemVuNgays.RemoveRange(db.NhiemVuNgays.ToList());
+    await db.SaveChangesAsync();
+}
+await using (var db = new ApplicationDbContext(seedOptions))
+{
+    ReferenceDataSeeder.Seed(db);
+    PracticeLibrarySeeder.Seed(db, includeDemoAssignments: false);
+    Check(!db.MonHocs.Any(x => x.TenMonHoc == "Toán học") && !db.ToHopMons.Any(x => x.TenToHop == "A00"),
+        "Restart recreated a renamed subject or combination");
+    Check(db.ToHop_MonHocs.Count() == 11 && !db.KhoiLops.Any(x => x.ThuTu == 10), "Restart restored deleted catalog rows");
+    Check(db.NhiemVuNgays.Count() == 4, "Daily missions must still be initialized");
+    Check(db.CauHinhHeThongs.Any(x => x.Khoa == PracticeLibrarySeeder.SeedKey), "Legacy library not adopted");
+    foreach (var course in db.KhoaHocTriThucs) course.TenKhoaHoc = $"Khóa {course.MaKhoaHoc}";
+    foreach (var exam in db.BoDes) exam.TieuDe = $"Đề {exam.MaBoDe}";
+    await db.SaveChangesAsync();
+    PracticeLibrarySeeder.Seed(db, includeDemoAssignments: false);
+    Check(db.KhoaHocTriThucs.Count() == 6 && db.BoDes.Count() == 12, "Restart duplicated renamed practice content");
+    Console.WriteLine("PASS catalog edits, legacy library adoption and daily missions after restart");
+}
