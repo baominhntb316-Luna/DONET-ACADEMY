@@ -157,12 +157,17 @@ public sealed class CourseService(
         // Không phân biệt hoa/thường (PostgreSQL phân biệt, SQL Server thì không → ToLower() chạy đúng trên cả hai và In-Memory)
         // và chỉ khớp từ ĐẦU MỘT TỪ: thêm khoảng trắng phía trước cả tên lẫn từ khóa, coi - ( · / : là ranh giới từ.
         // Nếu khớp giữa từ thì "hóa" sẽ khớp nhầm chữ "Khóa" có ở đầu nhiều tên khóa học.
+        // Nhiều từ ("ôn tập toán"): MỖI từ phải khớp đầu một từ trong tên khóa hoặc tên môn (không bắt buộc liền nhau),
+        // nên "ôn tập toán" tìm ra "Ôn tập theo chuyên đề · Toán học". Gõ nhiều dấu cách liền nhau cũng không ảnh hưởng.
         if (!string.IsNullOrEmpty(tu))
         {
-            var tuThuong = " " + tu.ToLowerInvariant();
-            query = query.Where(k =>
-                (" " + k.TenKhoaHoc.ToLower().Replace("-", " ").Replace("(", " ").Replace("·", " ").Replace("/", " ").Replace(":", " ")).Contains(tuThuong)
-                || (k.MonHoc != null && (" " + k.MonHoc.TenMonHoc.ToLower()).Contains(tuThuong)));
+            foreach (var tuDon in tu.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().Take(8))
+            {
+                var tuThuong = " " + tuDon;
+                query = query.Where(k =>
+                    (" " + k.TenKhoaHoc.ToLower().Replace("-", " ").Replace("(", " ").Replace("·", " ").Replace("/", " ").Replace(":", " ")).Contains(tuThuong)
+                    || (k.MonHoc != null && (" " + k.MonHoc.TenMonHoc.ToLower()).Contains(tuThuong)));
+            }
         }
 
         // Sắp xếp: mặc định mới nhất; giá tăng/giảm; tên A–Z. Giá trị lạ → mới nhất.

@@ -93,16 +93,31 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 
     private static bool ValidateCard(CreateCheckoutRequest req, out string error)
     {
-        var digits = new string((req.CardNumber ?? "").Where(char.IsDigit).ToArray());
-        if (digits.Length < 13 || digits.Length > 19)
+        var raw = (req.CardNumber ?? "").Trim();
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        if (digits.Length < 13 || digits.Length > 19 || raw.Any(ch => !char.IsDigit(ch) && ch != ' ' && ch != '-'))
         {
             error = "Số thẻ quốc tế test phải từ 13 đến 19 chữ số.";
+            return false;
+        }
+        if (!LuhnHopLe(digits))
+        {
+            error = "Số thẻ không hợp lệ (sai số kiểm tra). Thẻ test: 4242 4242 4242 4242.";
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(req.CardExpiry) || !System.Text.RegularExpressions.Regex.IsMatch(req.CardExpiry.Trim(), @"^(0[1-9]|1[0-2])\/\d{2}$"))
         {
             error = "Ngày hết hạn thẻ phải đúng định dạng MM/YY (VD: 12/28).";
+            return false;
+        }
+        // Thẻ dùng được đến hết tháng ghi trên thẻ (giờ Việt Nam).
+        var exp = req.CardExpiry.Trim();
+        var thangHetHan = new DateTime(2000 + int.Parse(exp[3..]), int.Parse(exp[..2]), 1);
+        var homNay = DateTime.UtcNow.AddHours(7);
+        if (thangHetHan < new DateTime(homNay.Year, homNay.Month, 1))
+        {
+            error = "Thẻ đã hết hạn.";
             return false;
         }
 
@@ -115,6 +130,21 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 
         error = string.Empty;
         return true;
+    }
+
+    /// <summary>Thuật toán Luhn — mọi số thẻ Visa/Mastercard thật và thẻ test đều thỏa.</summary>
+    private static bool LuhnHopLe(string digits)
+    {
+        int sum = 0;
+        bool nhanDoi = false;
+        for (int i = digits.Length - 1; i >= 0; i--)
+        {
+            int d = digits[i] - '0';
+            if (nhanDoi) { d *= 2; if (d > 9) d -= 9; }
+            sum += d;
+            nhanDoi = !nhanDoi;
+        }
+        return sum % 10 == 0;
     }
 
     private async Task<ViTien?> EnsureWalletAsync(int maNguoiDung, CancellationToken ct)
@@ -584,6 +614,17 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
                         TrangThaiGiaoDich.ThanhCong.ToString(),
                         wallet.SoDuKhaDung,
                         existingLedger?.MaGiaoDichVi);
+                }
+
+                // Giao dịch đã thất bại/đã hủy là trạng thái cuối: không cho xác nhận lại thành công (trước đây gửi lại cùng mã
+                // với SimulateSuccess=true vẫn cộng tiền / ghi danh). Muốn thanh toán tiếp thì tạo phiên mới.
+                if (gdtt.TrangThai == TrangThaiGiaoDich.ThatBai)
+                {
+                    if (tx != null) await tx.CommitAsync(ct);
+                    return new CheckoutResultDto(false, false, false,
+                        "Giao dịch này đã thất bại hoặc đã bị hủy, không thể xác nhận lại. Vui lòng tạo giao dịch mới.",
+                        gdtt.MaGiaoDichNgoai, orderType, itemId, title, method, PaymentMethods.DisplayName(method), gdtt.SoTien,
+                        TrangThaiGiaoDich.ThatBai.ToString(), wallet.SoDuKhaDung, null);
                 }
 
                 if (!request.SimulateSuccess)

@@ -184,6 +184,9 @@ namespace DONET_Academy.Infrastructure.Services
                     await _db.Entry(gdtt).ReloadAsync(ct);
                     if (gdtt.SoTien != soTien) return WalletOperationResult.Fail("Số tiền không khớp.");
                     // Idempotency check: chống cộng tiền 2 lần
+                    // Giao dịch đã thất bại/hủy không được webhook "lật" lại thành công.
+                    if (gdtt.TrangThai == TrangThaiGiaoDich.ThatBai)
+                        return WalletOperationResult.Fail("Giao dịch đã thất bại hoặc đã bị hủy, không thể xác nhận lại.");
                     if (gdtt.TrangThai == TrangThaiGiaoDich.ThanhCong)
                     {
                         var existingWallet = await _db.ViTiens.FirstOrDefaultAsync(v => v.MaViTien == gdtt.MaViTien, ct);

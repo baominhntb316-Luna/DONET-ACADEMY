@@ -103,6 +103,16 @@ var sMomoFail = await svc.CreateCheckoutAsync(10, 10, new CreateCheckoutRequest
 });
 var rMomoFail = await svc.ConfirmDemoAsync(10, 10, new ConfirmCheckoutDemoRequest { TransactionCode = sMomoFail.TransactionCode, SimulateSuccess = false });
 Assert(!rMomoFail.Success && rMomoFail.Status == TrangThaiGiaoDich.ThatBai.ToString() && rMomoFail.NewWalletBalance == 500000, "MoMo simulated failure keeps balance unchanged");
+var rMomoRetry = await svc.ConfirmDemoAsync(10, 10, new ConfirmCheckoutDemoRequest { TransactionCode = sMomoFail.TransactionCode, SimulateSuccess = true });
+Assert(!rMomoRetry.Success && rMomoRetry.Status == TrangThaiGiaoDich.ThatBai.ToString() && rMomoRetry.NewWalletBalance == 500000, "Failed transaction cannot be re-confirmed as success");
+
+// Thẻ hết hạn / sai số kiểm tra Luhn bị từ chối
+foreach (var (so, han) in new[] { ("4242424242424242", "01/20"), ("4242424242424241", "12/28") })
+{
+    var bad = await svc.CreateCheckoutAsync(10, 10, new CreateCheckoutRequest
+    { OrderType = CheckoutOrderTypes.Topup, TopupAmount = 100000, PaymentMethod = PaymentMethods.CardIntl, CardNumber = so, CardExpiry = han, CardCvv = "123" });
+    Assert(!bad.Success, $"Card {so} {han} is rejected");
+}
 
 // MoMo Topup Success
 var sMomoOk = await svc.CreateCheckoutAsync(10, 10, new CreateCheckoutRequest
