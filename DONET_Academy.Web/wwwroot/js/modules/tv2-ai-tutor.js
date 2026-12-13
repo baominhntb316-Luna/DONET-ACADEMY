@@ -120,20 +120,37 @@
           el.appendChild(b);
           return;
         }
-        part.split(/((?:^|(?<=[\s(“"'.,:;]))[*_](?=\S)[^*_\n]*?\S[*_](?=$|[\s).,:;!?”"']))/g).forEach(function (seg) {
-          if (!seg) return;
-          if (/^[*_]\S[\s\S]*\S[*_]$|^[*_]\S[*_]$/.test(seg) && seg[0] === seg[seg.length - 1]) {
-            const i = document.createElement('em');
-            i.textContent = seg.slice(1, -1);
-            el.appendChild(i);
-          } else {
-            el.appendChild(document.createTextNode(seg));
-          }
-        });
+        appendEmphasis(el, part);
       });
     });
   }
 
+
+  // *nghiêng* / _nghiêng_ → <em>. Tách chuỗi giống hệt split(/((?:^|(?<=[…]))[*_]…[*_](?=…))/) trước đây nhưng KHÔNG dùng
+  // regex lookbehind (?<=…): Safari/iOS trước 16.4 báo lỗi cú pháp và cả file không chạy. Ký tự đứng trước được bắt vào nhóm 1
+  // rồi trả lại thành chữ thường. Mỗi mảnh vẫn xét như cũ: bắt đầu và kết thúc bằng cùng ký tự * hoặc _ thì in nghiêng.
+  function appendEmphasis(el, text) {
+    const re = /(^|[\s(“"'.,:;])([*_](?=\S)[^*_\n]*?\S[*_])(?=$|[\s).,:;!?”"'])/g;
+    const parts = [];
+    let last = 0, m;
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index + m[1].length;
+      parts.push(text.slice(last, start), m[2]);
+      last = start + m[2].length;
+      re.lastIndex = last;
+    }
+    parts.push(text.slice(last));
+    parts.forEach(function (seg) {
+      if (!seg) return;
+      if (/^[*_]\S[\s\S]*\S[*_]$|^[*_]\S[*_]$/.test(seg) && seg[0] === seg[seg.length - 1]) {
+        const i = document.createElement('em');
+        i.textContent = seg.slice(1, -1);
+        el.appendChild(i);
+      } else {
+        el.appendChild(document.createTextNode(seg));
+      }
+    });
+  }
 
   function scrollToBottom() { area.scrollTop = area.scrollHeight; }
 
@@ -446,7 +463,8 @@
     const token = window.DonetApi.getAntiForgeryToken(document.getElementById('tv2AiAntiforgeryForm') || document);
     const res = await window.DonetApi.post('/Student/AiTutor/Ask', {
       cauHoi: question || null,
-      monHoc: conv.subject || conv.preferred || null,
+      // Chỉ gửi môn còn trong danh sách (môn Admin đã ẩn vẫn có thể nằm trong cuộc trò chuyện cũ lưu trên trình duyệt).
+      monHoc: [conv.subject, conv.preferred].find(function (m) { return m && hasOption(m); }) || null,
       lichSu: history,
       hinhAnh: images.map(function (p) { return { mimeType: p.mime, duLieuBase64: p.base64 }; }),
       maBaiHoc: conv.lessonId || null

@@ -45,8 +45,8 @@ public sealed class CoursesController(BackendApiClient api) : Controller
         return View(res.Value);
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
     /// <param name="gia">Giá học sinh thấy trên trang (VND, số nguyên) — Backend từ chối nếu giá đã đổi.</param>
+    [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Purchase(int id, decimal? gia)
     {
         var query = gia.HasValue ? "?gia=" + gia.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;

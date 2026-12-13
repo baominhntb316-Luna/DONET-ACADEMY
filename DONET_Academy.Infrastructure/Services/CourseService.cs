@@ -154,13 +154,15 @@ public sealed class CourseService(
         // Tìm theo tên khóa học hoặc tên môn. Không tìm trong mô tả: "Hóa" sẽ khớp nhầm chữ "Khóa" có ở hầu hết mô tả.
         var tu = tuKhoa?.Trim();
         if (tu is { Length: > Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa];
-        // So sánh không phân biệt hoa/thường trên mọi CSDL: PostgreSQL phân biệt hoa/thường ("toán" ≠ "Toán"),
-        // SQL Server thì không. ToLower() dịch ra LOWER() nên chạy đúng trên SQL Server, PostgreSQL và In-Memory.
+        // Không phân biệt hoa/thường (PostgreSQL phân biệt, SQL Server thì không → ToLower() chạy đúng trên cả hai và In-Memory)
+        // và chỉ khớp từ ĐẦU MỘT TỪ: thêm khoảng trắng phía trước cả tên lẫn từ khóa, coi - ( · / : là ranh giới từ.
+        // Nếu khớp giữa từ thì "hóa" sẽ khớp nhầm chữ "Khóa" có ở đầu nhiều tên khóa học.
         if (!string.IsNullOrEmpty(tu))
         {
-            var tuThuong = tu.ToLowerInvariant();
-            query = query.Where(k => k.TenKhoaHoc.ToLower().Contains(tuThuong)
-                                     || (k.MonHoc != null && k.MonHoc.TenMonHoc.ToLower().Contains(tuThuong)));
+            var tuThuong = " " + tu.ToLowerInvariant();
+            query = query.Where(k =>
+                (" " + k.TenKhoaHoc.ToLower().Replace("-", " ").Replace("(", " ").Replace("·", " ").Replace("/", " ").Replace(":", " ")).Contains(tuThuong)
+                || (k.MonHoc != null && (" " + k.MonHoc.TenMonHoc.ToLower()).Contains(tuThuong)));
         }
 
         // Sắp xếp: mặc định mới nhất; giá tăng/giảm; tên A–Z. Giá trị lạ → mới nhất.

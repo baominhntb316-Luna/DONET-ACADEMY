@@ -37,14 +37,15 @@ public sealed class AiTutorService(
     /// <summary>Cách trình bày riêng của từng môn (dùng cho môn học sinh chọn hoặc môn AI tự nhận ra).</summary>
     internal static string SubjectStyle(string ten)
     {
-        var key = ten.ToLowerInvariant();
+        // So khớp không dấu theo tên môn đầy đủ: "lí" đơn lẻ sẽ khớp nhầm "Địa lí", "hóa" khớp nhầm "Văn hóa".
+        var key = " " + KhongDau(ten) + " ";
         return
-            key.Contains("toán") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
-            key.Contains("lí") || key.Contains("lý") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
-            key.Contains("hóa") || key.Contains("hoá") ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
-            key.Contains("sinh") ? "Giải thích cơ chế theo trình tự ngắn gọn; với bài di truyền thì viết sơ đồ lai, kiểu gen, kiểu hình và tỉ lệ." :
-            key.Contains("văn") ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
-            key.Contains("anh") ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
+            key.Contains(" toan") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
+            key.Contains("vat li") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
+            key.Contains("hoa hoc") || key.Trim() == "hoa" ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
+            key.Contains("sinh hoc") || key.Trim() == "sinh" ? "Giải thích cơ chế theo trình tự ngắn gọn; với bài di truyền thì viết sơ đồ lai, kiểu gen, kiểu hình và tỉ lệ." :
+            key.Contains("ngu van") || key.Trim() == "van" ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
+            key.Contains("tieng anh") || key.Trim() == "anh" ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
             $"Trả lời bám sát kiến thức môn {ten} THPT.";
     }
 
@@ -365,13 +366,11 @@ public sealed class AiTutorService(
                 .Select(m => m.TenMonHoc)
                 .ToListAsync(ct))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        string? monHoc = null;
-        if (!string.IsNullOrWhiteSpace(request.MonHoc))
-        {
-            var ten = request.MonHoc.Trim();
-            monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
-            if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
-        }
+        // Môn không còn trong danh sách (Admin đã ẩn môn; cuộc trò chuyện cũ trên trình duyệt còn lưu tên môn đó;
+        // bài học thuộc khóa của môn đã ẩn mà học sinh đã mua) → bỏ qua môn ưu tiên, AI tự nhận môn — không chặn câu hỏi.
+        var monHoc = string.IsNullOrWhiteSpace(request.MonHoc)
+            ? null
+            : danhSachMon.FirstOrDefault(m => string.Equals(m, request.MonHoc.Trim(), StringComparison.OrdinalIgnoreCase));
         // Hỏi từ trang học ("Hỏi AI về bài này"): kiểm tra quyền xem bài TRƯỚC khi giữ lượt; chưa chọn môn thì lấy môn của bài.
         LessonContext? baiHoc = null;
         if (request.MaBaiHoc is int maBai)

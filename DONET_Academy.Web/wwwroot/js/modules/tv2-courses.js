@@ -16,12 +16,22 @@
         if (msg && !window.confirm(msg)) { e.preventDefault(); return; }
         const btn = form.querySelector('button[type="submit"]');
         if (btn) {
+          if (!btn.dataset.label) btn.dataset.label = btn.textContent;
           btn.disabled = true;
           btn.textContent = 'Đang xử lý...';
         }
       });
     });
   }
+
+  // Bấm Back sau khi mua: trình duyệt khôi phục trang từ bộ nhớ đệm (bfcache) với nút đang khóa "Đang xử lý..." → mở lại nút.
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    document.querySelectorAll('form[data-tv2-purchase] button[type="submit"]').forEach(function (btn) {
+      btn.disabled = false;
+      if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    });
+  });
 
   function initCompleteButton() {
     const btn = document.getElementById('tv2CompleteBtn');

@@ -623,7 +623,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var c = await db.ChuongHocs.FirstOrDefaultAsync(x => x.MaChuongHoc == maChuongHoc, ct);
         if (c == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy chương.", 404);
         if (await db.BaiHocs.AnyAsync(b => b.MaChuongHoc == maChuongHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hoặc chuyển hết bài học trước.", 409);
+            return Tv2ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hết bài học trong chương trước.", 409);
         db.ChuongHocs.Remove(c);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa chương.", 200, ct);
     }

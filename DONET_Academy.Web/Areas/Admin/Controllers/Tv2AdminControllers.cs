@@ -133,7 +133,11 @@ public sealed class CombinationsController(Tv1ApiClient api) : Tv2AdminControlle
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(int id, SaveDefaultCombinationRequest request)
     {
-        await RunAsync(Api.PutAsync<AdminCombinationDto>($"api/admin/academic/combinations/{id}", request), "Đã cập nhật tổ hợp.");
+        var r = await RunAsync(Api.PutAsync<AdminCombinationDto>($"api/admin/academic/combinations/{id}", request), "Đã cập nhật tổ hợp.");
+        // Tổ hợp đang có học sinh chọn: nhắc Admin rằng đổi môn sẽ đổi luôn bộ môn của các học sinh đó.
+        if (r.Success && r.Value is { SoHocSinhChon: > 0 } t)
+            TempData["Success"] = $"Đã cập nhật tổ hợp. Lưu ý: {t.SoHocSinhChon} học sinh đang chọn tổ hợp này — nếu bạn vừa đổi môn, " +
+                                  "bộ môn, gợi ý và bộ lọc khóa học của họ cũng đổi theo.";
         return RedirectToAction(nameof(Index));
     }
 
