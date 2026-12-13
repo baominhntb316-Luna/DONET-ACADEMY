@@ -28,7 +28,7 @@ public sealed class AiTutorService(
         "Bạn là \"Bé Chim Hoàng Anh\", gia sư AI của DONET Academy dành cho học sinh THPT Việt Nam (lớp 10-12). " +
         "Luôn trả lời bằng tiếng Việt, thân thiện, ngắn gọn, đúng chương trình GDPT 2018. " +
         "Với bài tập: hướng dẫn từng bước, giải thích vì sao, nêu công thức sử dụng, rồi mới đưa đáp số. " +
-        "Nếu câu hỏi không liên quan đến học tập, lịch sự từ chối và gợi ý hỏi về bài học. " +
+        "Chỉ hỗ trợ học tập: câu hỏi không liên quan đến học tập (giải trí, game, phim ảnh, mua bán, chuyện riêng...) thì không trả lời nội dung đó. " +
         "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh. " +
         "Có thể dựa vào các tin nhắn trước trong cuộc trò chuyện khi học sinh hỏi tiếp (ví dụ \"giải thích lại bước 2\"). " +
         "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, không dùng tiêu đề #, " +
@@ -60,8 +60,9 @@ public sealed class AiTutorService(
             ? " Học sinh chưa chọn môn."
             : $" Cuộc trò chuyện đang ở môn {monHoc.Trim()} (hoặc học sinh ưu tiên môn này): câu hỏi mơ hồ giữa nhiều môn thì hiểu theo môn {monHoc.Trim()}.";
         return chon +
-               " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn, không từ chối hay bắt đổi môn)." +
-               $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; nếu không thuộc môn nào ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +
+               " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn: không từ chối vì chọn nhầm môn, không bắt đổi môn)." +
+               $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; câu hỏi học tập nhưng không thuộc môn nào trong danh sách thì ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +
+               $" Nếu CHẮC CHẮN câu hỏi không liên quan đến học tập thì chỉ ghi đúng một dòng {TheNgoaiHocTap} và không viết gì thêm; còn phân vân thì coi là câu hỏi học tập." +
                " Với câu hỏi tiếp nối trong cùng cuộc trò chuyện thì giữ môn của câu trước, trừ khi nội dung rõ ràng đã sang môn khác." +
                " Cách trình bày theo môn: " + cachTungMon;
     }
@@ -83,6 +84,20 @@ public sealed class AiTutorService(
         return (traLoi[m.Length..].Trim(), khop);
     }
 
+    /// <summary>Thẻ AI ghi khi câu hỏi không liên quan học tập; server thay bằng câu từ chối cố định và hoàn lượt.</summary>
+    internal const string TheNgoaiHocTap = "[MÔN: Ngoài học tập]";
+
+    internal const string TraLoiNgoaiHocTap =
+        "Mình là gia sư AI nên chỉ hỗ trợ các câu hỏi về học tập thôi nha. " +
+        "Bạn thử hỏi về bài học, bài tập hoặc kiến thức các môn THPT nhé! (Câu hỏi này không bị trừ lượt.)";
+
+    /// <summary>Câu trả lời mở đầu bằng thẻ [MÔN: Ngoài học tập] (chấp nhận viết không dấu, khác hoa/thường).</summary>
+    internal static bool LaNgoaiHocTap(string traLoi)
+    {
+        var m = TheMon.Match(traLoi);
+        return m.Success && KhongDau(m.Groups[1].Value.Trim().Trim('*', '"', '\'', ' ')).StartsWith("ngoai hoc tap", StringComparison.Ordinal);
+    }
+
     private static string KhongDau(string s)
     {
         var d = s.Trim().ToLowerInvariant().Replace('đ', 'd').Normalize(System.Text.NormalizationForm.FormD);
@@ -98,7 +113,7 @@ public sealed class AiTutorService(
         " Học sinh có gửi kèm ảnh: đọc kỹ ảnh, chép lại ngắn gọn đề bài đọc được trước khi hướng dẫn. " +
         "Nếu ảnh là bài làm của học sinh thì chỉ ra chính xác bước sai và cách sửa. " +
         "Nếu ảnh mờ hoặc thiếu phần đề thì nói rõ phần không đọc được và đề nghị chụp lại. " +
-        "Nếu ảnh không liên quan đến học tập thì lịch sự từ chối.";
+        "Nếu ảnh không liên quan đến học tập thì chỉ ghi đúng một dòng " + TheNgoaiHocTap + ".";
 
     private static readonly HashSet<string> MimeAnhHopLe = ["image/jpeg", "image/png", "image/webp"];
 
@@ -328,7 +343,7 @@ public sealed class AiTutorService(
         return $"\n\nNGỮ CẢNH BÀI HỌC: Học sinh đang học bài \"{ctx.Dto.TieuDe}\" thuộc khóa \"{ctx.Dto.TenKhoaHoc}\" (môn {ctx.Dto.MonHoc})." +
                (noiDung.Length > 0 ? $" Tóm tắt nội dung bài: {noiDung}" : string.Empty) +
                " Khi câu hỏi liên quan, hãy giải thích bám sát bài này và dùng đúng thuật ngữ của bài; " +
-               "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi không liên quan bài thì vẫn trả lời bình thường.";
+               "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi học tập không liên quan bài này thì vẫn trả lời bình thường.";
     }
 
     public async Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
@@ -405,6 +420,15 @@ public sealed class AiTutorService(
             return Tv2ServiceResult<AiTutorAnswerDto>.Ok(
                 new AiTutorAnswerDto(FallbackAnswer(), true, Map(state)),
                 "AI tạm thời không khả dụng — câu hỏi này không bị trừ lượt.");
+        }
+
+        // Câu hỏi ngoài học tập: không dùng nội dung AI viết, trả câu từ chối cố định, hoàn lượt, không tính nhiệm vụ.
+        if (LaNgoaiHocTap(traLoi))
+        {
+            await RefundAsync(state);
+            return Tv2ServiceResult<AiTutorAnswerDto>.Ok(
+                new AiTutorAnswerDto(TraLoiNgoaiHocTap, false, Map(state)),
+                "Câu hỏi không liên quan học tập — không bị trừ lượt.");
         }
 
         // Nhiệm vụ "Hỏi AI" (TV3): dùng mã nguồn tăng đơn điệu (Interlocked) để không va chạm SourceId

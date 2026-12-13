@@ -595,37 +595,48 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
     // ───────────────────────── BÀI HỌC ─────────────────────────
 
     /// <summary>
-    /// Chuẩn hóa link video: YouTube watch/youtu.be/shorts → dạng embed để trang học nhúng được.
-    /// Nhận https hoặc video Admin tải lên /uploads/videos/&lt;tên&gt;.mp4|webm. Trả null nếu link không hợp lệ.
+    /// Chuẩn hóa link video. Chỉ nhận 2 loại:
+    /// (1) video Admin tải lên /uploads/videos/&lt;tên&gt;.mp4|webm;
+    /// (2) link YouTube (watch?v=, youtu.be/, shorts/, embed/, live/) có mã video đúng 11 ký tự → đổi về dạng embed.
+    /// Link khác (Vimeo, trang lạ, YouTube sai mã...) trả null → báo lỗi. Chỉ kiểm định dạng, không gọi YouTube kiểm tra video còn tồn tại.
     /// </summary>
     internal static string? NormalizeVideoUrl(string url)
     {
         // Video Admin tải lên (wwwroot/uploads/videos) — cùng quy tắc với Learn.cshtml.
         if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^/uploads/videos/[a-z0-9-]+\.(mp4|webm)$")) return url;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return null;
+        var id = YouTubeVideoId(u);
+        return id == null ? null : $"https://www.youtube.com/embed/{id}";
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MaVideoYouTube = new(@"^[A-Za-z0-9_-]{11}$");
+    private static readonly string[] TienToDuongDanYouTube = ["/embed/", "/shorts/", "/live/", "/v/"];
+
+    /// <summary>Lấy mã video YouTube (11 ký tự) từ link https đã tách; không phải YouTube hoặc mã sai → null.</summary>
+    internal static string? YouTubeVideoId(Uri u)
+    {
         var host = u.Host.ToLowerInvariant();
+        var path = u.AbsolutePath;
         string? id = null;
         if (host is "youtu.be")
-            id = u.AbsolutePath.Trim('/');
-        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com")
+            id = path.Trim('/');
+        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtube-nocookie.com" or "www.youtube-nocookie.com")
         {
-            if (u.AbsolutePath.Equals("/watch", StringComparison.OrdinalIgnoreCase))
+            if (path.TrimEnd('/').Equals("/watch", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var part in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var kv = part.Split('=', 2);
-                    if (kv.Length == 2 && kv[0] == "v") id = Uri.UnescapeDataString(kv[1]);
+                    if (kv.Length == 2 && kv[0] == "v") { id = Uri.UnescapeDataString(kv[1]); break; }
                 }
             }
-            else if (u.AbsolutePath.StartsWith("/shorts/", StringComparison.OrdinalIgnoreCase))
-                id = u.AbsolutePath["/shorts/".Length..].Trim('/');
-            else if (u.AbsolutePath.StartsWith("/embed/", StringComparison.OrdinalIgnoreCase))
-                return url;
+            else
+            {
+                var tienTo = TienToDuongDanYouTube.FirstOrDefault(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+                if (tienTo != null) id = path[tienTo.Length..].Trim('/');
+            }
         }
-        if (id == null) return url;
-        return id.Length is > 0 and <= 20 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
-            ? $"https://www.youtube.com/embed/{id}"
-            : null;
+        return id != null && MaVideoYouTube.IsMatch(id) ? id : null;
     }
 
     private static (List<string> Errors, string? Video) ValidateLesson(SaveLessonRequest r)
@@ -642,7 +653,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             video = NormalizeVideoUrl(raw);
             if (video == null || video.Length > 500)
-                errors.Add("Link video phải là địa chỉ https:// hợp lệ (ví dụ link YouTube, tối đa 500 ký tự) hoặc video đã tải lên dạng /uploads/videos/<tên>.mp4.");
+                errors.Add("Link video chỉ nhận link YouTube (dạng youtube.com/watch?v=…, youtu.be/…, shorts/…, embed/…; mã video 11 ký tự) hoặc video đã tải lên /uploads/videos/<tên>.mp4.");
         }
         return (errors, video);
     }

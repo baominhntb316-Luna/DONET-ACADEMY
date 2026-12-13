@@ -115,6 +115,19 @@ public sealed class CourseService(
         var toHopLoc = maToHop.HasValue ? toHopCuaToi.FirstOrDefault(t => t.MaToHopMon == maToHop.Value) : null;
         var monTrongToHop = toHopLoc?.MonHocs.Select(m => m.MaMonHoc).ToList();
 
+        var subjects = await db.MonHocs.AsNoTracking()
+            .Where(m => m.TrangThai)
+            .OrderBy(m => m.NhomMon).ThenBy(m => m.TenMonHoc)
+            .Select(m => new SubjectDto(m.MaMonHoc, m.TenMonHoc, m.NhomMon, m.IconName))
+            .ToListAsync(ct);
+        var grades = await db.KhoiLops.AsNoTracking()
+            .OrderBy(k => k.ThuTu)
+            .Select(k => new LookupDto(k.MaKhoiLop, k.TenKhoi))
+            .ToListAsync(ct);
+        // Mã môn/khối không có trong danh sách (id lạ, môn đã ẩn) → bỏ qua bộ lọc đó, để kết quả khớp với nút "Tất cả" đang sáng.
+        if (maMonHoc.HasValue && subjects.All(m => m.MaMonHoc != maMonHoc.Value)) maMonHoc = null;
+        if (maKhoiLop.HasValue && grades.All(k => k.Id != maKhoiLop.Value)) maKhoiLop = null;
+
         var myCourseIds = await db.DangKyKhoaHocs.AsNoTracking()
             .Where(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.TrangThai)
             .Select(d => d.MaKhoaHoc)
@@ -137,8 +150,14 @@ public sealed class CourseService(
         // Tìm theo tên khóa học hoặc tên môn. Không tìm trong mô tả: "Hóa" sẽ khớp nhầm chữ "Khóa" có ở hầu hết mô tả.
         var tu = tuKhoa?.Trim();
         if (tu is { Length: > Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa }) tu = tu[..Tv2Rules.DoDaiTuKhoaTimKhoaHocToiDa];
+        // So sánh không phân biệt hoa/thường trên mọi CSDL: PostgreSQL phân biệt hoa/thường ("toán" ≠ "Toán"),
+        // SQL Server thì không. ToLower() dịch ra LOWER() nên chạy đúng trên SQL Server, PostgreSQL và In-Memory.
         if (!string.IsNullOrEmpty(tu))
-            query = query.Where(k => k.TenKhoaHoc.Contains(tu) || (k.MonHoc != null && k.MonHoc.TenMonHoc.Contains(tu)));
+        {
+            var tuThuong = tu.ToLowerInvariant();
+            query = query.Where(k => k.TenKhoaHoc.ToLower().Contains(tuThuong)
+                                     || (k.MonHoc != null && k.MonHoc.TenMonHoc.ToLower().Contains(tuThuong)));
+        }
 
         // Sắp xếp: mặc định mới nhất; giá tăng/giảm; tên A–Z. Giá trị lạ → mới nhất.
         var sx = sapXep is "gia-tang" or "gia-giam" or "ten" ? sapXep : null;
@@ -177,15 +196,6 @@ public sealed class CourseService(
                 r.GiaTien, r.HinhAnh, r.SoChuong, r.SoBai, r.TongPhut, enrolled, pct, favoriteCourseIds.Contains(r.MaKhoaHoc));
         }).ToList();
 
-        var subjects = await db.MonHocs.AsNoTracking()
-            .Where(m => m.TrangThai)
-            .OrderBy(m => m.NhomMon).ThenBy(m => m.TenMonHoc)
-            .Select(m => new SubjectDto(m.MaMonHoc, m.TenMonHoc, m.NhomMon, m.IconName))
-            .ToListAsync(ct);
-        var grades = await db.KhoiLops.AsNoTracking()
-            .OrderBy(k => k.ThuTu)
-            .Select(k => new LookupDto(k.MaKhoiLop, k.TenKhoi))
-            .ToListAsync(ct);
         var myGrade = await db.HoSoHocSinhs.AsNoTracking()
             .Where(h => h.MaHoSoHocSinh == maHoSoHocSinh)
             .Select(h => h.MaKhoiLop)
@@ -235,12 +245,19 @@ public sealed class CourseService(
 
     public async Task<Tv2ServiceResult<CourseFavoriteResultDto>> ToggleFavoriteAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
     {
-        var courseExists = await db.KhoaHocTriThucs.AsNoTracking().AnyAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
-        if (!courseExists)
-            return Tv2ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
-
         var existing = await db.KhoaHocYeuThichs
             .FirstOrDefaultAsync(f => f.MaHoSoHocSinh == maHoSoHocSinh && f.MaKhoaHoc == maKhoaHoc, ct);
+
+        // Chỉ được thêm yêu thích khóa mà học sinh nhìn thấy trong kho (cùng điều kiện với GetCatalogAsync):
+        // khóa đã sở hữu, hoặc đã phát hành và có bài học. Bỏ yêu thích thì luôn cho phép.
+        if (existing == null)
+        {
+            var thayDuoc = await db.KhoaHocTriThucs.AsNoTracking().AnyAsync(k => k.MaKhoaHoc == maKhoaHoc &&
+                (db.DangKyKhoaHocs.Any(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == k.MaKhoaHoc && d.TrangThai)
+                 || (k.DaPhatHanh && k.ChuongHocs.Any(c => c.BaiHocs.Any()))), ct);
+            if (!thayDuoc)
+                return Tv2ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
+        }
 
         bool nowFavorite;
         if (existing != null)
