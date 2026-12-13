@@ -1,4 +1,5 @@
 using DONET_Academy.Core.Contracts;
+using DONET_Academy.Core.Entities;
 using DONET_Academy.Core.Enums;
 using DONET_Academy.Core.Interfaces;
 using DONET_Academy.Infrastructure.Data;
@@ -41,10 +42,10 @@ public sealed class DashboardApiController(
         var quota = await aiTutorService.GetQuotaAsync(student.MaHoSoHocSinh, ct);
         var isPremium = student.MaGoiPremium.HasValue && student.NgayHetHanPremium.HasValue && student.NgayHetHanPremium.Value > DateTime.UtcNow;
 
-        // Khóa học đã đăng ký (hoặc gợi ý top 4 khóa phát hành nếu chưa đăng ký)
+        // Khóa học đã đăng ký (hoặc gợi ý top 4 khóa đang mở bán nếu chưa đăng ký) — cùng luật với kho khóa học TV2.
         var enrolledCourseIds = await db.DangKyKhoaHocs
             .AsNoTracking()
-            .Where(d => d.MaHoSoHocSinh == student.MaHoSoHocSinh)
+            .Where(d => d.MaHoSoHocSinh == student.MaHoSoHocSinh && d.TrangThai)
             .OrderByDescending(d => d.NgayDangKy)
             .Select(d => d.MaKhoaHoc)
             .ToListAsync(ct);
@@ -59,19 +60,38 @@ public sealed class DashboardApiController(
         var coursesQuery = db.KhoaHocTriThucs
             .AsNoTracking()
             .Include(k => k.MonHoc)
-            .Include(k => k.ChuongHocs).ThenInclude(c => c.BaiHocs)
-            .Where(k => k.DaPhatHanh);
+            .Include(k => k.ChuongHocs).ThenInclude(c => c.BaiHocs);
 
-        var rawCourses = enrolledCourseIds.Count > 0
-            ? await coursesQuery.Where(k => enrolledCourseIds.Contains(k.MaKhoaHoc)).Take(4).ToListAsync(ct)
-            : await coursesQuery.OrderBy(k => k.MaKhoaHoc).Take(4).ToListAsync(ct);
+        List<KhoaHocTriThuc> rawCourses;
+        if (enrolledCourseIds.Count > 0)
+        {
+            // Khóa đã mua luôn hiện (kể cả khi Admin ngừng phát hành / ẩn môn — học sinh vẫn học tiếp),
+            // giữ thứ tự 4 khóa mua gần nhất (Where ... Contains không giữ thứ tự của danh sách id).
+            var ganNhat = enrolledCourseIds.Take(4).ToList();
+            rawCourses = (await coursesQuery.Where(k => ganNhat.Contains(k.MaKhoaHoc)).ToListAsync(ct))
+                .OrderBy(k => ganNhat.IndexOf(k.MaKhoaHoc))
+                .ToList();
+        }
+        else
+        {
+            // Gợi ý: chỉ khóa đang mở bán (đã phát hành, môn chưa ẩn, có bài học), ưu tiên đúng khối của học sinh, mới nhất trước.
+            var khoi = student.MaKhoiLop;
+            rawCourses = await coursesQuery
+                .Where(k => k.DaPhatHanh && k.MonHoc != null && k.MonHoc.TrangThai && k.ChuongHocs.Any(c => c.BaiHocs.Any()))
+                .OrderBy(k => k.MaKhoiLop == null || k.MaKhoiLop == khoi ? 0 : 1)
+                .ThenByDescending(k => k.NgayTao)
+                .ThenBy(k => k.MaKhoaHoc)
+                .Take(4)
+                .ToListAsync(ct);
+        }
 
         var courseDtos = rawCourses.Select(k =>
         {
             var lessons = k.ChuongHocs.SelectMany(c => c.BaiHocs).Select(b => b.MaBaiHoc).ToList();
             var total = lessons.Count;
             var done = lessons.Count(id => completedSet.Contains(id));
-            var pct = total > 0 ? (int)Math.Round(done * 100.0 / total) : 0;
+            // Làm tròn giống trang khóa học TV2 (Tv2Shared.Percent): 12,5% → 13%, không phải 12%.
+            var pct = total > 0 ? (int)Math.Round(100.0 * Math.Min(done, total) / total, MidpointRounding.AwayFromZero) : 0;
             return new DashboardCourseSummaryDto(
                 k.MaKhoaHoc,
                 k.TenKhoaHoc,
