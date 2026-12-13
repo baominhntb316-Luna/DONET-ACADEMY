@@ -366,11 +366,19 @@ public sealed class AiTutorService(
                 .Select(m => m.TenMonHoc)
                 .ToListAsync(ct))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        // Môn không còn trong danh sách (Admin đã ẩn môn; cuộc trò chuyện cũ trên trình duyệt còn lưu tên môn đó;
-        // bài học thuộc khóa của môn đã ẩn mà học sinh đã mua) → bỏ qua môn ưu tiên, AI tự nhận môn — không chặn câu hỏi.
-        var monHoc = string.IsNullOrWhiteSpace(request.MonHoc)
-            ? null
-            : danhSachMon.FirstOrDefault(m => string.Equals(m, request.MonHoc.Trim(), StringComparison.OrdinalIgnoreCase));
+        // Môn ưu tiên:
+        //  • đang hoạt động → dùng;
+        //  • có trong hệ thống nhưng Admin đã ẩn (cuộc trò chuyện cũ trên trình duyệt còn lưu tên môn; bài của khóa thuộc
+        //    môn đã ẩn mà học sinh đã mua) → bỏ qua, AI tự nhận môn — không chặn câu hỏi;
+        //  • không hề tồn tại (gõ tay / gọi API sai) → báo lỗi, không giữ lượt.
+        string? monHoc = null;
+        if (!string.IsNullOrWhiteSpace(request.MonHoc))
+        {
+            var ten = request.MonHoc.Trim();
+            monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
+            if (monHoc == null && !await db.MonHocs.AsNoTracking().AnyAsync(m => m.TenMonHoc.ToLower() == ten.ToLower(), ct))
+                return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
+        }
         // Hỏi từ trang học ("Hỏi AI về bài này"): kiểm tra quyền xem bài TRƯỚC khi giữ lượt; chưa chọn môn thì lấy môn của bài.
         LessonContext? baiHoc = null;
         if (request.MaBaiHoc is int maBai)
