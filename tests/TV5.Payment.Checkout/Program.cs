@@ -45,6 +45,9 @@ db.HoSoHocSinhs.Add(hs);
 db.ViTiens.Add(vi);
 db.MonHocs.Add(mon);
 db.KhoiLops.Add(khoi);
+// Khóa chỉ mở bán khi có ít nhất 1 bài học (cùng luật với TV2) → mỗi khóa mẫu có 1 chương, 1 bài.
+foreach (var k in new[] { kh1, kh2, khExpensive })
+    k.ChuongHocs.Add(new ChuongHoc { TenChuong = "Chương 1", ThuTu = 1, BaiHocs = { new BaiHoc { TieuDe = "Bài 1", ThuTu = 1, ThoiLuongPhut = 10 } } });
 db.KhoaHocTriThucs.AddRange(kh1, kh2, khExpensive);
 db.GoiPremiums.Add(pkg);
 await db.SaveChangesAsync();

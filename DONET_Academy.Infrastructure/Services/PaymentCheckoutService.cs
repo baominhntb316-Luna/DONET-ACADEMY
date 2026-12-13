@@ -18,11 +18,40 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 {
     private readonly ApplicationDbContext _db;
     private readonly IConfiguration _config;
+    private readonly INotificationService? _notifications;
 
-    public PaymentCheckoutService(ApplicationDbContext db, IConfiguration config)
+    /// <param name="notifications">Tùy chọn (test khởi tạo trực tiếp không cần): báo "Đăng ký khóa học thành công" như luồng mua bằng ví của TV2.</param>
+    public PaymentCheckoutService(ApplicationDbContext db, IConfiguration config, INotificationService? notifications = null)
     {
         _db = db;
         _config = config;
+        _notifications = notifications;
+    }
+
+    /// <summary>
+    /// Khóa đang mở bán — CÙNG luật với CourseService (TV2): đã phát hành, môn chưa bị Admin ẩn, có ít nhất 1 bài học.
+    /// Kiểm tra cả lúc tạo phiên lẫn lúc xác nhận thanh toán (trong lúc chờ, Admin có thể ngừng phát hành / ẩn môn / xóa bài).
+    /// </summary>
+    private Task<KhoaHocTriThuc?> FindCourseOnSaleAsync(int maKhoaHoc, CancellationToken ct) =>
+        _db.KhoaHocTriThucs.AsNoTracking().FirstOrDefaultAsync(k => k.MaKhoaHoc == maKhoaHoc && k.DaPhatHanh &&
+            k.MonHoc != null && k.MonHoc.TrangThai && k.ChuongHocs.Any(c => c.BaiHocs.Any()), ct);
+
+    private async Task NotifyCourseEnrolledAsync(int maHoSoHocSinh, int? maKhoaHoc, decimal amount, string methodName)
+    {
+        if (_notifications == null || maKhoaHoc == null) return;
+        try
+        {
+            var row = await _db.HoSoHocSinhs.AsNoTracking().Where(h => h.MaHoSoHocSinh == maHoSoHocSinh)
+                .Select(h => new { h.MaNguoiDung, Ten = _db.KhoaHocTriThucs.Where(k => k.MaKhoaHoc == maKhoaHoc).Select(k => k.TenKhoaHoc).FirstOrDefault() })
+                .FirstOrDefaultAsync();
+            if (row == null) return;
+            await _notifications.TaoThongBaoAsync(row.MaNguoiDung, "Đăng ký khóa học thành công",
+                $"Bạn đã mua khóa \"{row.Ten}\" với giá {amount:N0}đ qua {methodName}. Chúc bạn học tốt!");
+        }
+        catch
+        {
+            // Thông báo là phần phụ: lỗi gửi thông báo không làm hỏng giao dịch đã hoàn tất.
+        }
     }
 
     private static SemaphoreSlim GetLock(int maViTien) =>
@@ -141,15 +170,16 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
             if (!itemId.HasValue || itemId <= 0)
                 return (false, "Thiếu mã khóa học cần thanh toán.", 0, "", "", false);
 
-            var course = await _db.KhoaHocTriThucs.AsNoTracking().FirstOrDefaultAsync(k => k.MaKhoaHoc == itemId.Value && k.DaPhatHanh, ct);
+            var course = await FindCourseOnSaleAsync(itemId.Value, ct);
             if (course == null)
-                return (false, "Không tìm thấy khóa học hoặc khóa học đã ngừng phát hành.", 0, "", "", false);
+                return (false, "Không tìm thấy khóa học, khóa học đã ngừng mở bán hoặc chưa có bài học.", 0, "", "", false);
 
             if (course.GiaTien <= 0)
                 return (false, "Khóa học miễn phí, bạn có thể ghi danh trực tiếp không cần thanh toán.", 0, "", "", false);
 
+            // Không lọc TrangThai: unique index (học sinh, khóa) chặn mọi đăng ký thứ hai — giống CourseService.
             bool owned = await _db.DangKyKhoaHocs.AsNoTracking()
-                .AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == course.MaKhoaHoc && d.TrangThai, ct);
+                .AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == course.MaKhoaHoc, ct);
 
             return (true, string.Empty, course.GiaTien, $"Khóa học: {course.TenKhoaHoc}", course.MoTa ?? "Khóa học tri thức DONET Academy", owned);
         }
@@ -191,8 +221,10 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
     {
         if (ex is DbUpdateConcurrencyException) return true;
         var baseEx = ex.GetBaseException();
-        return baseEx is Microsoft.Data.SqlClient.SqlException { Number: 1205 }
-            or Npgsql.PostgresException { SqlState: "40001" or "40P01" };
+        // 1205/40001/40P01: deadlock, xung đột serializable. 2601/2627/23505: trùng unique index — vd. học sinh vừa mua
+        // cùng khóa bằng ví (TV2) ở tab khác → báo tải lại thay vì lỗi 500.
+        return baseEx is Microsoft.Data.SqlClient.SqlException { Number: 1205 or 2601 or 2627 }
+            or Npgsql.PostgresException { SqlState: "40001" or "40P01" or "23505" };
     }
 
     public async Task<CheckoutSummaryDto?> GetCheckoutSummaryAsync(
@@ -402,6 +434,8 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 
                 await _db.SaveChangesAsync(ct);
                 if (tx != null) await tx.CommitAsync(ct);
+                if (request.OrderType == CheckoutOrderTypes.Course)
+                    await NotifyCourseEnrolledAsync(maHoSoHocSinh, request.ItemId, resolved.Amount, PaymentMethods.DisplayName(PaymentMethods.InternalWallet));
 
                 return new CheckoutSessionDto(
                     true,
@@ -598,8 +632,14 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
                     var fulfillError = await FulfillOrderAsync(maHoSoHocSinh, orderType, itemId, gdtt.SoTien, true, relational, ct);
                     if (fulfillError != null)
                     {
-                        if (tx != null) await tx.RollbackAsync(ct);
-                        return new CheckoutResultDto(false, false, false, fulfillError, gdtt.MaGiaoDichNgoai, orderType, itemId, title, method, PaymentMethods.DisplayName(method), gdtt.SoTien, gdtt.TrangThai.ToString(), wallet.SoDuKhaDung, null);
+                        // Không giao được hàng (đã sở hữu khóa, khóa vừa ngừng mở bán...) → hủy giao dịch thay vì để treo
+                        // "Đang xử lý" mãi; FulfillOrderAsync báo lỗi trước khi thay đổi dữ liệu nên chỉ cần đổi trạng thái.
+                        gdtt.TrangThai = TrangThaiGiaoDich.ThatBai;
+                        await _db.SaveChangesAsync(ct);
+                        if (tx != null) await tx.CommitAsync(ct);
+                        return new CheckoutResultDto(false, false, false, fulfillError + " Giao dịch đã được hủy, không ghi nhận thanh toán.",
+                            gdtt.MaGiaoDichNgoai, orderType, itemId, title, method, PaymentMethods.DisplayName(method), gdtt.SoTien,
+                            TrangThaiGiaoDich.ThatBai.ToString(), wallet.SoDuKhaDung, null);
                     }
                     ledgerAmount = -gdtt.SoTien;
                     ledgerType = orderType == CheckoutOrderTypes.Premium
@@ -614,7 +654,11 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
                     SoDuTruoc = before,
                     SoDuSau = wallet.SoDuKhaDung,
                     LoaiGiaoDich = ledgerType,
-                    MoTa = $"Thanh toán {title} qua {PaymentMethods.DisplayName(method)} {keyTag}",
+                    // Mua khóa/Premium qua cổng ngoài không trừ ví: ghi rõ để lịch sử ví không hiểu nhầm là bị trừ số dư
+                    // (vẫn giữ loại ThanhToanKhoaHoc/ThanhToanPremium và số tiền âm để báo cáo doanh thu TV5 tính đúng).
+                    MoTa = orderType == CheckoutOrderTypes.Topup
+                        ? $"Thanh toán {title} qua {PaymentMethods.DisplayName(method)} {keyTag}"
+                        : $"Thanh toán {title} trực tiếp qua {PaymentMethods.DisplayName(method)} (không trừ số dư ví) {keyTag}",
                     NgayTao = DateTime.UtcNow,
                     TrangThai = TrangThaiGiaoDich.ThanhCong
                 };
@@ -622,6 +666,8 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
 
                 await _db.SaveChangesAsync(ct);
                 if (tx != null) await tx.CommitAsync(ct);
+                if (orderType == CheckoutOrderTypes.Course)
+                    await NotifyCourseEnrolledAsync(maHoSoHocSinh, itemId, gdtt.SoTien, PaymentMethods.DisplayName(method));
 
                 return new CheckoutResultDto(
                     true,
@@ -677,8 +723,11 @@ public sealed class PaymentCheckoutService : IPaymentCheckoutService
         if (orderType == CheckoutOrderTypes.Course && itemId.HasValue)
         {
             bool existed = await _db.DangKyKhoaHocs
-                .AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == itemId.Value && d.TrangThai, ct);
+                .AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == itemId.Value, ct);
             if (existed) return "Bạn đã đăng ký khóa học này rồi.";
+            // Kiểm tra lại lúc giao hàng: phiên thanh toán có thể được xác nhận sau khi Admin ngừng phát hành / ẩn môn / xóa bài.
+            if (await FindCourseOnSaleAsync(itemId.Value, ct) == null)
+                return "Khóa học vừa ngừng mở bán hoặc chưa có bài học.";
 
             _db.DangKyKhoaHocs.Add(new DangKyKhoaHoc
             {
