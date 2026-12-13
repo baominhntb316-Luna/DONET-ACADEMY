@@ -83,7 +83,7 @@
                         </form>
                         @if (ch.BaiHocs.Count == 0)
                         {
-                            <form asp-action="DeleteChapter" asp-route-id="@Model.MaKhoaHoc" method="post" onsubmit="return confirm('Xóa chương @ch.TenChuong?');">
+                            <form asp-action="DeleteChapter" asp-route-id="@Model.MaKhoaHoc" method="post" data-confirm="Xóa chương @ch.TenChuong?" onsubmit="return confirm(this.dataset.confirm);">
                                 <input type="hidden" name="chapterId" value="@ch.MaChuongHoc" />
                                 <button class="btn btn-sm btn-outline-danger">Xóa chương</button>
                             </form>
@@ -107,7 +107,7 @@
                                         <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#lesson@(b.MaBaiHoc)">Sửa</button>
                                         @if (b.SoHocSinhDaHoc == 0)
                                         {
-                                            <form asp-action="DeleteLesson" asp-route-id="@Model.MaKhoaHoc" method="post" onsubmit="return confirm('Xóa bài @b.TieuDe?');">
+                                            <form asp-action="DeleteLesson" asp-route-id="@Model.MaKhoaHoc" method="post" data-confirm="Xóa bài @b.TieuDe?" onsubmit="return confirm(this.dataset.confirm);">
                                                 <input type="hidden" name="lessonId" value="@b.MaBaiHoc" />
                                                 <button class="btn btn-sm btn-outline-danger">Xóa</button>
                                             </form>

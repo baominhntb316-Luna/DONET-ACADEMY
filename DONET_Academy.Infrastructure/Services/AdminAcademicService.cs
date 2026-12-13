@@ -162,6 +162,14 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var m = await db.MonHocs.FirstOrDefaultAsync(x => x.MaMonHoc == maMonHoc, ct);
         if (m == null) return Tv2ServiceResult<AdminSubjectDto>.Fail("Không tìm thấy môn học.", 404);
         var errors = await ValidateSubjectAsync(maMonHoc, request, ct);
+        // Đổi khối của môn đã có khóa học thuộc khối khác → khóa bị lệch khối và không sửa được nữa (ValidateCourseAsync).
+        if (request.MaKhoiLop.HasValue && request.MaKhoiLop != m.MaKhoiLop)
+        {
+            var soKhoaLech = await db.KhoaHocTriThucs.CountAsync(k => k.MaMonHoc == maMonHoc &&
+                k.MaKhoiLop != null && k.MaKhoiLop != request.MaKhoiLop, ct);
+            if (soKhoaLech > 0)
+                errors.Add($"Không thể đổi khối: môn đang có {soKhoaLech} khóa học thuộc khối khác. Hãy đổi khối của các khóa đó trước (hoặc chọn \"Mọi khối\").");
+        }
         if (errors.Count > 0) return Invalid<AdminSubjectDto>(errors);
         m.TenMonHoc = request.TenMonHoc!.Trim();
         m.NhomMon = Clean(request.NhomMon);
@@ -183,9 +191,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             var soToHop = await db.ToHop_MonHocs.CountAsync(x => x.MaMonHoc == maMonHoc &&
                 x.ToHopMon!.TrangThai && x.ToHopMon.Loai == LoaiToHop.MacDinh, ct);
-            message = soToHop > 0
-                ? $"Đã ẩn môn học. Lưu ý: {soToHop} tổ hợp mặc định đang chứa môn này — học sinh vẫn thấy tổ hợp, hãy sửa hoặc ẩn tổ hợp nếu cần."
-                : "Đã ẩn môn học (học sinh không thể chọn môn này khi tạo tổ hợp mới).";
+            var soKhoa = await db.KhoaHocTriThucs.CountAsync(k => k.MaMonHoc == maMonHoc && k.DaPhatHanh, ct);
+            message = "Đã ẩn môn học (học sinh không thể chọn môn này khi tạo tổ hợp mới)." +
+                      (soKhoa > 0 ? $" {soKhoa} khóa học của môn cũng ngừng hiện trong kho và ngừng bán; học sinh đã mua vẫn học tiếp." : string.Empty) +
+                      (soToHop > 0 ? $" Lưu ý: {soToHop} tổ hợp mặc định đang chứa môn này — học sinh vẫn thấy tổ hợp, hãy sửa hoặc ẩn tổ hợp nếu cần." : string.Empty);
         }
         return await SaveAsync(() => Task.FromResult(true), message, 200, ct);
     }
@@ -320,10 +329,15 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             return Tv2ServiceResult<AdminCombinationDto>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không sửa.", 403);
         var (errors, monIds) = await ValidateDefaultCombinationAsync(maToHopMon, request, ct);
         if (errors.Count > 0) return Invalid<AdminCombinationDto>(errors);
+        var doiMon = !t.ToHop_MonHocs.Select(x => x.MaMonHoc).OrderBy(x => x).SequenceEqual(monIds.OrderBy(x => x));
+        var soHs = doiMon ? await db.HocSinh_ToHops.CountAsync(x => x.MaToHopMon == maToHopMon, ct) : 0;
         t.TenToHop = request.TenToHop!.Trim();
         t.MoTa = Clean(request.MoTa);
         ReplaceSubjects(t, monIds);
-        return await SaveAsync(() => LoadCombinationAsync(maToHopMon, ct), "Đã cập nhật tổ hợp mặc định.", 200, ct);
+        return await SaveAsync(() => LoadCombinationAsync(maToHopMon, ct),
+            soHs > 0
+                ? $"Đã cập nhật tổ hợp mặc định. Lưu ý: {soHs} học sinh đang chọn tổ hợp này sẽ thấy bộ môn mới (gợi ý và bộ lọc khóa học đổi theo)."
+                : "Đã cập nhật tổ hợp mặc định.", 200, ct);
     }
 
     public async Task<Tv2ServiceResult<bool>> SetDefaultCombinationStatusAsync(int maToHopMon, bool trangThai, CancellationToken ct = default)
@@ -334,6 +348,18 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             return Tv2ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không ẩn/hiện.", 403);
         if (t.TrangThai == trangThai)
             return Tv2ServiceResult<bool>.Ok(true, trangThai ? "Tổ hợp đang hiển thị." : "Tổ hợp đã ẩn từ trước.");
+        if (trangThai)
+        {
+            // Hiện lại: kiểm tra trùng bộ môn như lúc tạo (trong lúc ẩn có thể đã tạo tổ hợp khác cùng 3 môn).
+            var monIds = await db.ToHop_MonHocs.Where(x => x.MaToHopMon == maToHopMon).Select(x => x.MaMonHoc).ToListAsync(ct);
+            var trung = await db.ToHopMons.AsNoTracking()
+                .Where(x => x.MaToHopMon != maToHopMon && x.Loai == LoaiToHop.MacDinh && x.TrangThai &&
+                            x.ToHop_MonHocs.Count == monIds.Count && x.ToHop_MonHocs.All(m => monIds.Contains(m.MaMonHoc)))
+                .Select(x => x.TenToHop)
+                .FirstOrDefaultAsync(ct);
+            if (trung != null)
+                return Tv2ServiceResult<bool>.Fail($"Không thể hiện lại: bộ 3 môn trùng với tổ hợp mặc định \"{trung}\" đang hiển thị.");
+        }
         t.TrangThai = trangThai;
         var message = "Đã hiện lại tổ hợp.";
         if (!trangThai)
@@ -468,6 +494,14 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return errors;
     }
 
+    /// <summary>Để trống khối mà môn thuộc 1 khối cụ thể → lấy khối của môn (tránh khóa Lớp 12 hiện "Mọi khối").</summary>
+    private async Task<SaveCourseRequest> DienKhoiTheoMonAsync(SaveCourseRequest r, CancellationToken ct)
+    {
+        if (r.MaKhoiLop.HasValue) return r;
+        var khoiMon = await db.MonHocs.Where(m => m.MaMonHoc == r.MaMonHoc).Select(m => m.MaKhoiLop).FirstOrDefaultAsync(ct);
+        return khoiMon.HasValue ? r with { MaKhoiLop = khoiMon } : r;
+    }
+
     private static void ApplyCourse(KhoaHocTriThuc k, SaveCourseRequest r)
     {
         k.TenKhoaHoc = r.TenKhoaHoc!.Trim();
@@ -484,6 +518,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
     {
         var errors = await ValidateCourseAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
+        request = await DienKhoiTheoMonAsync(request, ct);
         var k = new KhoaHocTriThuc { DaPhatHanh = false, NgayTao = DateTime.UtcNow };
         ApplyCourse(k, request);
         db.KhoaHocTriThucs.Add(k);
@@ -497,6 +532,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         if (k == null) return Tv2ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
         var errors = await ValidateCourseAsync(maKhoaHoc, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
+        request = await DienKhoiTheoMonAsync(request, ct);
         var doiGia = k.GiaTien != request.GiaTien;
         ApplyCourse(k, request);
         return await SaveAsync(() => LoadCourseAsync(maKhoaHoc, ct),

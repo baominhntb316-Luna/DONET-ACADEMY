@@ -113,8 +113,11 @@
                     {
                         <span class="text-muted">Học phí trọn gói</span>
                         <div class="h2 fw-bold text-dark mt-1 mb-3">@(Model.GiaTien > 0 ? Model.GiaTien.ToString("N0") + " đ" : "Miễn phí")</div>
-                        <form method="post" action="/Student/Courses/Purchase/@Model.MaKhoaHoc" data-tv2-purchase>
+                        <form method="post" action="/Student/Courses/Purchase/@Model.MaKhoaHoc" data-tv2-purchase
+                              data-confirm="@(Model.GiaTien > 0 ? $"Mua khóa «{Model.TenKhoaHoc}» với giá {Model.GiaTien:N0} đ? Số tiền sẽ được trừ ngay từ ví DONET." : null)">
                             @Html.AntiForgeryToken()
+                            @* Giá học sinh đang thấy: Admin đổi giá trong lúc mở trang thì server từ chối, không trừ theo giá mới. *@
+                            <input type="hidden" name="gia" value="@Model.GiaTien.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" />
                             <button type="submit" class="btn-donet w-100 py-2 mb-2">
                                 @(Model.GiaTien > 0 ? "Mua khóa học bằng ví" : "Ghi danh miễn phí")
                             </button>

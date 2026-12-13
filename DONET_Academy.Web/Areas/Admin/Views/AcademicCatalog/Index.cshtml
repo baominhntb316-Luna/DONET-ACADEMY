@@ -45,7 +45,7 @@
                                 <span class="small text-muted">@g.SoMonHoc môn · @g.SoHocSinh học sinh · @g.SoKhoaHoc khóa học</span>
                                 @if (!dangDung)
                                 {
-                                    <form asp-action="DeleteGrade" asp-route-id="@g.MaKhoiLop" method="post" onsubmit="return confirm('Xóa khối @g.TenKhoi?');">
+                                    <form asp-action="DeleteGrade" asp-route-id="@g.MaKhoiLop" method="post" data-confirm="Xóa khối @g.TenKhoi?" onsubmit="return confirm(this.dataset.confirm);">
                                         <button class="btn btn-link btn-sm text-danger p-0">Xóa</button>
                                     </form>
                                 }
@@ -108,7 +108,7 @@
                                             </form>
                                             @if (!dangDung)
                                             {
-                                                <form asp-action="DeleteSubject" asp-route-id="@m.MaMonHoc" method="post" onsubmit="return confirm('Xóa hẳn môn @m.TenMonHoc?');">
+                                                <form asp-action="DeleteSubject" asp-route-id="@m.MaMonHoc" method="post" data-confirm="Xóa hẳn môn @m.TenMonHoc?" onsubmit="return confirm(this.dataset.confirm);">
                                                     <button class="btn btn-sm btn-outline-danger">Xóa</button>
                                                 </form>
                                             }

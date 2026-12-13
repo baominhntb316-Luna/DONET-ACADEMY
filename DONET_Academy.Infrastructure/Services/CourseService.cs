@@ -78,6 +78,9 @@ public sealed class CourseService(
             .Include(k => k.ChuongHocs).ThenInclude(c => c.BaiHocs)
             .FirstOrDefaultAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
 
+    /// <summary>Khóa đang mở bán cho người chưa sở hữu: đã phát hành và môn học chưa bị Admin ẩn.</summary>
+    private static bool DangMoBan(KhoaHocTriThuc course) => course.DaPhatHanh && course.MonHoc?.TrangThai != false;
+
     private static List<ChapterDto> BuildOutline(KhoaHocTriThuc course, bool enrolled, HashSet<int> completed) =>
         course.ChuongHocs
             .OrderBy(c => c.ThuTu).ThenBy(c => c.MaChuongHoc)
@@ -138,9 +141,10 @@ public sealed class CourseService(
             .Select(f => f.MaKhoaHoc)
             .ToListAsync(ct)).ToHashSet();
 
-        // Khóa chưa có bài nào (đang biên soạn) không hiện cho người chưa sở hữu: tránh bán khóa rỗng.
+        // Khóa chưa có bài nào (đang biên soạn) hoặc thuộc môn Admin đã ẩn không hiện cho người chưa sở hữu.
         var query = db.KhoaHocTriThucs.AsNoTracking()
-            .Where(k => myCourseIds.Contains(k.MaKhoaHoc) || (k.DaPhatHanh && k.ChuongHocs.Any(c => c.BaiHocs.Any())));
+            .Where(k => myCourseIds.Contains(k.MaKhoaHoc) ||
+                        (k.DaPhatHanh && k.MonHoc != null && k.MonHoc.TrangThai && k.ChuongHocs.Any(c => c.BaiHocs.Any())));
         if (maMonHoc.HasValue) query = query.Where(k => k.MaMonHoc == maMonHoc.Value);
         if (maKhoiLop.HasValue) query = query.Where(k => k.MaKhoiLop == maKhoiLop.Value || k.MaKhoiLop == null);
         if (chiKhoaCuaToi) query = query.Where(k => myCourseIds.Contains(k.MaKhoaHoc));
@@ -213,7 +217,7 @@ public sealed class CourseService(
         var enrollment = await db.DangKyKhoaHocs.AsNoTracking()
             .FirstOrDefaultAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == maKhoaHoc && d.TrangThai, ct);
         var enrolled = enrollment != null;
-        if (!course.DaPhatHanh && !enrolled)
+        if (!DangMoBan(course) && !enrolled)
             return Tv2ServiceResult<CourseDetailDto>.Fail("Khóa học đã ngừng phát hành.", 404);
 
         var completed = enrolled ? await CompletedLessonIdsAsync(maHoSoHocSinh, maKhoaHoc, ct) : new HashSet<int>();
@@ -254,7 +258,7 @@ public sealed class CourseService(
         {
             var thayDuoc = await db.KhoaHocTriThucs.AsNoTracking().AnyAsync(k => k.MaKhoaHoc == maKhoaHoc &&
                 (db.DangKyKhoaHocs.Any(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == k.MaKhoaHoc && d.TrangThai)
-                 || (k.DaPhatHanh && k.ChuongHocs.Any(c => c.BaiHocs.Any()))), ct);
+                 || (k.DaPhatHanh && k.MonHoc != null && k.MonHoc.TrangThai && k.ChuongHocs.Any(c => c.BaiHocs.Any()))), ct);
             if (!thayDuoc)
                 return Tv2ServiceResult<CourseFavoriteResultDto>.Fail("Không tìm thấy khóa học.", 404);
         }
@@ -295,12 +299,16 @@ public sealed class CourseService(
             nowFavorite ? "Đã lưu khóa học vào danh sách yêu thích." : "Đã bỏ lưu khỏi danh sách yêu thích.");
     }
 
-    public async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, CancellationToken ct = default)
+    public async Task<Tv2ServiceResult<PurchaseCourseResultDto>> PurchaseAsync(int maHoSoHocSinh, int maKhoaHoc, decimal? giaMongDoi = null, CancellationToken ct = default)
     {
         var course = await db.KhoaHocTriThucs.AsNoTracking().FirstOrDefaultAsync(k => k.MaKhoaHoc == maKhoaHoc, ct);
         if (course == null) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Không tìm thấy khóa học.", 404);
-        if (!course.DaPhatHanh) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đã ngừng mở bán.", 400);
+        if (!course.DaPhatHanh || !await db.MonHocs.AnyAsync(m => m.MaMonHoc == course.MaMonHoc && m.TrangThai, ct))
+            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đã ngừng mở bán.", 400);
         if (course.GiaTien < 0) return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Giá khóa học không hợp lệ.", 400);
+        if (giaMongDoi.HasValue && giaMongDoi.Value != course.GiaTien)
+            return Tv2ServiceResult<PurchaseCourseResultDto>.Fail(
+                $"Giá khóa học vừa thay đổi từ {giaMongDoi.Value:N0}đ thành {course.GiaTien:N0}đ. Bạn chưa bị trừ tiền — hãy xem lại giá rồi bấm mua lần nữa.", 409);
         if (!await db.BaiHocs.AnyAsync(b => b.ChuongHoc!.MaKhoaHoc == maKhoaHoc, ct))
             return Tv2ServiceResult<PurchaseCourseResultDto>.Fail("Khóa học đang được biên soạn nội dung, chưa mở bán.", 400);
 
@@ -396,7 +404,7 @@ public sealed class CourseService(
         if (course == null) return Tv2ServiceResult<LessonDto>.Fail("Không tìm thấy khóa học.", 404);
 
         var enrolled = await IsEnrolledAsync(maHoSoHocSinh, course.MaKhoaHoc, ct);
-        if (!course.DaPhatHanh && !enrolled) return Tv2ServiceResult<LessonDto>.Fail("Khóa học đã ngừng phát hành.", 404);
+        if (!DangMoBan(course) && !enrolled) return Tv2ServiceResult<LessonDto>.Fail("Khóa học đã ngừng phát hành.", 404);
 
         var lesson = course.ChuongHocs.SelectMany(c => c.BaiHocs).First(b => b.MaBaiHoc == maBaiHoc);
         if (!enrolled && !lesson.MienPhiXemTruoc)

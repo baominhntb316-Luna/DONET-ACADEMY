@@ -317,12 +317,13 @@ public sealed class AiTutorService(
                 b.ChuongHoc!.MaKhoaHoc,
                 b.ChuongHoc.KhoaHoc!.TenKhoaHoc,
                 b.ChuongHoc.KhoaHoc.DaPhatHanh,
-                MonHoc = b.ChuongHoc.KhoaHoc.MonHoc!.TenMonHoc
+                MonHoc = b.ChuongHoc.KhoaHoc.MonHoc!.TenMonHoc,
+                MonDangMo = b.ChuongHoc.KhoaHoc.MonHoc.TrangThai
             })
             .FirstOrDefaultAsync(ct);
         if (row == null) return (null, "Không tìm thấy bài học.");
         var daMua = await db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == row.MaKhoaHoc && d.TrangThai, ct);
-        if (!daMua && !(row.MienPhiXemTruoc && row.DaPhatHanh))
+        if (!daMua && !(row.MienPhiXemTruoc && row.DaPhatHanh && row.MonDangMo))
             return (null, "Bạn cần đăng ký khóa học để hỏi AI về bài này.");
         return (new LessonContext(new AiLessonContextDto(row.MaBaiHoc, row.TieuDe, row.MaKhoaHoc, row.TenKhoaHoc, row.MonHoc), row.NoiDung), null);
     }

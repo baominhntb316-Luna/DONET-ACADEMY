@@ -10,7 +10,10 @@
 
   function initPurchaseGuard() {
     document.querySelectorAll('form[data-tv2-purchase]').forEach(function (form) {
-      form.addEventListener('submit', function () {
+      form.addEventListener('submit', function (e) {
+        // Khóa có phí: hỏi lại trước khi trừ tiền ví (tránh bấm nhầm).
+        const msg = form.getAttribute('data-confirm');
+        if (msg && !window.confirm(msg)) { e.preventDefault(); return; }
         const btn = form.querySelector('button[type="submit"]');
         if (btn) {
           btn.disabled = true;
