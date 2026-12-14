@@ -236,7 +236,11 @@
       window.setTimeout(function () {
         if (!window.__donetBypassLeaveGuard) sendKeepAlive();
       }, 2500);
-      window.setInterval(sendKeepAlive, 45000);
+      window.setInterval(sendKeepAlive, 15000);
+      window.addEventListener('online', sendKeepAlive);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') sendKeepAlive();
+      });
     }
 
     window.addEventListener('pageshow', function (event) {

@@ -40,6 +40,7 @@ public sealed class TutoringService(
     private const int UnloadConfirmationMinutes = 1;
     private const double UnloadConfirmationSeconds = UnloadConfirmationMinutes * 60.0;
     private const double UnloadGraceSeconds = 6.0;
+    private const double HeartbeatTimeoutSeconds = 75.0;
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> _slotLocks = new();
 
     private static SemaphoreSlim GetSlotLock(int maLichRanh) =>
@@ -1638,9 +1639,9 @@ public sealed class TutoringService(
 
                 if (requiredAt.HasValue && now >= requiredAt.Value)
                 {
-                    if (state.StudentUnloadUtc.HasValue)
+                    if (state.StudentUnloadUtc.HasValue || state.StudentAliveUtc.HasValue)
                     {
-                        state = state with { StudentUnloadUtc = null };
+                        state = state with { StudentUnloadUtc = null, StudentAliveUtc = null };
                         session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
                         await db.SaveChangesAsync(ct);
                     }
@@ -1652,7 +1653,7 @@ public sealed class TutoringService(
 
                 if (!state.StudentLeaveUtc.HasValue)
                 {
-                    state = state with { StudentLeaveUtc = now, StudentUnloadUtc = null };
+                    state = state with { StudentLeaveUtc = now, StudentUnloadUtc = null, StudentAliveUtc = null };
                     session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
                     await db.SaveChangesAsync(ct);
 
@@ -1736,9 +1737,9 @@ public sealed class TutoringService(
 
             if (requiredAt.HasValue && now >= requiredAt.Value)
             {
-                if (state.TeacherUnloadUtc.HasValue)
+                if (state.TeacherUnloadUtc.HasValue || state.TeacherAliveUtc.HasValue)
                 {
-                    state = state with { TeacherUnloadUtc = null };
+                    state = state with { TeacherUnloadUtc = null, TeacherAliveUtc = null };
                     session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
                     await db.SaveChangesAsync(ct);
                 }
@@ -1750,7 +1751,7 @@ public sealed class TutoringService(
 
             if (!state.TeacherLeaveUtc.HasValue)
             {
-                state = state with { TeacherLeaveUtc = now, TeacherUnloadUtc = null };
+                state = state with { TeacherLeaveUtc = now, TeacherUnloadUtc = null, TeacherAliveUtc = null };
                 session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, state);
                 await db.SaveChangesAsync(ct);
 
@@ -2212,6 +2213,43 @@ public sealed class TutoringService(
         var count = 0;
         var handledSessionIds = new HashSet<int>();
 
+        // Pass -1: Phát hiện mất Wi-Fi / rớt mạng đột ngột (quá HeartbeatTimeoutSeconds không có _ALIVE mới) -> chuyển sang _UNLOAD như Đóng tab
+        var staleAliveCandidates = await db.PhienHoc1V1s
+            .AsNoTracking()
+            .Where(p => !p.DaHoanThanhNghiemThu &&
+                        p.DatLich != null &&
+                        (p.DatLich.TrangThai == TrangThaiDatLich.DaDat || p.DatLich.TrangThai == TrangThaiDatLich.DangDienRa) &&
+                        (p.DatLich.YeuCauHuyBuoi == null || p.DatLich.YeuCauHuyBuoi.TrangThai == TrangThaiYeuCauHuy.TuChoi) &&
+                        p.GhiChuBuoiHoc != null &&
+                        p.GhiChuBuoiHoc.Contains("_ALIVE="))
+            .Select(p => new { p.MaPhienHoc, p.MaDatLich })
+            .ToListAsync(ct);
+
+        foreach (var item in staleAliveCandidates)
+        {
+            var gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich);
+            await gate.WaitAsync(ct);
+            try
+            {
+                var session = await LoadSessionForProcessingAsync(item.MaPhienHoc, ct);
+                if (session?.DatLich == null || session.DaHoanThanhNghiemThu) continue;
+                if (session.DatLich.TrangThai != TrangThaiDatLich.DaDat && session.DatLich.TrangThai != TrangThaiDatLich.DangDienRa) continue;
+                if (session.DatLich.YeuCauHuyBuoi != null && session.DatLich.YeuCauHuyBuoi.TrangThai != TrangThaiYeuCauHuy.TuChoi) continue;
+
+                if (await PromoteStaleHeartbeatsForSessionAsync(session, DateTime.UtcNow, ct))
+                    count++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Lỗi kiểm tra heartbeat mất kết nối cho phiên học #{SessionId}", item.MaPhienHoc);
+                db.ChangeTracker.Clear();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
         // Pass 0: Đóng web quá 1 phút -> đánh dấu vắng mặt (_ABSENT=1) và kích hoạt bộ đếm Tạm rời phòng 10 phút (không phạt nếu đóng tab sau ThoiGianKetThuc / >= 96%; hủy điểm danh nếu rời phòng chờ < startUtc)
         var pendingUnloadSessions = await db.PhienHoc1V1s
             .AsNoTracking()
@@ -2480,6 +2518,118 @@ public sealed class TutoringService(
         return count;
     }
 
+    private async Task<bool> PromoteStaleHeartbeatsForSessionAsync(PhienHoc1V1 session, DateTime now, CancellationToken ct)
+    {
+        if (session.DatLich == null || session.DaHoanThanhNghiemThu) return false;
+
+        var state = ParseSystemState(session.GhiChuBuoiHoc);
+        var slot = session.DatLich.LichRanhGiaoVien;
+        var startUtc = slot != null ? AsUtc(slot.ThoiGianBatDau) : (DateTime?)null;
+        var endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;
+        var requiredAt = (startUtc.HasValue && endUtc.HasValue)
+            ? GetRequiredCompletionUtc(startUtc.Value, endUtc.Value)
+            : (DateTime?)null;
+
+        var hsAlive = AsUtc(state.StudentAliveUtc);
+        var gvAlive = AsUtc(state.TeacherAliveUtc);
+
+        bool hsStale = session.GioVaoHocSinh.HasValue
+            && !state.StudentLeaveUtc.HasValue
+            && !state.StudentUnloadUtc.HasValue
+            && !state.StudentAbsent
+            && hsAlive.HasValue
+            && (now - hsAlive.Value).TotalSeconds >= HeartbeatTimeoutSeconds;
+
+        bool gvStale = session.GioVaoGiaoVien.HasValue
+            && !state.TeacherLeaveUtc.HasValue
+            && !state.TeacherUnloadUtc.HasValue
+            && !state.TeacherAbsent
+            && gvAlive.HasValue
+            && (now - gvAlive.Value).TotalSeconds >= HeartbeatTimeoutSeconds;
+
+        if (!hsStale && !gvStale)
+            return false;
+
+        bool IsExemptByTime(DateTime aliveUtc)
+        {
+            var disconnectApprox = aliveUtc.AddSeconds(HeartbeatTimeoutSeconds);
+            return (endUtc.HasValue && disconnectApprox >= endUtc.Value)
+                || (requiredAt.HasValue && disconnectApprox >= requiredAt.Value);
+        }
+
+        DateTime ComputeUnloadStamp(DateTime aliveUtc)
+        {
+            var disconnectApprox = aliveUtc.AddSeconds(HeartbeatTimeoutSeconds);
+            var stamp = now.AddSeconds(-UnloadGraceSeconds);
+            if (startUtc.HasValue && disconnectApprox < startUtc.Value && stamp >= startUtc.Value)
+                stamp = startUtc.Value.AddSeconds(-1);
+            return stamp;
+        }
+
+        var updated = state;
+        bool hsPromotedToUnload = false;
+        bool gvPromotedToUnload = false;
+
+        if (hsStale)
+        {
+            if (IsExemptByTime(hsAlive!.Value))
+            {
+                updated = updated with { StudentAliveUtc = null };
+            }
+            else
+            {
+                updated = updated with
+                {
+                    StudentAliveUtc = null,
+                    StudentUnloadUtc = ComputeUnloadStamp(hsAlive.Value)
+                };
+                hsPromotedToUnload = true;
+            }
+        }
+
+        if (gvStale)
+        {
+            if (IsExemptByTime(gvAlive!.Value))
+            {
+                updated = updated with { TeacherAliveUtc = null };
+            }
+            else
+            {
+                updated = updated with
+                {
+                    TeacherAliveUtc = null,
+                    TeacherUnloadUtc = ComputeUnloadStamp(gvAlive.Value)
+                };
+                gvPromotedToUnload = true;
+            }
+        }
+
+        if (Equals(updated, state))
+            return false;
+
+        session.GhiChuBuoiHoc = WithSystemState(session.GhiChuBuoiHoc, updated);
+        await db.SaveChangesAsync(ct);
+
+        var studentUserId = session.DatLich.HoSoHocSinh?.MaNguoiDung ?? 0;
+        var teacherUserId = session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung ?? 0;
+
+        if (hsPromotedToUnload && teacherUserId > 0)
+        {
+            await SafeNotifyAsync(teacherUserId,
+                "Học sinh tạm mất kết nối mạng",
+                $"Học sinh {session.DatLich.HoSoHocSinh?.NguoiDung?.HoTen} bị gián đoạn kết nối mạng tại phòng #{session.MaPhong}; hệ thống đang chờ tối đa {UnloadConfirmationMinutes} phút xác nhận trước khi tính tạm rời phòng.");
+        }
+
+        if (gvPromotedToUnload && studentUserId > 0)
+        {
+            await SafeNotifyAsync(studentUserId,
+                "Giáo viên tạm mất kết nối mạng",
+                $"Giáo viên {session.DatLich.LichRanhGiaoVien?.HoSoGiaoVien?.NguoiDung?.HoTen} bị gián đoạn kết nối mạng tại phòng #{session.MaPhong}; hệ thống đang chờ tối đa {UnloadConfirmationMinutes} phút xác nhận trước khi tính tạm rời phòng.");
+        }
+
+        return true;
+    }
+
     private async Task<bool> TryPromoteExpiredUnloadAsync(PhienHoc1V1 session, DateTime now, CancellationToken ct)
     {
         if (session.DatLich == null || session.DaHoanThanhNghiemThu) return false;
@@ -2526,7 +2676,7 @@ public sealed class TutoringService(
         var updated = state;
         if (clearStudentUnloadAfterEndOrRequired)
         {
-            updated = updated with { StudentUnloadUtc = null };
+            updated = updated with { StudentUnloadUtc = null, StudentAliveUtc = null };
         }
         else if (resetStudentWaiting)
         {
@@ -2546,6 +2696,7 @@ public sealed class TutoringService(
             updated = updated with
             {
                 StudentUnloadUtc = null,
+                StudentAliveUtc = null,
                 StudentAbsent = true,
                 StudentLeaveUtc = updated.StudentLeaveUtc ?? promotedHsLeave
             };
@@ -2553,7 +2704,7 @@ public sealed class TutoringService(
 
         if (clearTeacherUnloadAfterEndOrRequired)
         {
-            updated = updated with { TeacherUnloadUtc = null };
+            updated = updated with { TeacherUnloadUtc = null, TeacherAliveUtc = null };
         }
         else if (resetTeacherWaiting)
         {
@@ -2573,6 +2724,7 @@ public sealed class TutoringService(
             updated = updated with
             {
                 TeacherUnloadUtc = null,
+                TeacherAliveUtc = null,
                 TeacherAbsent = true,
                 TeacherLeaveUtc = updated.TeacherLeaveUtc ?? promotedGvLeave
             };

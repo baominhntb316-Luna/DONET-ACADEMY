@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 var runner = new Tv4RuleSuiteRunner();
 await runner.RunAllAsync();
-Console.WriteLine("ALL 14 TV4 TUTORING RULE CASES PASSED");
+Console.WriteLine("ALL 15 TV4 TUTORING RULE CASES PASSED");
 
 internal sealed class Tv4RuleSuiteRunner
 {
@@ -39,6 +39,7 @@ internal sealed class Tv4RuleSuiteRunner
         await Case12_Symmetric96PercentExemptionAndReadOnlyClosedViewAsync();
         await Case13_DynamicCancelPolicyEarlyLateTeacherAndRejectMidSessionAsync();
         await Case14_ReviewUpdatesAverageAndCommunityModerationRulesAsync();
+        await Case15_WifiLossHeartbeatStalePromotesLikeTabCloseAsync();
     }
 
     // ------------------------------------------------------------------------
@@ -520,6 +521,68 @@ internal sealed class Tv4RuleSuiteRunner
         Check((await h.GetBalanceAsync(h.StudentUserId)).KhaDung == hsBeforeBan.KhaDung + 200000m, "Ban refunds 100% future escrow to student");
 
         Console.WriteLine("PASS Case 14: Review average & community moderation rules verified");
+    }
+
+    // ------------------------------------------------------------------------
+    // Case 15: Mất Wi-Fi / mất nhịp KeepAlive (>= 75s) -> tự chuyển _UNLOAD như Đóng tab & miễn phạt >= 96%
+    // ------------------------------------------------------------------------
+    private async Task Case15_WifiLossHeartbeatStalePromotesLikeTabCloseAsync()
+    {
+        await using var h = await Tv4Harness.CreateAsync();
+
+        // 1) Trong giờ học (< 96%): HS mất Wi-Fi (HS_ALIVE cũ 80s >= 75s) -> chuyển _UNLOAD & hiện TamMatKetNoi ngay
+        var start = DateTime.UtcNow.AddMinutes(-20);
+        var bWifi = await h.SeedBookedSessionAsync(start, start.AddMinutes(90), 200000m);
+        bWifi.Session.GioVaoHocSinh = start;
+        bWifi.Session.GioVaoGiaoVien = start;
+        bWifi.Session.TrangThai = TrangThaiPhienHoc.DangDienRa;
+        bWifi.Booking.TrangThai = TrangThaiDatLich.DangDienRa;
+        bWifi.Slot.TrangThai = TrangThaiLichRanh.DangHoc;
+        bWifi.Session.GhiChuBuoiHoc = $"[SYS:HS_ALIVE={Stamp(DateTime.UtcNow.AddSeconds(-80))}] [SYS:GV_ALIVE={Stamp(DateTime.UtcNow.AddSeconds(-10))}] [SYS:STARTED_OK=1]";
+        await h.Db.SaveChangesAsync();
+
+        await h.Tutoring.AutoCompleteOverdueSessionsAsync();
+
+        var afterDetect = await h.Db.PhienHoc1V1s.AsNoTracking().FirstAsync(x => x.MaPhienHoc == bWifi.Session.MaPhienHoc);
+        Check((afterDetect.GhiChuBuoiHoc?.Contains("HS_UNLOAD=") ?? false) && !(afterDetect.GhiChuBuoiHoc?.Contains("HS_ALIVE=") ?? false),
+            "Stale HS_ALIVE >= 75s promotes to HS_UNLOAD like tab close");
+
+        var dtoDisconnected = await h.Tutoring.GetSessionByIdAsync(h.TeacherUserId, Tv1Roles.Teacher, bWifi.Session.MaPhienHoc);
+        Check(dtoDisconnected.Success && dtoDisconnected.Data!.HocSinhTamMatKetNoi && !dtoDisconnected.Data.HocSinhDaRoiPhong,
+            "Partner sees HocSinhTamMatKetNoi=true immediately before 1m expires");
+
+        // 2) Nếu có Wi-Fi trở lại trước 1 phút -> KeepAliveSessionAsync tự phục hồi sạch _UNLOAD
+        var recover = await h.Tutoring.KeepAliveSessionAsync(h.StudentUserId, Tv1Roles.Student, bWifi.Session.MaPhienHoc);
+        Check(recover.Success && !recover.Data!.HocSinhTamMatKetNoi && (recover.Data.GhiChuBuoiHoc == null || !recover.Data.GhiChuBuoiHoc.Contains("HS_UNLOAD")),
+            "KeepAlive within 1m recovery window clears HS_UNLOAD cleanly");
+
+        // 3) Nếu mất Wi-Fi quá 1 phút sau khi đã gắn _UNLOAD -> Pass 0 chuyển thành _ABSENT + _ROI 10 phút
+        var tracked = await h.Db.PhienHoc1V1s.FirstAsync(x => x.MaPhienHoc == bWifi.Session.MaPhienHoc);
+        tracked.GhiChuBuoiHoc = $"[SYS:HS_UNLOAD={Stamp(DateTime.UtcNow.AddSeconds(-65))}] [SYS:GV_ALIVE={Stamp(DateTime.UtcNow.AddSeconds(-10))}] [SYS:STARTED_OK=1]";
+        await h.Db.SaveChangesAsync();
+        await h.Tutoring.AutoCompleteOverdueSessionsAsync();
+
+        var afterOneMin = await h.Tutoring.GetSessionByIdAsync(h.TeacherUserId, Tv1Roles.Teacher, bWifi.Session.MaPhienHoc);
+        Check(afterOneMin.Success && afterOneMin.Data!.HocSinhDaRoiPhong,
+            "Unrecovered Wi-Fi drop after 1m confirmation enters 10m leave countdown");
+
+        // 4) Đã đạt >= 96% thời lượng (GV_ALIVE ở +96.5p trên ca 100p, cũ 90s) -> chỉ xóa _ALIVE, miễn phạt
+        var start96 = DateTime.UtcNow.AddMinutes(-99);
+        var b96 = await h.SeedBookedSessionAsync(start96, start96.AddMinutes(100), 200000m);
+        b96.Session.GioVaoHocSinh = start96;
+        b96.Session.GioVaoGiaoVien = start96;
+        b96.Session.TrangThai = TrangThaiPhienHoc.DangDienRa;
+        b96.Booking.TrangThai = TrangThaiDatLich.DangDienRa;
+        b96.Slot.TrangThai = TrangThaiLichRanh.DangHoc;
+        b96.Session.GhiChuBuoiHoc = $"[SYS:GV_ALIVE={Stamp(start96.AddMinutes(96).AddSeconds(30))}] [SYS:STARTED_OK=1]";
+        await h.Db.SaveChangesAsync();
+
+        await h.Tutoring.AutoCompleteOverdueSessionsAsync();
+        var s96After = await h.Db.PhienHoc1V1s.AsNoTracking().FirstAsync(x => x.MaPhienHoc == b96.Session.MaPhienHoc);
+        Check(!(s96After.GhiChuBuoiHoc?.Contains("GV_ALIVE=") ?? false) && !(s96After.GhiChuBuoiHoc?.Contains("GV_UNLOAD=") ?? false),
+            "Heartbeat stale after >= 96% threshold must clear _ALIVE without penalty");
+
+        Console.WriteLine("PASS Case 15: Wi-Fi loss heartbeat timeout, 1m recovery & >= 96% exemption verified");
     }
 
     // ------------------------------------------------------------------------
