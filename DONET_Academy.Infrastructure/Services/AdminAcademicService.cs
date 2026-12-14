@@ -64,9 +64,13 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var ten = r.TenKhoi?.Trim() ?? string.Empty;
         if (ten.Length is < 1 or > 50) errors.Add("Tên khối lớp phải từ 1 đến 50 ký tự.");
         if (r.ThuTu is < 0 or > 1000) errors.Add("Thứ tự phải từ 0 đến 1000.");
-        if (ten.Length is >= 1 and <= 50 &&
-            await db.KhoiLops.AnyAsync(k => k.MaKhoiLop != id && k.TenKhoi.ToLower() == ten.ToLower(), ct))
-            errors.Add($"Khối lớp \"{ten}\" đã tồn tại.");
+        if (ten.Length is >= 1 and <= 50)
+        {
+            // Báo đúng tên đang có (gõ "lớp 12" thì báo "Lớp 12" đã tồn tại, không lặp lại chữ người dùng gõ).
+            var trungKhoi = await db.KhoiLops.Where(k => k.MaKhoiLop != id && k.TenKhoi.ToLower() == ten.ToLower())
+                .Select(k => k.TenKhoi).FirstOrDefaultAsync(ct);
+            if (trungKhoi != null) errors.Add($"Khối lớp \"{trungKhoi}\" đã tồn tại.");
+        }
         return errors;
     }
 
@@ -134,9 +138,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         if ((Clean(r.IconName)?.Length ?? 0) > 100) errors.Add("Tên icon tối đa 100 ký tự.");
         if (r.MaKhoiLop.HasValue && !await db.KhoiLops.AnyAsync(k => k.MaKhoiLop == r.MaKhoiLop, ct))
             errors.Add("Khối lớp không tồn tại.");
-        if (ten.Length is >= 2 and <= 100 &&
-            await db.MonHocs.AnyAsync(m => m.MaMonHoc != id && m.MaKhoiLop == r.MaKhoiLop && m.TenMonHoc.ToLower() == ten.ToLower(), ct))
-            errors.Add($"Môn \"{ten}\" đã tồn tại trong khối này.");
+        if (ten.Length is >= 2 and <= 100)
+        {
+            var trungMon = await db.MonHocs.Where(m => m.MaMonHoc != id && m.MaKhoiLop == r.MaKhoiLop && m.TenMonHoc.ToLower() == ten.ToLower())
+                .Select(m => m.TenMonHoc).FirstOrDefaultAsync(ct);
+            if (trungMon != null) errors.Add($"Môn \"{trungMon}\" đã tồn tại trong khối này.");
+        }
         return errors;
     }
 
@@ -162,6 +169,14 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var m = await db.MonHocs.FirstOrDefaultAsync(x => x.MaMonHoc == maMonHoc, ct);
         if (m == null) return Tv2ServiceResult<AdminSubjectDto>.Fail("Không tìm thấy môn học.", 404);
         var errors = await ValidateSubjectAsync(maMonHoc, request, ct);
+        // Đổi khối của môn đã có khóa học thuộc khối khác → khóa bị lệch khối và không sửa được nữa (ValidateCourseAsync).
+        if (request.MaKhoiLop.HasValue && request.MaKhoiLop != m.MaKhoiLop)
+        {
+            var soKhoaLech = await db.KhoaHocTriThucs.CountAsync(k => k.MaMonHoc == maMonHoc &&
+                k.MaKhoiLop != null && k.MaKhoiLop != request.MaKhoiLop, ct);
+            if (soKhoaLech > 0)
+                errors.Add($"Không thể đổi khối: môn đang có {soKhoaLech} khóa học thuộc khối khác. Hãy đổi khối của các khóa đó trước (hoặc chọn \"Mọi khối\").");
+        }
         if (errors.Count > 0) return Invalid<AdminSubjectDto>(errors);
         m.TenMonHoc = request.TenMonHoc!.Trim();
         m.NhomMon = Clean(request.NhomMon);
@@ -183,9 +198,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             var soToHop = await db.ToHop_MonHocs.CountAsync(x => x.MaMonHoc == maMonHoc &&
                 x.ToHopMon!.TrangThai && x.ToHopMon.Loai == LoaiToHop.MacDinh, ct);
-            message = soToHop > 0
-                ? $"Đã ẩn môn học. Lưu ý: {soToHop} tổ hợp mặc định đang chứa môn này — học sinh vẫn thấy tổ hợp, hãy sửa hoặc ẩn tổ hợp nếu cần."
-                : "Đã ẩn môn học (học sinh không thể chọn môn này khi tạo tổ hợp mới).";
+            var soKhoa = await db.KhoaHocTriThucs.CountAsync(k => k.MaMonHoc == maMonHoc && k.DaPhatHanh, ct);
+            message = "Đã ẩn môn học (học sinh không thể chọn môn này khi tạo tổ hợp mới)." +
+                      (soKhoa > 0 ? $" {soKhoa} khóa học của môn cũng ngừng hiện trong kho và ngừng bán; học sinh đã mua vẫn học tiếp." : string.Empty) +
+                      (soToHop > 0 ? $" Lưu ý: {soToHop} tổ hợp mặc định đang chứa môn này — học sinh vẫn thấy tổ hợp, hãy sửa hoặc ẩn tổ hợp nếu cần." : string.Empty);
         }
         return await SaveAsync(() => Task.FromResult(true), message, 200, ct);
     }
@@ -266,9 +282,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             if (hopLe != monIds.Count) errors.Add("Có môn học không tồn tại hoặc đã bị ẩn.");
         }
 
-        if (ten.Length is >= 2 and <= 50 &&
-            await db.ToHopMons.AnyAsync(t => t.MaToHopMon != id && t.Loai == LoaiToHop.MacDinh && t.TenToHop.ToLower() == ten.ToLower(), ct))
-            errors.Add($"Tổ hợp mặc định \"{ten}\" đã tồn tại.");
+        if (ten.Length is >= 2 and <= 50)
+        {
+            var trungTen = await db.ToHopMons.Where(t => t.MaToHopMon != id && t.Loai == LoaiToHop.MacDinh && t.TenToHop.ToLower() == ten.ToLower())
+                .Select(t => t.TenToHop).FirstOrDefaultAsync(ct);
+            if (trungTen != null) errors.Add($"Tổ hợp mặc định \"{trungTen}\" đã tồn tại.");
+        }
         if (errors.Count == 0)
         {
             // Hai tổ hợp mặc định không được trùng bộ môn (không phân biệt thứ tự).
@@ -320,10 +339,15 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             return Tv2ServiceResult<AdminCombinationDto>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không sửa.", 403);
         var (errors, monIds) = await ValidateDefaultCombinationAsync(maToHopMon, request, ct);
         if (errors.Count > 0) return Invalid<AdminCombinationDto>(errors);
+        var doiMon = !t.ToHop_MonHocs.Select(x => x.MaMonHoc).OrderBy(x => x).SequenceEqual(monIds.OrderBy(x => x));
+        var soHs = doiMon ? await db.HocSinh_ToHops.CountAsync(x => x.MaToHopMon == maToHopMon, ct) : 0;
         t.TenToHop = request.TenToHop!.Trim();
         t.MoTa = Clean(request.MoTa);
         ReplaceSubjects(t, monIds);
-        return await SaveAsync(() => LoadCombinationAsync(maToHopMon, ct), "Đã cập nhật tổ hợp mặc định.", 200, ct);
+        return await SaveAsync(() => LoadCombinationAsync(maToHopMon, ct),
+            soHs > 0
+                ? $"Đã cập nhật tổ hợp mặc định. Lưu ý: {soHs} học sinh đang chọn tổ hợp này sẽ thấy bộ môn mới (gợi ý và bộ lọc khóa học đổi theo)."
+                : "Đã cập nhật tổ hợp mặc định.", 200, ct);
     }
 
     public async Task<Tv2ServiceResult<bool>> SetDefaultCombinationStatusAsync(int maToHopMon, bool trangThai, CancellationToken ct = default)
@@ -334,6 +358,18 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
             return Tv2ServiceResult<bool>.Fail("Tổ hợp do học sinh tự tạo — Admin chỉ được xem, không ẩn/hiện.", 403);
         if (t.TrangThai == trangThai)
             return Tv2ServiceResult<bool>.Ok(true, trangThai ? "Tổ hợp đang hiển thị." : "Tổ hợp đã ẩn từ trước.");
+        if (trangThai)
+        {
+            // Hiện lại: kiểm tra trùng bộ môn như lúc tạo (trong lúc ẩn có thể đã tạo tổ hợp khác cùng 3 môn).
+            var monIds = await db.ToHop_MonHocs.Where(x => x.MaToHopMon == maToHopMon).Select(x => x.MaMonHoc).ToListAsync(ct);
+            var trung = await db.ToHopMons.AsNoTracking()
+                .Where(x => x.MaToHopMon != maToHopMon && x.Loai == LoaiToHop.MacDinh && x.TrangThai &&
+                            x.ToHop_MonHocs.Count == monIds.Count && x.ToHop_MonHocs.All(m => monIds.Contains(m.MaMonHoc)))
+                .Select(x => x.TenToHop)
+                .FirstOrDefaultAsync(ct);
+            if (trung != null)
+                return Tv2ServiceResult<bool>.Fail($"Không thể hiện lại: bộ 3 môn trùng với tổ hợp mặc định \"{trung}\" đang hiển thị.");
+        }
         t.TrangThai = trangThai;
         var message = "Đã hiện lại tổ hợp.";
         if (!trangThai)
@@ -468,6 +504,14 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         return errors;
     }
 
+    /// <summary>Để trống khối mà môn thuộc 1 khối cụ thể → lấy khối của môn (tránh khóa Lớp 12 hiện "Mọi khối").</summary>
+    private async Task<SaveCourseRequest> DienKhoiTheoMonAsync(SaveCourseRequest r, CancellationToken ct)
+    {
+        if (r.MaKhoiLop.HasValue) return r;
+        var khoiMon = await db.MonHocs.Where(m => m.MaMonHoc == r.MaMonHoc).Select(m => m.MaKhoiLop).FirstOrDefaultAsync(ct);
+        return khoiMon.HasValue ? r with { MaKhoiLop = khoiMon } : r;
+    }
+
     private static void ApplyCourse(KhoaHocTriThuc k, SaveCourseRequest r)
     {
         k.TenKhoaHoc = r.TenKhoaHoc!.Trim();
@@ -484,6 +528,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
     {
         var errors = await ValidateCourseAsync(null, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
+        request = await DienKhoiTheoMonAsync(request, ct);
         var k = new KhoaHocTriThuc { DaPhatHanh = false, NgayTao = DateTime.UtcNow };
         ApplyCourse(k, request);
         db.KhoaHocTriThucs.Add(k);
@@ -497,6 +542,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         if (k == null) return Tv2ServiceResult<AdminCourseDetailDto>.Fail("Không tìm thấy khóa học.", 404);
         var errors = await ValidateCourseAsync(maKhoaHoc, request, ct);
         if (errors.Count > 0) return Invalid<AdminCourseDetailDto>(errors);
+        request = await DienKhoiTheoMonAsync(request, ct);
         var doiGia = k.GiaTien != request.GiaTien;
         ApplyCourse(k, request);
         return await SaveAsync(() => LoadCourseAsync(maKhoaHoc, ct),
@@ -566,6 +612,10 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var errors = ValidateChapter(request);
         if (errors.Count > 0) return Invalid<AdminChapterDto>(errors);
         var thuTu = request.ThuTu ?? ((await db.ChuongHocs.Where(c => c.MaKhoaHoc == maKhoaHoc).MaxAsync(c => (int?)c.ThuTu, ct) ?? 0) + 1);
+        // Chèn vào vị trí đã có chương: dời các chương từ vị trí đó trở đi xuống 1 (không để 2 chương cùng số thứ tự).
+        if (request.ThuTu.HasValue)
+            foreach (var sau in await db.ChuongHocs.Where(x => x.MaKhoaHoc == maKhoaHoc && x.ThuTu >= thuTu).ToListAsync(ct))
+                sau.ThuTu = Math.Min(sau.ThuTu + 1, 999);
         var c = new ChuongHoc { MaKhoaHoc = maKhoaHoc, TenChuong = request.TenChuong!.Trim(), ThuTu = thuTu };
         db.ChuongHocs.Add(c);
         return await SaveAsync(() => LoadChapterAsync(c.MaChuongHoc, ct), "Đã thêm chương.", 201, ct);
@@ -578,7 +628,13 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var errors = ValidateChapter(request);
         if (errors.Count > 0) return Invalid<AdminChapterDto>(errors);
         c.TenChuong = request.TenChuong!.Trim();
-        if (request.ThuTu.HasValue) c.ThuTu = request.ThuTu.Value;
+        if (request.ThuTu.HasValue && request.ThuTu.Value != c.ThuTu)
+        {
+            // Đổi sang số thứ tự của chương khác trong cùng khóa → hai chương đổi chỗ cho nhau.
+            var choCu = await db.ChuongHocs.FirstOrDefaultAsync(x => x.MaKhoaHoc == c.MaKhoaHoc && x.MaChuongHoc != c.MaChuongHoc && x.ThuTu == request.ThuTu.Value, ct);
+            if (choCu != null) choCu.ThuTu = c.ThuTu;
+            c.ThuTu = request.ThuTu.Value;
+        }
         return await SaveAsync(() => LoadChapterAsync(maChuongHoc, ct), "Đã cập nhật chương.", 200, ct);
     }
 
@@ -587,7 +643,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var c = await db.ChuongHocs.FirstOrDefaultAsync(x => x.MaChuongHoc == maChuongHoc, ct);
         if (c == null) return Tv2ServiceResult<bool>.Fail("Không tìm thấy chương.", 404);
         if (await db.BaiHocs.AnyAsync(b => b.MaChuongHoc == maChuongHoc, ct))
-            return Tv2ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hoặc chuyển hết bài học trước.", 409);
+            return Tv2ServiceResult<bool>.Fail("Chương còn bài học — hãy xóa hết bài học trong chương trước.", 409);
         db.ChuongHocs.Remove(c);
         return await SaveAsync(() => Task.FromResult(true), "Đã xóa chương.", 200, ct);
     }
@@ -595,37 +651,48 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
     // ───────────────────────── BÀI HỌC ─────────────────────────
 
     /// <summary>
-    /// Chuẩn hóa link video: YouTube watch/youtu.be/shorts → dạng embed để trang học nhúng được.
-    /// Nhận https hoặc video Admin tải lên /uploads/videos/&lt;tên&gt;.mp4|webm. Trả null nếu link không hợp lệ.
+    /// Chuẩn hóa link video. Chỉ nhận 2 loại:
+    /// (1) video Admin tải lên /uploads/videos/&lt;tên&gt;.mp4|webm;
+    /// (2) link YouTube (watch?v=, youtu.be/, shorts/, embed/, live/) có mã video đúng 11 ký tự → đổi về dạng embed.
+    /// Link khác (Vimeo, trang lạ, YouTube sai mã...) trả null → báo lỗi. Chỉ kiểm định dạng, không gọi YouTube kiểm tra video còn tồn tại.
     /// </summary>
     internal static string? NormalizeVideoUrl(string url)
     {
         // Video Admin tải lên (wwwroot/uploads/videos) — cùng quy tắc với Learn.cshtml.
         if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^/uploads/videos/[a-z0-9-]+\.(mp4|webm)$")) return url;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return null;
+        var id = YouTubeVideoId(u);
+        return id == null ? null : $"https://www.youtube.com/embed/{id}";
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MaVideoYouTube = new(@"^[A-Za-z0-9_-]{11}$");
+    private static readonly string[] TienToDuongDanYouTube = ["/embed/", "/shorts/", "/live/", "/v/"];
+
+    /// <summary>Lấy mã video YouTube (11 ký tự) từ link https đã tách; không phải YouTube hoặc mã sai → null.</summary>
+    internal static string? YouTubeVideoId(Uri u)
+    {
         var host = u.Host.ToLowerInvariant();
+        var path = u.AbsolutePath;
         string? id = null;
         if (host is "youtu.be")
-            id = u.AbsolutePath.Trim('/');
-        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com")
+            id = path.Trim('/');
+        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtube-nocookie.com" or "www.youtube-nocookie.com")
         {
-            if (u.AbsolutePath.Equals("/watch", StringComparison.OrdinalIgnoreCase))
+            if (path.TrimEnd('/').Equals("/watch", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var part in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var kv = part.Split('=', 2);
-                    if (kv.Length == 2 && kv[0] == "v") id = Uri.UnescapeDataString(kv[1]);
+                    if (kv.Length == 2 && kv[0] == "v") { id = Uri.UnescapeDataString(kv[1]); break; }
                 }
             }
-            else if (u.AbsolutePath.StartsWith("/shorts/", StringComparison.OrdinalIgnoreCase))
-                id = u.AbsolutePath["/shorts/".Length..].Trim('/');
-            else if (u.AbsolutePath.StartsWith("/embed/", StringComparison.OrdinalIgnoreCase))
-                return url;
+            else
+            {
+                var tienTo = TienToDuongDanYouTube.FirstOrDefault(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+                if (tienTo != null) id = path[tienTo.Length..].Trim('/');
+            }
         }
-        if (id == null) return url;
-        return id.Length is > 0 and <= 20 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
-            ? $"https://www.youtube.com/embed/{id}"
-            : null;
+        return id != null && MaVideoYouTube.IsMatch(id) ? id : null;
     }
 
     private static (List<string> Errors, string? Video) ValidateLesson(SaveLessonRequest r)
@@ -642,7 +709,7 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         {
             video = NormalizeVideoUrl(raw);
             if (video == null || video.Length > 500)
-                errors.Add("Link video phải là địa chỉ https:// hợp lệ (ví dụ link YouTube, tối đa 500 ký tự) hoặc video đã tải lên dạng /uploads/videos/<tên>.mp4.");
+                errors.Add("Link video chỉ nhận link YouTube (dạng youtube.com/watch?v=…, youtu.be/…, shorts/…, embed/…; mã video 11 ký tự) hoặc video đã tải lên /uploads/videos/<tên>.mp4.");
         }
         return (errors, video);
     }
@@ -660,6 +727,9 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         var (errors, video) = ValidateLesson(request);
         if (errors.Count > 0) return Invalid<AdminLessonDto>(errors);
         var thuTu = request.ThuTu ?? ((await db.BaiHocs.Where(b => b.MaChuongHoc == maChuongHoc).MaxAsync(b => (int?)b.ThuTu, ct) ?? 0) + 1);
+        if (request.ThuTu.HasValue)
+            foreach (var sau in await db.BaiHocs.Where(x => x.MaChuongHoc == maChuongHoc && x.ThuTu >= thuTu).ToListAsync(ct))
+                sau.ThuTu = Math.Min(sau.ThuTu + 1, 999);
         var b = new BaiHoc
         {
             MaChuongHoc = maChuongHoc,
@@ -684,7 +754,12 @@ public sealed class AdminAcademicService(ApplicationDbContext db, Tv2AiTutorOpti
         b.VideoUrl = video;
         b.NoiDung = Clean(request.NoiDung);
         b.ThoiLuongPhut = request.ThoiLuongPhut;
-        if (request.ThuTu.HasValue) b.ThuTu = request.ThuTu.Value;
+        if (request.ThuTu.HasValue && request.ThuTu.Value != b.ThuTu)
+        {
+            var choCu = await db.BaiHocs.FirstOrDefaultAsync(x => x.MaChuongHoc == b.MaChuongHoc && x.MaBaiHoc != b.MaBaiHoc && x.ThuTu == request.ThuTu.Value, ct);
+            if (choCu != null) choCu.ThuTu = b.ThuTu;
+            b.ThuTu = request.ThuTu.Value;
+        }
         b.MienPhiXemTruoc = request.MienPhiXemTruoc;
         return await SaveAsync(() => LoadLessonAsync(maBaiHoc, ct), "Đã cập nhật bài học.", 200, ct);
     }

@@ -28,11 +28,12 @@ if (mode == "Auto")
     }
     catch (Microsoft.Data.SqlClient.SqlException ex) { Console.Error.WriteLine($"SQL Server unavailable ({ex.Number}); Development Auto uses InMemoryDemo."); demo=true; }
 }
-else if (mode is not ("SqlServer" or "InMemoryDemo")) throw new InvalidOperationException("DatabaseProvider:Mode không hợp lệ.");
+else if (mode is not ("SqlServer" or "Postgres" or "InMemoryDemo")) throw new InvalidOperationException("DatabaseProvider:Mode không hợp lệ.");
 if (demo && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("InMemoryDemo chỉ dùng Development.");
 builder.Services.AddDbContext<ApplicationDbContext>(o =>
 {
     if (demo) o.UseInMemoryDatabase("DONET_TV1");
+    else if (mode == "Postgres") PostgresDatabase.Configure(o, builder.Configuration.GetConnectionString("DefaultConnection"));
     else o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Thiếu connection string."));
 });
 builder.Services.AddIdentityCore<ApplicationUser>(o =>
@@ -70,8 +71,8 @@ if (!demo)
 {
     Console.ForegroundColor = ConsoleColor.Green;
     Console.WriteLine("================================================================================");
-    Console.WriteLine(" [DONET BACKEND API] ĐÃ KẾT NỐI SQL SERVER THÀNH CÔNG!");
-    Console.WriteLine(" [Cơ sở dữ liệu] EF Core SQL Server / migrations.");
+    Console.WriteLine($" [DONET BACKEND API] Đã kết nối {(mode == "Postgres" ? "PostgreSQL" : "SQL Server")}.");
+    Console.WriteLine(" [Cơ sở dữ liệu] EF Core / migrations.");
     Console.WriteLine("================================================================================");
     Console.ResetColor();
 }

@@ -13,7 +13,9 @@ public sealed class PayoutsController(BackendApiClient api, IWebHostEnvironment 
     {
         if(!ModelState.IsValid || (status.HasValue && !Enum.IsDefined(status.Value))) return BadRequest();
         ViewBag.Status=status;
-        ViewBag.DemoEnabled = env.IsDevelopment() && (config.GetValue<bool?>("Demo:EnableMockPayment") ?? config.GetValue<bool?>("Tv1:SeedDemo") ?? true);
+        // Khớp Backend: Production chỉ bật khi đặt Tv5:EnableSandboxPayment=true (cả trên service web).
+        ViewBag.DemoEnabled = (env.IsDevelopment() && (config.GetValue<bool?>("Demo:EnableMockPayment") ?? config.GetValue<bool?>("Tv1:SeedDemo") ?? true))
+            || config.GetValue<bool>("Tv5:EnableSandboxPayment");
         var r=await api.GetAsync<List<LenhRutTien>>(status.HasValue ? $"api/tv5/admin/payouts?status={(int)status.Value}" : "api/tv5/admin/payouts");
         if(!r.Success) ViewData["Error"]=r.Error;
         return View(r.Value??new());

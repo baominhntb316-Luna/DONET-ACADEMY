@@ -1,3 +1,5 @@
+using DONET_Academy.Core.Contracts;
+
 namespace DONET_Academy.Core.Interfaces;
 
 /// <summary>
@@ -7,4 +9,5 @@ namespace DONET_Academy.Core.Interfaces;
 public interface ITeacherEligibilityService
 {
     Task<bool> CanTeachAsync(int maHoSoGiaoVien, int maMonHoc, CancellationToken ct = default);
+    Task<List<LookupDto>> TeachingSubjectsAsync(int teacherId, CancellationToken ct = default);
 }

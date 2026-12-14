@@ -1,0 +1,9 @@
+# Add the database to the workspace that already hosts the backend and web.
+databases:
+  - name: donet-academy-db
+    databaseName: donet_academy
+    user: donet_app
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: []

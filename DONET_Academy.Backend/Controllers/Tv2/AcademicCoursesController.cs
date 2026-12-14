@@ -18,9 +18,10 @@ public sealed class AcademicCoursesController(ICourseService courses, ICurrentUs
     public async Task<IActionResult> GetDetail(int id, CancellationToken ct) =>
         FromResult(await courses.GetDetailAsync(currentUser.GetCurrentStudentId(), id, ct));
 
+    /// <param name="gia">Giá học sinh thấy khi bấm mua (tùy chọn). Khác giá hiện tại → 409, không trừ tiền.</param>
     [HttpPost("courses/{id:int}/purchase")]
-    public async Task<IActionResult> Purchase(int id, CancellationToken ct) =>
-        FromResult(await courses.PurchaseAsync(currentUser.GetCurrentStudentId(), id, ct));
+    public async Task<IActionResult> Purchase(int id, [FromQuery] decimal? gia, CancellationToken ct) =>
+        FromResult(await courses.PurchaseAsync(currentUser.GetCurrentStudentId(), id, gia, ct));
 
     [HttpPost("courses/{id:int}/favorite")]
     public async Task<IActionResult> ToggleFavorite(int id, CancellationToken ct) =>

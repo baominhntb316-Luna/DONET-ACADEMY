@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Kho Khóa Học Tri Thức";
     var toHop = Model.MaToHopDangLoc;
-    string Link(int? m, int? k, bool my, bool fv, int? th = -1)
+    string Link(int? m, int? k, bool my, bool fv, int? th = -1, bool giuTuKhoa = true)
     {
         var parts = new List<string>();
         var t = th == -1 ? toHop : th; // mặc định giữ bộ lọc tổ hợp đang chọn
@@ -11,7 +11,7 @@
         if (my) parts.Add("mine=true");
         if (fv) parts.Add("fav=true");
         if (t.HasValue) parts.Add($"toHopId={t.Value}");
-        if (!string.IsNullOrEmpty(Model.TuKhoa)) parts.Add("q=" + Uri.EscapeDataString(Model.TuKhoa));
+        if (giuTuKhoa && !string.IsNullOrEmpty(Model.TuKhoa)) parts.Add("q=" + Uri.EscapeDataString(Model.TuKhoa));
         if (!string.IsNullOrEmpty(Model.SapXep)) parts.Add("sort=" + Model.SapXep);
         return "/Student/Courses" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
     }
@@ -107,7 +107,7 @@
             @if (!string.IsNullOrEmpty(Model.TuKhoa))
             {
                 <span class="small text-muted">Kết quả cho "<strong>@Model.TuKhoa</strong>": @Model.KhoaHocs.Count khóa ·
-                    <a href="/Student/Courses?@(Model.SapXep != null ? "sort=" + Model.SapXep : "")">Xóa tìm kiếm</a></span>
+                    <a href="@Link(mon, khoi, mine, fav, toHop, giuTuKhoa: false)">Xóa tìm kiếm</a></span>
             }
         </form>
         @if (toHops.Count > 0)

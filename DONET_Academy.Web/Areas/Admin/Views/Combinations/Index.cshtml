@@ -90,7 +90,7 @@
                                             </form>
                                             @if (t.SoHocSinhChon == 0)
                                             {
-                                                <form asp-action="Delete" asp-route-id="@t.MaToHopMon" method="post" onsubmit="return confirm('Xóa hẳn tổ hợp @t.TenToHop?');">
+                                                <form asp-action="Delete" asp-route-id="@t.MaToHopMon" method="post" data-confirm="Xóa hẳn tổ hợp @t.TenToHop?" onsubmit="return confirm(this.dataset.confirm);">
                                                     <button class="btn btn-sm btn-outline-danger">Xóa</button>
                                                 </form>
                                             }

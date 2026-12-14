@@ -12,7 +12,7 @@ public sealed class HealthController(ApplicationDbContext db, IHostEnvironment e
     [HttpGet]
     public async Task<ActionResult<HealthStatusDto>> Get(CancellationToken ct)
     {
-        var dbMode = db.Database.IsRelational() ? "SqlServer" : "InMemoryDemo";
+        var dbMode = db.Database.IsNpgsql() ? "Postgres" : db.Database.IsSqlServer() ? "SqlServer" : "InMemoryDemo";
         if (!await db.Database.CanConnectAsync(ct)) return StatusCode(503, new HealthStatusDto("Unhealthy", env.EnvironmentName, dbMode, DateTime.UtcNow));
         return Ok(new HealthStatusDto("Healthy", env.EnvironmentName, dbMode, DateTime.UtcNow));
     }

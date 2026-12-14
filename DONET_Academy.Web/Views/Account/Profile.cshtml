@@ -1,6 +1,9 @@
 @using DONET_Academy.Core.Contracts
 @model ProfileDto
-@{ ViewData["Title"]="Hồ sơ cá nhân"; var me=ViewBag.CurrentUser as CurrentUserDto; }
+@{ ViewData["Title"]="Hồ sơ cá nhân"; var me=ViewBag.CurrentUser as CurrentUserDto;
+   // Mã IANA chạy được cả Windows (.NET ICU) lẫn Linux/Render; giữ lại giá trị cũ nếu không nằm trong danh sách.
+   var timezones = new List<(string Id, string Label)> { ("Asia/Ho_Chi_Minh", "Giờ Việt Nam (UTC+7)"), ("Asia/Bangkok", "Bangkok (UTC+7)"), ("Asia/Singapore", "Singapore (UTC+8)"), ("Asia/Tokyo", "Tokyo (UTC+9)"), ("Europe/London", "London"), ("America/New_York", "New York") };
+   if (!string.IsNullOrWhiteSpace(Model.Timezone) && !timezones.Any(t => t.Id == Model.Timezone)) timezones.Insert(0, (Model.Timezone, Model.Timezone)); }
 <div class="container-donet-wide py-4"><h2 class="fw-bold mb-3">Hồ sơ cá nhân</h2>
 <div class="row g-3"><div class="col-md-6"><div class="card-donet p-3">
 @if(ViewBag.Learning is System.Text.Json.JsonElement learning && learning.TryGetProperty("xp", out var xp)) {
@@ -16,12 +19,12 @@
 @if(me != null){<p>@me.Email · @DisplayFormatHelper.RoleText(me.Role) · Mã người dùng: @me.MaNguoiDung</p>}
 <form method="post" action="/Account/UpdateProfile">@Html.AntiForgeryToken()
 <label>Họ tên</label><input class="form-control mb-2" name="HoTen" value="@Model.HoTen" required maxlength="150" />
-<label>Số điện thoại</label><input class="form-control mb-2" type="tel" name="SoDienThoai" value="@Model.SoDienThoai" maxlength="20" />
+<label>Số điện thoại</label><input class="form-control mb-2" type="tel" name="SoDienThoai" value="@Model.SoDienThoai" inputmode="tel" maxlength="20" pattern="(\+84[ .\-]?|0)[35789]([ .\-]?[0-9]){8}" title="Số di động Việt Nam 10 số, bắt đầu 03/05/07/08/09 (VD: 0912345678)" />
 <label>Địa chỉ</label><input class="form-control mb-2" name="DiaChi" value="@Model.DiaChi" maxlength="250" />
 <label>Ảnh đại diện (URL HTTPS nếu thay ảnh)</label><input class="form-control mb-2" name="AnhDaiDien" value="@Model.AnhDaiDien" />
-<label>Ngày sinh</label><input class="form-control mb-2" type="date" name="NgaySinh" value="@(Model.NgaySinh?.ToString("yyyy-MM-dd"))" />
-<label>Giới tính</label><input class="form-control mb-2" name="GioiTinh" value="@Model.GioiTinh" maxlength="10" />
-<label>Múi giờ</label><input class="form-control mb-2" name="Timezone" value="@Model.Timezone" required />
+<label>Ngày sinh</label><input class="form-control mb-2" type="date" name="NgaySinh" value="@(Model.NgaySinh?.ToString("yyyy-MM-dd"))" min="@DateTime.UtcNow.Date.AddYears(-100).ToString("yyyy-MM-dd")" max="@DateTime.UtcNow.Date.AddYears(-5).ToString("yyyy-MM-dd")" />
+<label>Giới tính</label><select class="form-select mb-2" name="GioiTinh"><option value="">— Không chọn —</option>@foreach (var g in Tv1Validation.Genders){<option value="@g" selected="@(string.Equals(Model.GioiTinh, g, StringComparison.OrdinalIgnoreCase))">@g</option>}</select>
+<label>Múi giờ</label><select class="form-select mb-2" name="Timezone" required>@foreach (var tz in timezones){<option value="@tz.Id" selected="@(tz.Id == Model.Timezone)">@tz.Label</option>}</select>
 <button class="btn btn-donet-gold">Lưu hồ sơ</button></form></div></div>
 <div class="col-md-6"><div class="card-donet p-3"><h4>Đổi mật khẩu</h4>
 <form method="post" action="/Account/ChangePassword">@Html.AntiForgeryToken()
@@ -41,5 +44,5 @@
 @if(ViewBag.TeacherStatus is TeacherProfileStatusDto status){<p>Trạng thái: @DisplayFormatHelper.StatusText(status.Status)</p>@if(status.Reason != null){<p>Lý do: @status.Reason@(status.RetryAfter.HasValue ? $" · Nộp lại sau: {DisplayFormatHelper.FormatVnDateTime(status.RetryAfter.Value)}" : "")</p>}<ul>@foreach(var subject in status.Subjects){<li>@subject.Name – @DisplayFormatHelper.StatusText(subject.Status)</li>}</ul>}
 @if((ViewBag.TeacherStatus as TeacherProfileStatusDto)?.CanResubmit == true){
 <form action="/Account/Resubmit" method="post">@Html.AntiForgeryToken()<input class="form-control mb-2" name="BangCapChungChi" placeholder="Bằng cấp" required/><input class="form-control mb-2" name="UrlHoSo" type="url" placeholder="Link hồ sơ HTTPS" required/><textarea class="form-control mb-2" name="GioiThieu" placeholder="Giới thiệu"></textarea><button class="btn btn-donet-gold">Nộp lại hồ sơ</button></form> }
-<h5 class="mt-3">Đăng ký môn dạy</h5><form action="/Account/AddSubject" method="post">@Html.AntiForgeryToken()<select name="MaMonHoc" class="form-select mb-2" required>@foreach(var s in (ViewBag.Options as RegistrationOptionsDto)?.Subjects ?? new()){<option value="@s.Id">@s.Name</option>}</select><input class="form-control mb-2" name="TrinhDo" placeholder="Trình độ" required/><input class="form-control mb-2" type="number" name="GiaTienMoiGio" min="1" placeholder="Giá mỗi giờ" required/><button class="btn btn-donet-gold">Đăng ký môn</button></form></div>}
+<h5 class="mt-3">Đăng ký môn dạy</h5><form action="/Account/AddSubject" method="post">@Html.AntiForgeryToken()<select name="MaMonHoc" class="form-select mb-2" required>@foreach(var s in (ViewBag.Options as RegistrationOptionsDto)?.Subjects ?? new()){<option value="@s.Id">@s.Name</option>}</select><input class="form-control mb-2" name="TrinhDo" placeholder="Trình độ" required/><input class="form-control mb-2" type="number" name="GiaTienMoiGio" min="50000" max="100000000" step="1000" placeholder="Giá mỗi giờ (từ 50.000đ)" required/><button class="btn btn-donet-gold">Đăng ký môn</button></form></div>}
 </div></div></div>

@@ -56,7 +56,7 @@ export async function checkLogic({api, teacher, student, other, otherId, admin, 
     const task={subjectId,students:[me.maHoSoHocSinh],title:'Kiểm thử đổi hạn',instructions:'Trắc nghiệm',
         examId:exam.id,due:new Date(Date.now()+86400000)};
     const firstTask=await api(teacher,'assignments',task);
-    const hiddenTask=await api(teacher,'assignments',task);
+    const hiddenTask=await api(teacher,'assignments',{...task,title:'Bài giao kiểm thử giao diện'});
     const convertTask=await api(teacher,'assignments',task);
     const updated={...paper,title:'Bản B',maxScore:100};
     await saveExam(updated);
@@ -64,8 +64,13 @@ export async function checkLogic({api, teacher, student, other, otherId, admin, 
     const reschedule=row=>api(teacher,'assignments/'+row.id,{...task,revision:row.revision,due:new Date(Date.now()+172800000)},'PUT');
     await reschedule(firstTask);
     await saveExam(updated);
-    if(browserLogin) await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
-    else await reschedule(hiddenTask);
+    if(browserLogin) {
+        await api(student,'exams/'+exam.id+'/attempts',{assignmentId:firstTask.id});
+        await rescheduleInBrowser(browserLogin,hiddenTask.id,exam.id);
+        const graded=(await api(student,'assignments')).find(a=>a.title==='Khởi động').submissions[0];
+        assert.equal(graded.score,7);
+        assert.equal(graded.comment,'Đã chấm');
+    } else await reschedule(hiddenTask);
     for(const assignmentId of [firstTask.id,hiddenTask.id]) {
         const attempt=await api(student,'exams/'+exam.id+'/attempts',{assignmentId});
         const room=await api(student,'attempts/'+attempt.id);
@@ -149,17 +154,24 @@ async function checkQuestionHistory({api,teacher,student,subjectId}) {
     const draft={subjectId,title:'Giữ đáp án của lượt cũ',minutes:10,maxScore:10,items:[{questionId:q.id,weight:1}]};
     const exam=await api(teacher,'exams',draft);
     const published=await api(teacher,'exams/'+exam.id+'/publish',{revision:exam.revision});
+    const changed=await edit({...question,text:'Nội dung mới trong ngân hàng',correct:0},restored.revision);
+    const previewPath='exams/'+exam.id+'/published-paper';
+    const preview=await api(teacher,previewPath);
+    assert.equal(preview.items[0].text,question.text);
+    assert.equal(preview.items[0].key,preview.items[0].options[3].id);
+    await api(student,previewPath,undefined,'GET',403);
     const attempt=await api(student,'exams/'+exam.id+'/attempts',{});
     const room=await api(student,'attempts/'+attempt.id);
     await api(teacher,'exams/'+exam.id,{...draft,items:[],revision:published.revision},'PUT');
-    await edit(binary,restored.revision,409);
+    await api(teacher,previewPath,undefined,'GET',404);
+    await edit(binary,changed.revision,409);
     const answers=[{questionId:q.id,optionId:room.questions[0].options[3].id}];
     await api(student,'attempts/'+attempt.id+'/submit',{answers});
-    await edit(binary,restored.revision,409);
+    await edit(binary,changed.revision,409);
     assert.equal((await api(student,'attempts/'+attempt.id+'/result')).score,10);
 }
 
-async function rescheduleInBrowser({base,password},taskId,examId) {
+async function rescheduleInBrowser({base,password,teacherEmail},taskId,examId) {
     const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
     const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-proxy-server']});
     try {
@@ -172,75 +184,168 @@ async function rescheduleInBrowser({base,password},taskId,examId) {
             __RequestVerificationToken:csrf},maxRedirects:0});
         assert.equal(response.status(),302);
         await page.goto(base+'/Teacher/Grading',{waitUntil:'commit'});
-        const subjectFilter=page.getByLabel('Môn học',{exact:true});
-        const examKind=page.getByLabel('Loại bài',{exact:true});
-        await subjectFilter.selectOption({label:'Toán học'});
-        const mathOption=examKind.locator('option',{hasText:'Hệ số góc tiếp tuyến'});
-        assert.equal(await mathOption.count(),1);
-        await examKind.selectOption(await mathOption.getAttribute('value'));
-        await subjectFilter.selectOption({label:'Hóa học'});
-        assert.equal(await mathOption.count(),0);
-        assert.equal(await examKind.inputValue(),'');
-        await page.getByLabel('Bài giao',{exact:true}).selectOption(String(taskId));
+        const tab=(p,name)=>p.getByRole('tab',{name,exact:true}).click();
+        async function selectMath(p) {
+            await p.locator('.subject-toolbar').waitFor();
+            const picker=p.getByLabel('Chọn môn làm việc');
+            if(await picker.count()){
+                await picker.selectOption({label:'Toán học'});
+                await p.getByRole('button',{name:'Dùng môn này'}).click();
+            }
+            const locked=p.getByLabel('Môn đang làm việc');
+            assert(await locked.isDisabled());
+            assert.equal(await locked.inputValue(),'Toán học');
+        }
+        await selectMath(page);
+        await tab(page,'Bài đã giao');
+        const started=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Kiểm thử đổi hạn',exact:true})})
+            .filter({hasText:'Đã có học sinh bắt đầu làm · Chỉ xem'});
+        assert.equal(await started.count(),1);
+        assert.equal(await started.getByRole('button',{name:'Sửa bài giao'}).count(),0);
+        await tab(page,'Giao bài mới');
+        const kind=page.getByLabel('Loại bài',{exact:true});
+        assert.equal(await kind.locator('option',{hasText:'Hệ số góc tiếp tuyến'}).count(),1);
         const stale=await context.newPage();
         await stale.goto(page.url());
-        await stale.getByLabel('Bài giao',{exact:true}).selectOption(String(taskId));
+        await selectMath(stale);
+        async function editAssignment(p) {
+            await tab(p,'Bài đã giao');
+            await p.getByRole('article').filter({has:p.getByRole('heading',{name:'Bài giao kiểm thử giao diện',exact:true})})
+                .getByRole('button',{name:'Sửa bài giao'}).click();
+        }
+        await editAssignment(page);await editAssignment(stale);
         const note='Ghi chú đang nhập ở tab thứ hai';
-        await stale.getByLabel('Hướng dẫn',{exact:true}).fill(note);
-        assert.equal(await page.getByLabel('Loại bài',{exact:true}).inputValue(),String(examId));
-        await page.getByLabel('Hạn nộp theo giờ địa phương').fill(new Date(Date.now()+3*86400000).toISOString().slice(0,16));
+        await stale.getByRole('tabpanel',{name:'Bài đã giao'}).getByLabel('Hướng dẫn',{exact:true}).fill(note);
+        const editPanel=page.getByRole('tabpanel',{name:'Bài đã giao'});
+        assert.equal(await editPanel.getByLabel('Loại bài').inputValue(),String(examId));
+        await editPanel.getByLabel('Hạn nộp theo giờ địa phương').fill(new Date(Date.now()+3*86400000).toISOString().slice(0,16));
         const saved=page.waitForResponse(r=>r.url().includes('/assignments/'+taskId+'?update=true'));
-        await page.getByRole('button',{name:'Lưu bài giao'}).click();
+        await editPanel.getByRole('button',{name:'Lưu chỉnh sửa'}).click();
         assert.equal((await saved).status(),200);
-        await stale.getByRole('button',{name:'Lưu bài giao'}).click();
+        const stalePanel=stale.getByRole('tabpanel',{name:'Bài đã giao'});
+        await stalePanel.getByRole('button',{name:'Lưu chỉnh sửa'}).click();
         await stale.locator('#tv3-status').filter({hasText:'Bài giao đã thay đổi'}).waitFor();
-        assert.equal(await stale.getByLabel('Hướng dẫn',{exact:true}).inputValue(),note);
-        await page.goto(base+'/Teacher/ExamBank',{waitUntil:'domcontentloaded'});
-        const kind=page.getByLabel('Loại câu hỏi');
-        await kind.selectOption('boolean');
-        assert.equal(await page.getByLabel(/^Lựa chọn [ABCD]$/).first().isVisible(),false);
-        await kind.selectOption('choice');
-        assert(await page.getByLabel('Lựa chọn D').isVisible());
-        const editor=page.locator('.study-panel').filter({has:page.getByRole('heading',{name:'Ghép đề thi'})});
-        const subject=page.getByLabel('Môn',{exact:true});
-        assert.equal(await subject.count(),1);
-        page.once('dialog',dialog=>dialog.accept());
-        await subject.selectOption({label:'Hóa học'});
-        assert.equal(await editor.getByRole('checkbox',{name:'2 + 2',exact:true}).count(),0);
-        await subject.selectOption({label:'Toán học'});
-        await editor.getByRole('checkbox',{name:'2 + 2',exact:true}).check();
+        assert.equal(await stalePanel.getByLabel('Hướng dẫn').inputValue(),note);
+        await tab(page,'Chấm bài');
+        const grading=page.getByRole('tabpanel',{name:'Chấm bài'}).locator('section')
+            .filter({has:page.getByRole('heading',{name:'Khởi động',exact:true})});
+        const score=grading.getByLabel('Điểm (0–10)'), comment=grading.getByLabel('Nhận xét');
+        await score.fill('7'); await comment.fill('Đã chấm');
+        const gradePath='**/submissions/*/grade?update=true';
+        let release;
+        const pending=new Promise(resolve=>{release=resolve;});
+        await page.route(gradePath,async route=>{
+            const response=await route.fetch(); await pending; await route.fulfill({response});
+        },{times:1});
+        try {
+            await grading.getByRole('button',{name:'Lưu điểm'}).click();
+            assert(await score.isDisabled()); assert(await comment.isDisabled());
+        } finally {release();}
+        await grading.getByText('Điểm 7/10 · Đã chấm',{exact:true}).waitFor();
+        assert(await score.isEnabled()); assert(await comment.isEnabled());
+        console.log('PASS started assignment is read-only; grade inputs locked until server confirms');
+        await page.goto(base+'/Teacher/ExamBank');
+        await selectMath(page);
+        assert.equal(await page.getByRole('combobox',{name:'Câu hỏi',exact:true}).count(),0);
+        await tab(page,'Ghép đề thi');
+        const compose=page.getByRole('tabpanel',{name:'Ghép đề thi'});
         const title='Đề từ giao diện';
-        await editor.getByLabel('Tên đề').fill(title);
-        await page.getByLabel('Nội dung câu hỏi').fill('Câu bổ sung khi đang ghép đề');
-        await kind.selectOption('boolean');
-        await page.getByRole('radio',{name:'Sai',exact:true}).check();
-        await page.getByLabel('Giải thích',{exact:true}).fill('Kiểm tra lựa chọn đúng và nháp đề.');
-        await page.getByRole('button',{name:'Lưu câu hỏi',exact:true}).click();
+        await compose.getByLabel('Tên đề').fill(title);
+        await compose.getByRole('checkbox',{name:'2 + 2',exact:true}).check();
+        assert.equal(await compose.getByLabel('Trọng số',{exact:true}).first().isVisible(),false);
+        await compose.getByLabel('Tìm câu hỏi').fill('Không có câu nào chứa chuỗi này');
+        await compose.getByText('Không tìm thấy câu hỏi phù hợp.').waitFor();
+        await compose.getByLabel('Tìm câu hỏi').fill('');
+        await tab(page,'Tạo câu hỏi');
+        const create=page.getByRole('tabpanel',{name:'Tạo câu hỏi'});
+        await create.getByLabel('Loại câu hỏi').selectOption('boolean');
+        assert.equal(await create.getByLabel('Lựa chọn D').isVisible(),false);
+        const body='Câu bổ sung khi đang ghép đề';
+        await create.getByLabel('Nội dung câu hỏi').fill(body);
+        await create.getByRole('radio',{name:'Sai',exact:true}).check();
+        await create.getByLabel('Giải thích').fill('Kiểm tra đáp án.');
+        await create.getByRole('button',{name:'Lưu câu hỏi'}).click();
         await page.getByText('Đã lưu câu hỏi.',{exact:true}).waitFor();
-        assert(await page.getByRole('radio',{name:'Sai',exact:true}).isChecked());
-        assert.equal(await editor.getByLabel('Tên đề').inputValue(),title);
-        assert(await editor.getByRole('checkbox',{name:'2 + 2',exact:true}).isChecked());
-        const publish=editor.getByRole('button',{name:/^Xuất bản/});
-        assert.equal(await publish.count(),0);
-        await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
-        await publish.waitFor();
-        assert.equal(await publish.textContent(),'Xuất bản '+title);
+        const library=page.getByRole('tabpanel',{name:'Câu hỏi đã tạo'});
+        const questionCard=library.getByRole('article').filter({has:page.getByRole('heading',{name:body,exact:true})});
+        await questionCard.getByRole('button',{name:'Sửa câu hỏi'}).click();
+        assert(await library.getByRole('radio',{name:'Sai',exact:true}).isChecked());
+        await library.getByLabel('Giải thích').fill('Đã chỉnh sửa lời giải');
+        await library.getByRole('button',{name:'Lưu chỉnh sửa'}).click();
+        await questionCard.getByText('Xem đáp án và giải thích').click();
+        await questionCard.getByText('Đã chỉnh sửa lời giải').waitFor();
+        await tab(page,'Tạo câu hỏi');
+        assert.equal(await create.getByLabel('Nội dung câu hỏi').inputValue(),'');
+        await tab(page,'Ghép đề thi');
+        assert.equal(await compose.getByLabel('Tên đề').inputValue(),title);
+        assert(await compose.getByRole('checkbox',{name:'2 + 2',exact:true}).isChecked());
+        assert(await compose.getByRole('checkbox',{name:body,exact:true}).isVisible());
+        await compose.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await page.getByText('Đã lưu đề nháp.',{exact:true}).waitFor();
+        const examCard=p=>p.getByRole('article').filter({has:p.getByRole('heading',{name:title,exact:true})});
+        await examCard(page).getByText('Xem nội dung đề').click();
+        await examCard(page).getByText('2 + 2 · Trọng số 1').waitFor();
         await stale.goto(page.url());
-        await stale.getByLabel('Môn',{exact:true}).selectOption({label:'Toán học'});
-        await stale.getByLabel('Đề',{exact:true}).selectOption({label:title});
-        await stale.getByLabel('Tên đề').fill('Tên đang nhập ở tab cũ');
-        await editor.getByLabel('Số phút').fill('30');
-        assert.equal(await publish.count(),0);
-        await editor.getByRole('button',{name:'Lưu đề nháp'}).click();
-        await publish.click();
+        await tab(stale,'Đề đã tạo');
+        await examCard(stale).getByRole('button',{name:'Sửa đề'}).click();
+        const staleExam=stale.getByRole('tabpanel',{name:'Đề đã tạo'});
+        await staleExam.getByLabel('Tên đề').fill('Tên đang nhập ở tab cũ');
+        await examCard(page).getByRole('button',{name:'Sửa đề'}).click();
+        const libraryExam=page.getByRole('tabpanel',{name:'Đề đã tạo'});
+        await libraryExam.getByLabel('Số phút').fill('30');
+        await libraryExam.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await examCard(page).getByRole('button',{name:'Xuất bản '+title}).click();
         await page.getByText('Đã xuất bản '+title+'.',{exact:true}).waitFor();
-        await stale.getByRole('button',{name:'Lưu đề nháp'}).click();
+        await staleExam.getByRole('button',{name:'Lưu đề nháp'}).click();
         await stale.locator('#tv3-status').filter({hasText:'Đề thi đã thay đổi'}).waitFor();
-        assert.equal(await stale.getByLabel('Tên đề').inputValue(),'Tên đang nhập ở tab cũ');
+        assert.equal(await staleExam.getByLabel('Tên đề').inputValue(),'Tên đang nhập ở tab cũ');
+        await examCard(page).getByText('Xem nội dung đề').click();
+        await examCard(page).getByText('✓ 4',{exact:true}).waitFor();
+        await tab(stale,'Câu hỏi đã tạo'); await tab(page,'Câu hỏi đã tạo');
+        await questionCard.getByRole('button',{name:'Sửa câu hỏi'}).click();
+        await library.getByLabel('Giải thích').fill('Lời giải mới trước khi lưu trữ');
+        await library.getByRole('button',{name:'Lưu chỉnh sửa'}).click();
+        await page.getByText('Đã lưu câu hỏi.',{exact:true}).waitFor();
+        const staleQuestion=stale.getByRole('article').filter({has:stale.getByRole('heading',{name:body,exact:true})});
+        stale.once('dialog',dialog=>dialog.accept());
+        await staleQuestion.getByRole('button',{name:'Lưu trữ'}).click();
+        await stale.locator('#tv3-status').filter({hasText:'Câu hỏi đã thay đổi'}).waitFor();
+        assert(await staleQuestion.isVisible());
+        page.once('dialog',dialog=>dialog.accept());
+        await questionCard.getByRole('button',{name:'Lưu trữ'}).click();
+        await page.getByText('Đã lưu trữ câu hỏi.',{exact:true}).waitFor();
+        assert.equal(await questionCard.count(),0);
+        console.log('PASS stale archive blocked across tabs; archive with current revision succeeds');
+        const multi=await browser.newContext();
+        await multi.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+        const p=await multi.newPage();
+        const token=(await (await p.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
+        const auth=await p.request.post(login,{form:{username:teacherEmail,password,role:'GiaoVien',__RequestVerificationToken:token},maxRedirects:0});
+        assert.equal(auth.status(),302);
+        await p.goto(base+'/Teacher/ExamBank');
+        await p.getByLabel('Chọn môn làm việc').selectOption({label:'Hóa học'});
+        await p.getByRole('button',{name:'Dùng môn này'}).click();
+        await p.getByLabel('Nội dung câu hỏi').fill('Nháp cho Hóa học');
+        await p.getByRole('button',{name:'Đổi môn'}).click();
+        await p.getByLabel('Chọn môn làm việc').selectOption({label:'Toán học'});
+        p.once('dialog',d=>d.dismiss());
+        await p.getByRole('button',{name:'Dùng môn này'}).click();
+        assert.equal(await p.getByLabel('Môn đang làm việc').inputValue(),'Hóa học');
+        assert.equal(await p.getByLabel('Nội dung câu hỏi').inputValue(),'Nháp cho Hóa học');
+        await p.goto(base+'/Teacher/Grading');
+        assert.equal(await p.getByLabel('Môn đang làm việc').inputValue(),'Hóa học');
+        assert.equal(await p.getByLabel('Loại bài',{exact:true}).locator('option').count(),1);
+        await p.setViewportSize({width:390,height:844});
+        await p.goto(base+'/Teacher/ExamBank');
+        await tab(p,'Ghép đề thi');
+        const content=p.locator('#tv3-content');
+        assert(await content.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Teacher tabs overflow on mobile');
+        console.log('PASS teacher subject lock, create and edit tabs, question and exam previews, drafts across tabs, multi-subject selection');
+
     } finally {await browser.close();}
 }
 
-async function checkTemplateInBrowser({base,password}) {
+async function checkTemplateInBrowser({base,password,adminEmail}) {
     const {chromium}=await import(process.env.TV3_PLAYWRIGHT_MODULE || 'playwright-core');
     const browser=await chromium.launch({channel:'chrome',args:['--no-proxy-server']});
     try {
@@ -248,7 +353,7 @@ async function checkTemplateInBrowser({base,password}) {
         await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
         const login=base+'/Admin/Account/Login';
         const csrf=(await (await page.request.get(login)).text()).match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)[1];
-        const response=await page.request.post(login,{form:{username:'admin@donet.academy',password,role:'Admin',
+        const response=await page.request.post(login,{form:{username:adminEmail,password,role:'Admin',
             __RequestVerificationToken:csrf},maxRedirects:0});
         assert.equal(response.status(),302);
         await page.goto(base+'/Admin/Academics',{waitUntil:'commit'});

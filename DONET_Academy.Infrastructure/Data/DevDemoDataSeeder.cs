@@ -14,11 +14,15 @@ namespace DONET_Academy.Infrastructure.Data
         public static void Seed(ApplicationDbContext context)
         {
             if (context.TaiKhoans.Any(x => x.Email == "an.student@donet.academy" || x.Email == "binh.teacher@donet.academy"))
-            {
-                Tv2DemoSeeder.Seed(context);
-                PracticeLibrarySeeder.Seed(context);
                 return;
-            }
+
+            // A development host can also open a catalog already customized by an admin.
+            if (!context.KhoiLops.Any(x => x.ThuTu == 12) ||
+                !context.MonHocs.Any(x => x.TenMonHoc == "Toán học") ||
+                !context.MonHocs.Any(x => x.TenMonHoc == "Hóa học") ||
+                !context.MonHocs.Any(x => x.TenMonHoc == "Ngữ văn") ||
+                !context.ToHopMons.Any(x => x.TenToHop == "A00"))
+                return;
 
             // ReferenceDataSeeder runs first; resolve persisted IDs rather than assume identity values.
             var k12 = context.KhoiLops.First(x => x.ThuTu == 12);

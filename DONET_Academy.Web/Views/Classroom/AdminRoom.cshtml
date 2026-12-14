@@ -2,26 +2,30 @@
 @{
     ViewData["Title"] = $"Giám sát phòng 1-1 · {Model.MaPhong}";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
-    var statusBadge = Model.DaHoanThanhNghiemThu
-        ? "bg-success-subtle text-success border border-success-subtle"
-        : (Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat")
-            ? "bg-secondary-subtle text-secondary border"
-            : (Model.HocSinhDaRoiPhong || Model.GiaoVienDaRoiPhong || Model.HocSinhTamMatKetNoi || Model.GiaoVienTamMatKetNoi)
-                ? "bg-warning-subtle text-dark border border-warning"
-                : Model.TrangThai == "DangDienRa"
-                    ? "bg-primary-subtle text-primary border border-primary-subtle"
-                    : "bg-warning-subtle text-dark border border-warning";
-    var statusLabel = Model.DaHoanThanhNghiemThu
-        ? DisplayFormatHelper.StatusText("DaHoanThanh")
-        : (Model.TrangThaiDatLich == "DaHuy" && Model.TrangThai != "VangMat")
-            ? DisplayFormatHelper.StatusText("DaHuy")
-            : (Model.GiaoVienDaRoiPhong && Model.HocSinhDaRoiPhong)
-                ? "GV & HS đang tạm rời phòng"
-                : Model.GiaoVienDaRoiPhong
-                    ? "GV đang tạm rời phòng"
-                    : Model.HocSinhDaRoiPhong
-                        ? "HS đang tạm rời phòng"
-                        : DisplayFormatHelper.StatusText(Model.TrangThai);
+    var statusBadge = Model.CoViPhamHoacVangMat
+        ? "bg-secondary-subtle text-secondary border"
+        : Model.DaHoanThanhNghiemThu
+            ? "bg-success-subtle text-success border border-success-subtle"
+            : (Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat")
+                ? "bg-secondary-subtle text-secondary border"
+                : (Model.HocSinhDaRoiPhong || Model.GiaoVienDaRoiPhong || Model.HocSinhTamMatKetNoi || Model.GiaoVienTamMatKetNoi)
+                    ? "bg-warning-subtle text-dark border border-warning"
+                    : Model.TrangThai == "DangDienRa"
+                        ? "bg-primary-subtle text-primary border border-primary-subtle"
+                        : "bg-warning-subtle text-dark border border-warning";
+    var statusLabel = Model.CoViPhamHoacVangMat
+        ? (Model.NhanTrangThaiDong ?? "Đã đóng (vắng mặt)")
+        : Model.DaHoanThanhNghiemThu
+            ? DisplayFormatHelper.StatusText("DaHoanThanh")
+            : (Model.TrangThaiDatLich == "DaHuy" && Model.TrangThai != "VangMat")
+                ? DisplayFormatHelper.StatusText("DaHuy")
+                : (Model.GiaoVienDaRoiPhong && Model.HocSinhDaRoiPhong)
+                    ? "GV & HS đang tạm rời phòng"
+                    : Model.GiaoVienDaRoiPhong
+                        ? "GV đang tạm rời phòng"
+                        : Model.HocSinhDaRoiPhong
+                            ? "HS đang tạm rời phòng"
+                            : DisplayFormatHelper.StatusText(Model.TrangThai);
 }
 
 <div class="container-donet-wide py-4"
@@ -90,7 +94,7 @@
                     </div>
                     <div class="d-flex justify-content-between gap-2 py-1">
                         <span class="text-muted">Trạng thái hoàn thành:</span>
-                        <strong id="adminCompletedText" class="text-end">@(Model.DaHoanThanhNghiemThu ? "Đã hoàn thành" : "Chưa hoàn thành")</strong>
+                        <strong id="adminCompletedText" class="text-end">@(Model.CoViPhamHoacVangMat ? (Model.NhanTrangThaiDong ?? "Đã đóng (vắng mặt)") : Model.DaHoanThanhNghiemThu ? "Đã hoàn thành" : "Chưa hoàn thành")</strong>
                     </div>
                 </div>
             </div>

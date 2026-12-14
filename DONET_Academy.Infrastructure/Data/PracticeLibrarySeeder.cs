@@ -5,18 +5,33 @@ using DONET_Academy.Core.Enums;
 
 namespace DONET_Academy.Infrastructure.Data;
 
-internal static class PracticeLibrarySeeder
+public static class PracticeLibrarySeeder
 {
+    public const string SeedKey = "Seed:PracticeLibrary:v1";
+
     private sealed record Unit(string Subject, string Slug, string Title, string Concept, string Example,
         string Prompt, string[] Options, int Key, string Why, string Statement, bool Truth, string Reason, string Task,
         string? Video = null, int? Phut = null);
 
-    public static void Seed(ApplicationDbContext db)
+    public static void Seed(ApplicationDbContext db, bool includeDemoAssignments = true)
+    {
+        if (db.CauHinhHeThongs.Any(x => x.Khoa == SeedKey)) return;
+
+        // Older deployments have no marker. Adopt their library without replaying edits or deletions.
+        if (!db.KhoaHocTriThucs.Any(x => x.TenKhoaHoc.StartsWith("Ôn tập theo chuyên đề · ")) &&
+            !db.BoDes.Any(x => x.TieuDe.StartsWith("Luyện nhanh · ")))
+            Import(db, includeDemoAssignments);
+
+        db.CauHinhHeThongs.Add(new CauHinhHeThong { Khoa = SeedKey, GiaTri = "1" });
+        db.SaveChanges();
+    }
+
+    private static void Import(ApplicationDbContext db, bool includeDemoAssignments)
     {
         using var stream = typeof(PracticeLibrarySeeder).Assembly.GetManifestResourceStream("PracticeUnits.json")!;
         var units = JsonSerializer.Deserialize<Unit[]>(stream, JsonSerializerOptions.Web)!;
-        var student = db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
-            .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault();
+        var student = includeDemoAssignments ? db.HoSoHocSinhs.Where(s => s.NguoiDung!.TaiKhoan!.Email == "an.student@donet.academy")
+            .Select(s => (int?)s.MaHoSoHocSinh).SingleOrDefault() : null;
         var grades = db.KhoiLops.Where(g => g.ThuTu == 12).Select(g => (int?)g.MaKhoiLop).SingleOrDefault();
 
         // Video bài giảng lấy từ YouTube (trường "video" trong PracticeUnits.json). DB cũ còn trỏ tới file MP4 mẫu
@@ -37,7 +52,10 @@ internal static class PracticeLibrarySeeder
 
         foreach (var group in units.GroupBy(u => u.Subject))
         {
-            var subject = db.MonHocs.Single(s => s.TenMonHoc == group.Key);
+            // The library can be enabled after an admin has changed the default subjects.
+            var matches = db.MonHocs.Where(s => s.TenMonHoc == group.Key).Take(2).ToList();
+            if (matches.Count != 1) continue;
+            var subject = matches[0];
             var courseName = "Ôn tập theo chuyên đề · " + group.Key;
             if (!db.KhoaHocTriThucs.Any(c => c.TenKhoaHoc == courseName && c.MaMonHoc == subject.MaMonHoc))
             {
@@ -50,11 +68,11 @@ internal static class PracticeLibrarySeeder
                     MaKhoiLop = grades, MoTa = string.Join(" · ", group.Select(u => u.Title)), ChuongHocs = [chapter] });
             }
 
-            var teacher = db.GiaoVien_MonHocs.Where(x => x.MaMonHoc == subject.MaMonHoc &&
+            var teacher = includeDemoAssignments ? db.GiaoVien_MonHocs.Where(x => x.MaMonHoc == subject.MaMonHoc &&
                 x.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
                 x.HoSoGiaoVien!.TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet &&
                 x.HoSoGiaoVien.NguoiDung!.TaiKhoan!.Email == "binh.teacher@donet.academy")
-                .Select(x => (int?)x.MaHoSoGiaoVien).SingleOrDefault();
+                .Select(x => (int?)x.MaHoSoGiaoVien).SingleOrDefault() : null;
             foreach (var u in group)
             {
                 var title = "Luyện nhanh · " + u.Title;

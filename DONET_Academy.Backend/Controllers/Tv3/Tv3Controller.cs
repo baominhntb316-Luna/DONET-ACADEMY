@@ -24,6 +24,10 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
         (Owner == owner && await teachers.CanTeachAsync(Owner!.Value, subject));
     private static Paper ReadPaper(string json) => JsonSerializer.Deserialize<Paper>(json)!;
 
+    [HttpGet("teaching-subjects"), Authorize(Roles="GiaoVien")]
+    public async Task<IActionResult> TeachingSubjects(CancellationToken ct) =>
+        Ok(await teachers.TeachingSubjectsAsync(current.GetCurrentTeacherId(), ct));
+
     [HttpGet("subjects")]
     public async Task<IActionResult> Subjects() => Ok(await db.MonHocs.Where(x => x.TrangThai).OrderBy(x => x.TenMonHoc)
         .Select(x => new { id=x.MaMonHoc, name=x.TenMonHoc }).ToListAsync());
@@ -102,12 +106,14 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     }
 
     [HttpPost("questions/{id:int}/archive"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> ArchiveQuestion(int id)
+    public async Task<IActionResult> ArchiveQuestion(int id, RevisionInput input)
     {
         var question = await db.CauHois.FindAsync(id);
         if (question == null) return NotFound();
         if (!Admin && (question.SubjectId is not int subject || !await CanEdit(question.OwnerTeacherId, subject)))
             return Forbid();
+        if (input.Revision != question.Revision) return StaleEditor("Câu hỏi");
+        if (question.Archived) return Ok(new { id });
         // Even a question removed from all current exams can be referenced in an old paper snapshot.
         question.Archived = true;
         await db.SaveChangesAsync();
@@ -128,6 +134,15 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     private ConflictObjectResult StaleEditor(string item) => Conflict(new {
         message = $"{item} đã thay đổi. Mở trang này ở tab mới để đối chiếu với phần bạn đang nhập."
     });
+
+    [HttpGet("exams/{id:int}/published-paper"), Authorize(Roles=Staff)]
+    public async Task<IActionResult> PublishedPaper(int id)
+    {
+        var owner=Owner;
+        var snapshot=await db.BoDes.Where(e=>e.MaBoDe==id && e.DaXuatBan && (Admin || e.OwnerTeacherId==owner))
+            .Select(e=>e.PublishedPaper).FirstOrDefaultAsync();
+        return snapshot==null ? NotFound() : Ok(ReadPaper(snapshot));
+    }
 
     [HttpPost("exams"), HttpPut("exams/{id:int}"), Authorize(Roles=Staff)]
     public async Task<IActionResult> SaveExam(ExamInput input,int? id=null)
@@ -162,7 +177,7 @@ public sealed partial class Tv3Controller(ApplicationDbContext db, ICurrentUserS
     }
 
     [HttpPost("exams/{id:int}/publish"), Authorize(Roles=Staff)]
-    public async Task<IActionResult> Publish(int id, PublishExamInput input)
+    public async Task<IActionResult> Publish(int id, RevisionInput input)
     {
         var exam=await db.BoDes.Include(x=>x.ChiTietDes).ThenInclude(i=>i.CauHoi).ThenInclude(q=>q!.DapAns)
             .FirstOrDefaultAsync(x=>x.MaBoDe==id);

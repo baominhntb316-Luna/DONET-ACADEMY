@@ -28,7 +28,7 @@ public sealed class AiTutorService(
         "Bạn là \"Bé Chim Hoàng Anh\", gia sư AI của DONET Academy dành cho học sinh THPT Việt Nam (lớp 10-12). " +
         "Luôn trả lời bằng tiếng Việt, thân thiện, ngắn gọn, đúng chương trình GDPT 2018. " +
         "Với bài tập: hướng dẫn từng bước, giải thích vì sao, nêu công thức sử dụng, rồi mới đưa đáp số. " +
-        "Nếu câu hỏi không liên quan đến học tập, lịch sự từ chối và gợi ý hỏi về bài học. " +
+        "Chỉ hỗ trợ học tập: câu hỏi không liên quan đến học tập (giải trí, game, phim ảnh, mua bán, chuyện riêng...) thì không trả lời nội dung đó. " +
         "Không bịa số liệu; nếu đề bài thiếu dữ kiện thì hỏi lại học sinh. " +
         "Có thể dựa vào các tin nhắn trước trong cuộc trò chuyện khi học sinh hỏi tiếp (ví dụ \"giải thích lại bước 2\"). " +
         "Trình bày dạng văn bản thường để hiển thị trong khung chat: không dùng LaTeX hay ký hiệu $, không dùng tiêu đề #, " +
@@ -37,14 +37,15 @@ public sealed class AiTutorService(
     /// <summary>Cách trình bày riêng của từng môn (dùng cho môn học sinh chọn hoặc môn AI tự nhận ra).</summary>
     internal static string SubjectStyle(string ten)
     {
-        var key = ten.ToLowerInvariant();
+        // So khớp không dấu theo tên môn đầy đủ: "lí" đơn lẻ sẽ khớp nhầm "Địa lí", "hóa" khớp nhầm "Văn hóa".
+        var key = " " + KhongDau(ten) + " ";
         return
-            key.Contains("toán") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
-            key.Contains("lí") || key.Contains("lý") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
-            key.Contains("hóa") || key.Contains("hoá") ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
-            key.Contains("sinh") ? "Giải thích cơ chế theo trình tự ngắn gọn; với bài di truyền thì viết sơ đồ lai, kiểu gen, kiểu hình và tỉ lệ." :
-            key.Contains("văn") ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
-            key.Contains("anh") ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
+            key.Contains(" toan") ? "Trình bày lời giải từng bước có đánh số, nêu định lí hoặc công thức áp dụng ở mỗi bước và kiểm tra lại đáp số; với câu trắc nghiệm có thể gợi ý thêm cách bấm máy tính cầm tay." :
+            key.Contains("vat li") ? "Tóm tắt dữ kiện kèm đơn vị SI, chọn công thức, thay số có đơn vị, rồi giải thích ý nghĩa vật lí của kết quả." :
+            key.Contains("hoa hoc") || key.Trim() == "hoa" ? "Viết phương trình phản ứng đã cân bằng kèm điều kiện, tính theo số mol từng bước và nêu hiện tượng quan sát được khi có." :
+            key.Contains("sinh hoc") || key.Trim() == "sinh" ? "Giải thích cơ chế theo trình tự ngắn gọn; với bài di truyền thì viết sơ đồ lai, kiểu gen, kiểu hình và tỉ lệ." :
+            key.Contains("ngu van") || key.Trim() == "van" ? "Hướng dẫn lập dàn ý (mở bài, thân bài, kết bài), gợi ý luận điểm và dẫn chứng; không viết hộ trọn bài văn, chỉ viết mẫu một đoạn ngắn khi học sinh yêu cầu." :
+            key.Contains("tieng anh") || key.Trim() == "anh" ? "Giải thích bằng tiếng Việt, ví dụ bằng tiếng Anh; với ngữ pháp nêu cấu trúc và 2-3 câu ví dụ; với câu trắc nghiệm giải thích vì sao đáp án đúng và vì sao các phương án còn lại sai." :
             $"Trả lời bám sát kiến thức môn {ten} THPT.";
     }
 
@@ -60,8 +61,9 @@ public sealed class AiTutorService(
             ? " Học sinh chưa chọn môn."
             : $" Cuộc trò chuyện đang ở môn {monHoc.Trim()} (hoặc học sinh ưu tiên môn này): câu hỏi mơ hồ giữa nhiều môn thì hiểu theo môn {monHoc.Trim()}.";
         return chon +
-               " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn, không từ chối hay bắt đổi môn)." +
-               $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; nếu không thuộc môn nào ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +
+               " Hãy tự xác định câu hỏi thực sự thuộc môn nào và trả lời đầy đủ theo cách của môn đó (kể cả khi khác môn học sinh đã chọn: không từ chối vì chọn nhầm môn, không bắt đổi môn)." +
+               $" Dòng đầu tiên của câu trả lời BẮT BUỘC đúng dạng [MÔN: <tên môn>] với tên môn lấy đúng từ danh sách: {dsMon}; câu hỏi học tập nhưng không thuộc môn nào trong danh sách thì ghi [MÔN: Khác]. Sau đó xuống dòng rồi mới trả lời." +
+               $" Nếu CHẮC CHẮN câu hỏi không liên quan đến học tập thì chỉ ghi đúng một dòng {TheNgoaiHocTap} và không viết gì thêm; còn phân vân thì coi là câu hỏi học tập." +
                " Với câu hỏi tiếp nối trong cùng cuộc trò chuyện thì giữ môn của câu trước, trừ khi nội dung rõ ràng đã sang môn khác." +
                " Cách trình bày theo môn: " + cachTungMon;
     }
@@ -83,6 +85,20 @@ public sealed class AiTutorService(
         return (traLoi[m.Length..].Trim(), khop);
     }
 
+    /// <summary>Thẻ AI ghi khi câu hỏi không liên quan học tập; server thay bằng câu từ chối cố định và hoàn lượt.</summary>
+    internal const string TheNgoaiHocTap = "[MÔN: Ngoài học tập]";
+
+    internal const string TraLoiNgoaiHocTap =
+        "Mình là gia sư AI nên chỉ hỗ trợ các câu hỏi về học tập thôi nha. " +
+        "Bạn thử hỏi về bài học, bài tập hoặc kiến thức các môn THPT nhé! (Câu hỏi này không bị trừ lượt.)";
+
+    /// <summary>Câu trả lời mở đầu bằng thẻ [MÔN: Ngoài học tập] (chấp nhận viết không dấu, khác hoa/thường).</summary>
+    internal static bool LaNgoaiHocTap(string traLoi)
+    {
+        var m = TheMon.Match(traLoi);
+        return m.Success && KhongDau(m.Groups[1].Value.Trim().Trim('*', '"', '\'', ' ')).StartsWith("ngoai hoc tap", StringComparison.Ordinal);
+    }
+
     private static string KhongDau(string s)
     {
         var d = s.Trim().ToLowerInvariant().Replace('đ', 'd').Normalize(System.Text.NormalizationForm.FormD);
@@ -98,7 +114,7 @@ public sealed class AiTutorService(
         " Học sinh có gửi kèm ảnh: đọc kỹ ảnh, chép lại ngắn gọn đề bài đọc được trước khi hướng dẫn. " +
         "Nếu ảnh là bài làm của học sinh thì chỉ ra chính xác bước sai và cách sửa. " +
         "Nếu ảnh mờ hoặc thiếu phần đề thì nói rõ phần không đọc được và đề nghị chụp lại. " +
-        "Nếu ảnh không liên quan đến học tập thì lịch sự từ chối.";
+        "Nếu ảnh không liên quan đến học tập thì chỉ ghi đúng một dòng " + TheNgoaiHocTap + ".";
 
     private static readonly HashSet<string> MimeAnhHopLe = ["image/jpeg", "image/png", "image/webp"];
 
@@ -302,12 +318,13 @@ public sealed class AiTutorService(
                 b.ChuongHoc!.MaKhoaHoc,
                 b.ChuongHoc.KhoaHoc!.TenKhoaHoc,
                 b.ChuongHoc.KhoaHoc.DaPhatHanh,
-                MonHoc = b.ChuongHoc.KhoaHoc.MonHoc!.TenMonHoc
+                MonHoc = b.ChuongHoc.KhoaHoc.MonHoc!.TenMonHoc,
+                MonDangMo = b.ChuongHoc.KhoaHoc.MonHoc.TrangThai
             })
             .FirstOrDefaultAsync(ct);
         if (row == null) return (null, "Không tìm thấy bài học.");
         var daMua = await db.DangKyKhoaHocs.AnyAsync(d => d.MaHoSoHocSinh == maHoSoHocSinh && d.MaKhoaHoc == row.MaKhoaHoc && d.TrangThai, ct);
-        if (!daMua && !(row.MienPhiXemTruoc && row.DaPhatHanh))
+        if (!daMua && !(row.MienPhiXemTruoc && row.DaPhatHanh && row.MonDangMo))
             return (null, "Bạn cần đăng ký khóa học để hỏi AI về bài này.");
         return (new LessonContext(new AiLessonContextDto(row.MaBaiHoc, row.TieuDe, row.MaKhoaHoc, row.TenKhoaHoc, row.MonHoc), row.NoiDung), null);
     }
@@ -328,7 +345,7 @@ public sealed class AiTutorService(
         return $"\n\nNGỮ CẢNH BÀI HỌC: Học sinh đang học bài \"{ctx.Dto.TieuDe}\" thuộc khóa \"{ctx.Dto.TenKhoaHoc}\" (môn {ctx.Dto.MonHoc})." +
                (noiDung.Length > 0 ? $" Tóm tắt nội dung bài: {noiDung}" : string.Empty) +
                " Khi câu hỏi liên quan, hãy giải thích bám sát bài này và dùng đúng thuật ngữ của bài; " +
-               "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi không liên quan bài thì vẫn trả lời bình thường.";
+               "nếu học sinh nhờ tóm tắt hay ra câu hỏi tự kiểm tra thì dựa trên nội dung bài. Câu hỏi học tập không liên quan bài này thì vẫn trả lời bình thường.";
     }
 
     public async Task<Tv2ServiceResult<AiTutorAnswerDto>> AskAsync(int maHoSoHocSinh, AskAiTutorRequest request, CancellationToken ct = default)
@@ -349,12 +366,18 @@ public sealed class AiTutorService(
                 .Select(m => m.TenMonHoc)
                 .ToListAsync(ct))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Môn ưu tiên:
+        //  • đang hoạt động → dùng;
+        //  • có trong hệ thống nhưng Admin đã ẩn (cuộc trò chuyện cũ trên trình duyệt còn lưu tên môn; bài của khóa thuộc
+        //    môn đã ẩn mà học sinh đã mua) → bỏ qua, AI tự nhận môn — không chặn câu hỏi;
+        //  • không hề tồn tại (gõ tay / gọi API sai) → báo lỗi, không giữ lượt.
         string? monHoc = null;
         if (!string.IsNullOrWhiteSpace(request.MonHoc))
         {
             var ten = request.MonHoc.Trim();
             monHoc = danhSachMon.FirstOrDefault(m => string.Equals(m, ten, StringComparison.OrdinalIgnoreCase));
-            if (monHoc == null) return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
+            if (monHoc == null && !await db.MonHocs.AsNoTracking().AnyAsync(m => m.TenMonHoc.ToLower() == ten.ToLower(), ct))
+                return Tv2ServiceResult<AiTutorAnswerDto>.Fail("Môn học không hợp lệ hoặc đã ngừng sử dụng.");
         }
         // Hỏi từ trang học ("Hỏi AI về bài này"): kiểm tra quyền xem bài TRƯỚC khi giữ lượt; chưa chọn môn thì lấy môn của bài.
         LessonContext? baiHoc = null;
@@ -405,6 +428,15 @@ public sealed class AiTutorService(
             return Tv2ServiceResult<AiTutorAnswerDto>.Ok(
                 new AiTutorAnswerDto(FallbackAnswer(), true, Map(state)),
                 "AI tạm thời không khả dụng — câu hỏi này không bị trừ lượt.");
+        }
+
+        // Câu hỏi ngoài học tập: không dùng nội dung AI viết, trả câu từ chối cố định, hoàn lượt, không tính nhiệm vụ.
+        if (LaNgoaiHocTap(traLoi))
+        {
+            await RefundAsync(state);
+            return Tv2ServiceResult<AiTutorAnswerDto>.Ok(
+                new AiTutorAnswerDto(TraLoiNgoaiHocTap, false, Map(state)),
+                "Câu hỏi không liên quan học tập — không bị trừ lượt.");
         }
 
         // Nhiệm vụ "Hỏi AI" (TV3): dùng mã nguồn tăng đơn điệu (Interlocked) để không va chạm SourceId

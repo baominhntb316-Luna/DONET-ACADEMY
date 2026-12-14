@@ -19,6 +19,8 @@ jobs:
       - run: dotnet build DONET_Academy.slnx --no-restore --configuration Release
       - name: Validate TV1 explicit foreign keys
         run: dotnet run --project tests/TV1.ForeignKeys --configuration Release
+      - name: Run TV4 tutoring and policy invariants
+        run: dotnet run --project tests/TV4.TutoringRules --configuration Release
       - name: Start both MVC hosts and test TV1 APIs
         shell: bash
         env:

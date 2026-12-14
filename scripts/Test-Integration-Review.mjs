@@ -12,7 +12,7 @@ async function call(token,path,body,method=body===undefined?'GET':'POST',status=
 const login=async(email,password,role)=>(await call(null,'auth/login',{username:email,password,role})).accessToken;
 const opts=await call(null,'profiles/options');
 const email='review-'+randomUUID()+'@example.test', password='Test!Aa9-'+randomUUID();
-await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'Integration Student',soDienThoai:'0904567891',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'Integration Student',soDienThoai:'09'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'),maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
 const student=await login(email,password,'HocSinh');
 const teacher=await login('binh.teacher@donet.academy',process.env.Tv1__DemoPassword,'GiaoVien');
 const admin=await login(process.env.Tv1__AdminEmail,process.env.Tv1__AdminPassword,'Admin');

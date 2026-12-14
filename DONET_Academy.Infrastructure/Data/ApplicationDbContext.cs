@@ -158,6 +158,26 @@ namespace DONET_Academy.Infrastructure.Data
             builder.Entity<ViTien>().Property(p => p.RowVersion).IsRowVersion();
             builder.Entity<LichRanhGiaoVien>().Property(p => p.RowVersion).IsRowVersion();
 
+            if (Database.IsNpgsql())
+            {
+                // Use the same filtered uniqueness rules with PostgreSQL identifiers and booleans.
+                builder.Entity<ApplicationUser>().HasIndex(x => x.MaNguoiDung).HasFilter("\"MaNguoiDung\" IS NOT NULL");
+                builder.Entity<HocSinh_ToHop>().HasIndex(x => x.MaHoSoHocSinh).HasFilter("\"LaToHopChinh\"");
+                builder.Entity<HoanTien>().HasIndex(x => x.MaGiaoDichVi).HasFilter("\"MaGiaoDichVi\" IS NOT NULL");
+                builder.Entity<BaiLam>().HasIndex(x => new { x.MaHoSoHocSinh, x.MaBoDe })
+                    .HasFilter("\"AssignmentId\" IS NULL AND \"ExpiresUtc\" IS NOT NULL AND NOT \"DaNop\" AND NOT \"Expired\"");
+                builder.Entity<BaiLam>().HasIndex(x => new { x.MaHoSoHocSinh, x.AssignmentId })
+                    .HasFilter("\"AssignmentId\" IS NOT NULL");
+
+                // Legacy form dates and Vietnam calendar days also arrive with Kind=Unspecified.
+                var utc = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
+                    value => value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc),
+                    value => value);
+                foreach (var property in builder.Model.GetEntityTypes().SelectMany(t => t.GetProperties())
+                    .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?)))
+                    property.SetValueConverter(utc);
+            }
+
             // Currency Decimal Precision (18, 0)
             foreach (var property in builder.Model.GetEntityTypes()
                 .SelectMany(t => t.GetProperties())

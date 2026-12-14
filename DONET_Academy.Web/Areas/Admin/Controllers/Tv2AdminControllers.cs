@@ -133,7 +133,11 @@ public sealed class CombinationsController(Tv1ApiClient api) : Tv2AdminControlle
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(int id, SaveDefaultCombinationRequest request)
     {
-        await RunAsync(Api.PutAsync<AdminCombinationDto>($"api/admin/academic/combinations/{id}", request), "Đã cập nhật tổ hợp.");
+        var r = await RunAsync(Api.PutAsync<AdminCombinationDto>($"api/admin/academic/combinations/{id}", request), "Đã cập nhật tổ hợp.");
+        // Tổ hợp đang có học sinh chọn: nhắc Admin rằng đổi môn sẽ đổi luôn bộ môn của các học sinh đó.
+        if (r.Success && r.Value is { SoHocSinhChon: > 0 } t)
+            TempData["Success"] = $"Đã cập nhật tổ hợp. Lưu ý: {t.SoHocSinhChon} học sinh đang chọn tổ hợp này — nếu bạn vừa đổi môn, " +
+                                  "bộ môn, gợi ý và bộ lọc khóa học của họ cũng đổi theo.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -255,9 +259,40 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
         return ok ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Edit), new { id });
     }
 
+    /// <summary>
+    /// Chương/bài gửi lên phải thuộc ĐÚNG khóa đang sửa ({id} trên URL). Backend xử lý theo mã chương/bài, nên form bị sửa tay
+    /// hoặc tab cũ có thể xóa/thêm nhầm sang khóa khác mà thông báo lại hiện trên trang khóa này.
+    /// </summary>
+    private async Task<string?> KiemTraThuocKhoaAsync(int id, int? chapterId = null, int? lessonId = null)
+    {
+        var r = await Api.GetAsync<AdminCourseDetailDto>($"api/admin/academic/courses/{id}");
+        if (!r.Success || r.Value == null) return r.Error ?? "Không tìm thấy khóa học.";
+        if (chapterId.HasValue && !r.Value.Chuongs.Any(c => c.MaChuongHoc == chapterId.Value))
+            return "Chương này không thuộc khóa học đang sửa (có thể đã bị xóa). Hãy tải lại trang.";
+        if (lessonId.HasValue && !r.Value.Chuongs.Any(c => c.BaiHocs.Any(b => b.MaBaiHoc == lessonId.Value)))
+            return "Bài học này không thuộc khóa học đang sửa (có thể đã bị xóa). Hãy tải lại trang.";
+        return null;
+    }
+
+    /// <summary>Ô số (thứ tự, thời lượng) nhập chữ → model binding bỏ qua âm thầm; báo lỗi thay vì lưu như để trống.</summary>
+    private string? LoiNhapSo()
+    {
+        foreach (var (key, label) in new[] { ("ThuTu", "Thứ tự"), ("ThoiLuongPhut", "Thời lượng") })
+            if (ModelState.Any(m => (m.Key == key || m.Key.EndsWith("." + key)) && m.Value is { Errors.Count: > 0 }))
+                return $"{label} phải là số nguyên.";
+        return null;
+    }
+
+    private IActionResult VeTrangSua(int id, string loi)
+    {
+        TempData["Error"] = loi;
+        return RedirectToAction(nameof(Edit), new { id });
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateChapter(int id, SaveChapterRequest request)
     {
+        if (LoiNhapSo() is { } loiSo) return VeTrangSua(id, loiSo);
         await RunAsync(Api.PostAsync<AdminChapterDto>($"api/admin/academic/courses/{id}/chapters", request), "Đã thêm chương.");
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -265,6 +300,8 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateChapter(int id, int chapterId, SaveChapterRequest request)
     {
+        if (LoiNhapSo() is { } loiSo) return VeTrangSua(id, loiSo);
+        if (await KiemTraThuocKhoaAsync(id, chapterId: chapterId) is { } loi) return VeTrangSua(id, loi);
         await RunAsync(Api.PutAsync<AdminChapterDto>($"api/admin/academic/chapters/{chapterId}", request), "Đã cập nhật chương.");
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -272,6 +309,7 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteChapter(int id, int chapterId)
     {
+        if (await KiemTraThuocKhoaAsync(id, chapterId: chapterId) is { } loi) return VeTrangSua(id, loi);
         await RunMessageAsync(Api.SendAsync<ApiMessageDto>(HttpMethod.Delete, $"api/admin/academic/chapters/{chapterId}"), "Đã xóa chương.");
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -279,6 +317,8 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateLesson(int id, int chapterId, SaveLessonRequest request)
     {
+        if (LoiNhapSo() is { } loiSo) return VeTrangSua(id, loiSo);
+        if (await KiemTraThuocKhoaAsync(id, chapterId: chapterId) is { } loi) return VeTrangSua(id, loi);
         await RunAsync(Api.PostAsync<AdminLessonDto>($"api/admin/academic/chapters/{chapterId}/lessons", request), "Đã thêm bài học.");
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -328,6 +368,8 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateLesson(int id, int lessonId, SaveLessonRequest request)
     {
+        if (LoiNhapSo() is { } loiSo) return VeTrangSua(id, loiSo);
+        if (await KiemTraThuocKhoaAsync(id, lessonId: lessonId) is { } loi) return VeTrangSua(id, loi);
         await RunAsync(Api.PutAsync<AdminLessonDto>($"api/admin/academic/lessons/{lessonId}", request), "Đã cập nhật bài học.");
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -335,6 +377,7 @@ public sealed class CoursesController(Tv1ApiClient api, IWebHostEnvironment env)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteLesson(int id, int lessonId)
     {
+        if (await KiemTraThuocKhoaAsync(id, lessonId: lessonId) is { } loi) return VeTrangSua(id, loi);
         await RunMessageAsync(Api.SendAsync<ApiMessageDto>(HttpMethod.Delete, $"api/admin/academic/lessons/{lessonId}"), "Đã xóa bài học.");
         return RedirectToAction(nameof(Edit), new { id });
     }

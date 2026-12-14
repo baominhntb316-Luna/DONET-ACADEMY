@@ -8,9 +8,14 @@ public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Ap
     public ApplicationDbContext CreateDbContext(string[] args)
     {
         // Design-time schema operations must not start the web host or its seeders.
+        var postgres = args.Contains("--postgres");
         var connection = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? @"Server=(localdb)\MSSQLLocalDB;Database=DONET_Academy_V2_DB;Trusted_Connection=True;TrustServerCertificate=True";
-        return new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseSqlServer(connection).Options);
+            ?? (postgres ? "Host=localhost;Database=donet_academy" : @"Server=(localdb)\MSSQLLocalDB;Database=DONET_Academy_V2_DB;Trusted_Connection=True;TrustServerCertificate=True");
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        if (postgres)
+            PostgresDatabase.Configure(options, connection);
+        else
+            options.UseSqlServer(connection);
+        return new ApplicationDbContext(options.Options);
     }
 }

@@ -26,7 +26,9 @@ public sealed record SlotDto(
     decimal GiaTien,
     string TrangThai,
     string? RowVersionBase64,
-    string? TenHocSinhDat = null);
+    string? TenHocSinhDat = null,
+    bool CoViPhamHoacVangMat = false,
+    string? NhanTrangThaiDong = null);
 
 public sealed record TutorListItemDto(
     int MaHoSoGiaoVien,
@@ -101,7 +103,10 @@ public sealed record BookingDto(
     string? TrangThaiYeuCauHuy,
     bool DaDanhGia,
     int SoGioBaoTruocHuy,
-    double TiLeHoanDungHan);
+    double TiLeHoanDungHan,
+    bool CoViPhamHoacVangMat = false,
+    string? NhanTrangThaiDong = null,
+    bool CoTheDanhGia = false);
 
 // --- Module 6: Phiên học 1-1 ---
 public sealed record SessionDto(
@@ -131,7 +136,12 @@ public sealed record SessionDto(
     bool DaCoYeuCauHuy = false,
     string? TrangThaiYeuCauHuy = null,
     double TiLeSanNhan = 0.20,
-    string? TrangThaiDatLich = null);
+    string? TrangThaiDatLich = null,
+    int ThoiGianDaRoiHocSinhGiay = 0,
+    int ThoiGianDaRoiGiaoVienGiay = 0,
+    bool CoViPhamHoacVangMat = false,
+    string? NhanTrangThaiDong = null,
+    bool CoTheDanhGia = false);
 
 public sealed record CompleteSessionRequest([StringLength(500)] string? GhiChuBuoiHoc);
 

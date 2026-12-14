@@ -1,10 +1,13 @@
 @model DONET_Academy.Core.Contracts.LessonDto
 @{
     ViewData["Title"] = Model.TieuDe;
-    // Chỉ nhúng video từ nguồn https (YouTube/Vimeo...) — link khác hiển thị dạng nút mở tab mới.
+    // Chỉ nhúng khi link BẮT ĐẦU bằng địa chỉ nhúng YouTube/Vimeo (link cũ dạng "https://evil.com/youtube.com/embed/..."
+    // chứa chuỗi nhưng không phải YouTube → không nhúng). Link khác hiển thị dạng nút mở tab mới.
     var video = Model.VideoUrl;
-    var embed = !string.IsNullOrWhiteSpace(video) && video.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
-                (video.Contains("youtube.com/embed/") || video.Contains("player.vimeo.com/"));
+    var embed = !string.IsNullOrWhiteSpace(video) &&
+                (video.StartsWith("https://www.youtube.com/embed/", StringComparison.OrdinalIgnoreCase) ||
+                 video.StartsWith("https://www.youtube-nocookie.com/embed/", StringComparison.OrdinalIgnoreCase) ||
+                 video.StartsWith("https://player.vimeo.com/video/", StringComparison.OrdinalIgnoreCase));
     // Còn bài bị khóa phía sau bài hiện tại → mời đăng ký thay vì hiện "Bài tiếp" dẫn vào trang 403.
     var allLessons = Model.Chuongs.SelectMany(c => c.BaiHocs).ToList();
     var currentIdx = allLessons.FindIndex(b => b.MaBaiHoc == Model.MaBaiHoc);

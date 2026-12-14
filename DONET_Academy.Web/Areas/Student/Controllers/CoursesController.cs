@@ -45,10 +45,12 @@ public sealed class CoursesController(BackendApiClient api) : Controller
         return View(res.Value);
     }
 
+    /// <param name="gia">Giá học sinh thấy trên trang (VND, số nguyên) — Backend từ chối nếu giá đã đổi.</param>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Purchase(int id)
+    public async Task<IActionResult> Purchase(int id, decimal? gia)
     {
-        var res = await api.PostAsync<PurchaseCourseResultDto>($"api/academic/courses/{id}/purchase");
+        var query = gia.HasValue ? "?gia=" + gia.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+        var res = await api.PostAsync<PurchaseCourseResultDto>($"api/academic/courses/{id}/purchase{query}");
         if (!res.Success || res.Value == null)
         {
             TempData["Error"] = res.Error;

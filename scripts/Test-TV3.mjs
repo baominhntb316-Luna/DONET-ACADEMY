@@ -6,15 +6,29 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {resolve} from 'node:path';
 
 const salt=randomUUID().replaceAll('-','');
-const password='Tv3!'+salt, adminEmail='admin@donet.academy';
+// SĐT phải đúng dạng VN (10 số, đầu 09) và không trùng giữa các tài khoản; họ tên không chứa số.
+const phoneBase=parseInt(salt.slice(0,7),16)%90000000;
+const phoneFor=n=>'09'+String((phoneBase+n)%100000000).padStart(8,'0');
+const letters=n=>String.fromCharCode(65+Math.floor(n/26)%26)+String.fromCharCode(65+n%26);
+const password='Tv3!'+salt, adminEmail='bootstrap-'+salt+'@example.test';
 const sql=process.argv.includes('--sql');
+const postgres=process.argv.includes('--postgres');
+const relational=sql || postgres;
 const testLearning=process.argv.includes('--tv2-fixture');
 const configuration=process.argv.includes('--release')?'Release':'Debug';
-const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:sql?'SqlServer':'InMemoryDemo',
+const env={...process.env, ASPNETCORE_ENVIRONMENT:'Development',DatabaseProvider__Mode:postgres?'Postgres':sql?'SqlServer':'InMemoryDemo',
     Tv1__SeedDemo:'true', Tv1__CreateSchema:'true', Tv1__AdminEmail:adminEmail,Tv1__AdminPassword:password,
     Tv1__DemoPassword:password,Backend__BaseUrl:'http://127.0.0.1:5149/',
     Tv2__LessonMinStudySeconds:'0'}; // TV2: tắt luật thời gian học tối thiểu khi test tự động bấm hoàn thành bài
 if(sql) env.ConnectionStrings__DefaultConnection='Server=(localdb)\\MSSQLLocalDB;Database=TV3_Test_'+salt+';Integrated Security=true;TrustServerCertificate=true';
+if (postgres) {
+    // Create a fresh database per run on a local disposable PostgreSQL server.
+    const url = new URL(process.env.TV3_POSTGRES_URL);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1'].includes(url.hostname))
+        throw Error('TV3_POSTGRES_URL must point to a local PostgreSQL test server.');
+    url.pathname = '/tv3_test_' + salt;
+    env.ConnectionStrings__DefaultConnection = url.toString();
+}
 if(testLearning) env.Tv2__Gemini__ApiKey='';
 const hosts=[];
 function host(project,port) {
@@ -62,19 +76,26 @@ try {
     const subjectId=opts.subjects.find(x=>x.name==='Toán học').id;
     const teacherEmail='teacher-'+salt+'@example.test';
     await call(null,'auth/register',{role:'GiaoVien',email:teacherEmail,password,confirmPassword:password,hoTen:'GV thứ hai',
-        soDienThoai:'0901234568',maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
+        soDienThoai:phoneFor(1),maMonHoc:subjectId,bangCapChungChi:'Chứng chỉ',urlHoSo:'https://example.test/cv.pdf'},'POST',201);
     const secondTeacher=await login(teacherEmail,'GiaoVien');
     const secondProfile=await call(secondTeacher,'auth/me');
+    assert.deepEqual(await call(secondTeacher,'tv3/teaching-subjects'),[]);
     const teacherReview = (await call(admin,'admin/teachers')).find(row => row.id === secondProfile.maHoSoGiaoVien);
     const reviewPath = 'admin/teachers/'+secondProfile.maHoSoGiaoVien;
     await call(admin,reviewPath+'/review',{approve:true,version:teacherReview.rowVersion ?? 'initial'},'PUT',204);
     await call(admin,reviewPath+'/subjects/'+subjectId+'/review',{approve:true},'PUT',204);
     const otherEmail='tv3-'+salt+'@example.test';
     await call(null,'auth/register',{role:'HocSinh',email:otherEmail,password,confirmPassword:password,hoTen:'HS kiểm thử',
-        soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+        soDienThoai:phoneFor(2),maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
     const student=await login(otherEmail,'HocSinh'), other=demoStudent;
     const me=await call(student,'auth/me');
     const api=(user,p,...args)=>call(user,'tv3/'+p,...args);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    const chemistry=opts.subjects.find(s=>s.name==='Hóa học');
+    await call(secondTeacher,'profiles/teacher/subjects',{maMonHoc:chemistry.id,trinhDo:'Đại học',giaTienMoiGio:100000},'POST',201);
+    assert.deepEqual((await api(secondTeacher,'teaching-subjects')).map(s=>s.id),[subjectId]);
+    await call(admin,reviewPath+'/subjects/'+chemistry.id+'/review',{approve:true},'PUT',204);
+    assert.deepEqual(new Set((await api(secondTeacher,'teaching-subjects')).map(s=>s.id)),new Set([subjectId,chemistry.id]));
     const warmup=await api(admin,'templates',{name:'Nộp bài khởi động',condition:'assignment',reward:90});
     const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
     const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
@@ -262,10 +283,18 @@ try {
         image:'https://example.test/figure.png',options:['a','b','c','d'],correct:1});
     const created=(await api(teacher,'questions')).find(q=>q.id===extra.id);
     assert.equal(created.difficulty,4);assert.equal(created.image,'https://example.test/figure.png');
-    await api(secondTeacher,'questions/'+extra.id+'/archive',{},'POST',403);
-    await api(teacher,'questions/'+extra.id+'/archive',{});
+    const archive='questions/'+extra.id+'/archive';
+    const changedQuestion=await api(teacher,'questions/'+extra.id,{...created,text:'Nội dung mới',revision:created.revision,
+        options:created.options.map(o=>o.text),correct:1},'PUT');
+    await api(secondTeacher,archive,{revision:changedQuestion.revision},'POST',403);
+    await api(teacher,archive,{},'POST',409);
+    await api(teacher,archive,{revision:created.revision},'POST',409);
+    assert.equal((await api(teacher,'questions')).find(q=>q.id===extra.id).text,'Nội dung mới');
+    await api(teacher,archive,{revision:changedQuestion.revision});
+    await api(teacher,archive,{revision:changedQuestion.revision});
     assert(!(await api(teacher,'questions')).some(q=>q.id===extra.id));
-    await api(teacher,'questions/'+ids[0]+'/archive',{});
+    const usedQuestion=(await api(teacher,'questions')).find(q=>q.id===ids[0]);
+    await api(teacher,'questions/'+usedQuestion.id+'/archive',{revision:usedQuestion.revision});
     assert.equal((await api(student,'attempts/'+attempt+'/result')).score,7);
     const loginPage=await fetch('http://127.0.0.1:5148/Account/Login');
     const cookie=loginPage.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
@@ -299,8 +328,8 @@ try {
         for(let offset=0;offset<30;offset+=5) {
             pupils.push(...await Promise.all(Array.from({length:5},async(_,i)=>{
                 const email='class-'+(offset+i)+'-'+salt+'@example.test';
-                await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'HS '+(offset+i),
-                    soDienThoai:'0900000001',maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
+                await call(null,'auth/register',{role:'HocSinh',email,password,confirmPassword:password,hoTen:'HS lớp '+letters(offset+i),
+                    soDienThoai:phoneFor(10+offset+i),maKhoiLop:opts.grades[0].id,maToHopMon:opts.combinations[0].id},'POST',201);
                 return login(email,'HocSinh');
             })));
         }
@@ -332,12 +361,12 @@ try {
         assert.equal((await call(student,'academic/ai-tutor/quota')).dangLamBaiThi,false);
         const {checkLearningMissions,checkOverlappingAi}=await import('./Test-TV3-learning.mjs');
         await checkLearningMissions({call,student,other,missions:learningMissions});
-        if(sql) await checkOverlappingAi(call,other,learningMissions.ai);
+        if(relational) await checkOverlappingAi(call,other,learningMissions.ai);
     }
     const {checkLogic}=await import('./Test-TV3-logic.mjs');
     await checkLogic({api,teacher,student,other,otherId:(await call(other,'auth/me')).maHoSoHocSinh,admin,subjectId,me,today,warmup,warmDay,level,
-        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password}:null});
-    if(sql) {
+        browserLogin:process.argv.includes('--chrome')?{base:new URL(screen.url).origin,password,adminEmail,teacherEmail}:null});
+    if(relational) {
         const stopped=new Promise(resolve=>backend.once('exit',resolve));
         backend.kill(); await stopped;
         await ready('http://127.0.0.1:5149/api/profiles/options',host('DONET_Academy.Backend',5149));
@@ -345,6 +374,6 @@ try {
         assert.equal((await api(fresh,'me/missions')).xp,testLearning?128:110);
         assert.equal((await api(fresh,'attempts/'+attempt+'/result')).score,7);
     }
-    console.log('PASS: '+(sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);
+    console.log('PASS: '+(postgres?'PostgreSQL':sql?'SQL Server':'InMemory')+', MVC login and exam screen, 7/10, replay, result isolation, both assignment types and grading, XP '+before+' -> '+after.xp);
 } catch(error) { for(const h of hosts) console.error(h.lastLog().split('fail:').at(-1).slice(0,2800)); throw error; }
 finally { for(const h of hosts) h.kill(); }

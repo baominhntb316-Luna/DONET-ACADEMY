@@ -22,19 +22,22 @@ $suffix=[guid]::NewGuid().ToString("N")
 $pass="Smoke-"+[guid]::NewGuid().ToString("N")+"A9!"
 $studentEmail="tv1-student-$suffix@example.test"
 $teacherEmail="tv1-teacher-$suffix@example.test"
-Call POST "/api/auth/register" @{hoTen="Smoke Student";email=$studentEmail;soDienThoai="0901234567";password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 201
+# Phone must be a valid unique VN mobile number -> random per run.
+$phoneBase=Get-Random -Minimum 10000000 -Maximum 99999000
+$studentPhone="09{0:D8}" -f $phoneBase; $teacherPhone="09{0:D8}" -f ($phoneBase+1); $approvedPhone="09{0:D8}" -f ($phoneBase+2)
+Call POST "/api/auth/register" @{hoTen="Smoke Student";email=$studentEmail;soDienThoai=$studentPhone;password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 201
 Call POST "/api/auth/login" @{username=$studentEmail;password="wrong";role="HocSinh"} "" 401
 $student=Call POST "/api/auth/login" @{username=$studentEmail;password=$pass;role="HocSinh"}
 $me=Call GET "/api/auth/me" $null $student.accessToken
 Call GET "/api/admin/users" $null $student.accessToken 403
 Call GET "/api/profiles/me" $null $student.accessToken
 Call PUT "/api/profiles/me" @{hoTen="Test";soDienThoai="abc";timezone="Asia/Ho_Chi_Minh"} $student.accessToken 400
-Call PUT "/api/profiles/me" @{hoTen="Test";soDienThoai="0901234567";timezone="Mars/Olympus"} $student.accessToken 400
-Call PUT "/api/profiles/me" @{hoTen="Updated Smoke Student";soDienThoai="0901234567";timezone="Asia/Ho_Chi_Minh"} $student.accessToken 204
+Call PUT "/api/profiles/me" @{hoTen="Test";soDienThoai=$studentPhone;timezone="Mars/Olympus"} $student.accessToken 400
+Call PUT "/api/profiles/me" @{hoTen="Updated Smoke Student";soDienThoai=$studentPhone;timezone="Asia/Ho_Chi_Minh"} $student.accessToken 204
 $profile=Call GET "/api/profiles/me" $null $student.accessToken
 if($profile.hoTen -ne "Updated Smoke Student"){throw "Profile update not persisted"}
-Call POST "/api/auth/register" @{hoTen="Duplicate";email=$studentEmail;soDienThoai="0901234567";password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 400
-Call POST "/api/auth/register" @{hoTen="Smoke Teacher";email=$teacherEmail;soDienThoai="0901234568";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
+Call POST "/api/auth/register" @{hoTen="Duplicate";email=$studentEmail;soDienThoai=$studentPhone;password=$pass;confirmPassword=$pass;role="HocSinh";maKhoiLop=$opts.grades[0].id;maToHopMon=$opts.combinations[0].id} "" 400
+Call POST "/api/auth/register" @{hoTen="Smoke Teacher";email=$teacherEmail;soDienThoai=$teacherPhone;password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
 $teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
 $teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
 Call PUT "/api/admin/teachers/$($teacherMe.maHoSoGiaoVien)/review" @{version=(ReviewVersion $teacherMe.maHoSoGiaoVien);approve=$false;reason="Bo sung ho so";retryAfter=[datetime]::UtcNow.AddDays(7)} $admin.accessToken 204
@@ -43,7 +46,7 @@ if($rejected.status -ne "TuChoi" -or $rejected.canResubmit){throw "Rejected teac
 Call POST "/api/profiles/teacher/resubmit" @{bangCapChungChi="New certificate";urlHoSo="https://example.test/new.pdf"} $teacher.accessToken 409
 # A separate account checks the approved path.
 $teacherEmail="tv1-approved-$suffix@example.test"
-Call POST "/api/auth/register" @{hoTen="Approved Teacher";email=$teacherEmail;soDienThoai="0901234569";password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
+Call POST "/api/auth/register" @{hoTen="Approved Teacher";email=$teacherEmail;soDienThoai=$approvedPhone;password=$pass;confirmPassword=$pass;role="GiaoVien";maMonHoc=$opts.subjects[0].id;bangCapChungChi="Chung chi demo";urlHoSo="https://example.test/cv.pdf"} "" 201
 $teacher=Call POST "/api/auth/login" @{username=$teacherEmail;password=$pass;role="GiaoVien"}
 $teacherMe=Call GET "/api/auth/me" $null $teacher.accessToken
 Call POST "/api/profiles/teacher/subjects" @{maMonHoc=$opts.subjects[1].id;trinhDo="Thac si";giaTienMoiGio=150000} $teacher.accessToken 201

@@ -53,17 +53,23 @@
                         @foreach (var s in Model.Slots)
                         {
                             var isExpiredEmpty = s.TrangThai == "Trong" && DateTime.SpecifyKind(s.ThoiGianBatDau, DateTimeKind.Utc) <= DateTime.UtcNow;
-                            var badgeClass = isExpiredEmpty
+                            var badgeClass = s.CoViPhamHoacVangMat
                                 ? "bg-secondary-subtle text-secondary border"
-                                : s.TrangThai switch
-                                {
-                                    "Trong" => "bg-success-subtle text-success border border-success-subtle",
-                                    "DaDat" => "bg-warning-subtle text-dark border border-warning",
-                                    "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
-                                    "HoanThanh" => "bg-info-subtle text-dark border",
-                                    _ => "bg-secondary-subtle text-secondary border"
-                                };
-                            var statusText = isExpiredEmpty ? "Đã quá giờ" : DisplayFormatHelper.StatusText(s.TrangThai);
+                                : isExpiredEmpty
+                                    ? "bg-secondary-subtle text-secondary border"
+                                    : s.TrangThai switch
+                                    {
+                                        "Trong" => "bg-success-subtle text-success border border-success-subtle",
+                                        "DaDat" => "bg-warning-subtle text-dark border border-warning",
+                                        "DangHoc" => "bg-primary-subtle text-primary border border-primary-subtle",
+                                        "HoanThanh" => "bg-info-subtle text-dark border",
+                                        _ => "bg-secondary-subtle text-secondary border"
+                                    };
+                            var statusText = s.CoViPhamHoacVangMat
+                                ? (s.NhanTrangThaiDong ?? "Đã đóng (vắng mặt)")
+                                : isExpiredEmpty
+                                    ? "Đã quá giờ"
+                                    : DisplayFormatHelper.StatusText(s.TrangThai);
                             <tr>
                                 <td class="small fw-semibold">#LR-@s.MaLichRanh</td>
                                 <td class="fw-bold">@s.TenMonHoc</td>
@@ -149,7 +155,8 @@
                         <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" value="@defaultEnd" required />
                     </div>
                 </div>
-                <div class="form-text small text-muted mb-3" data-slot-sync-preview></div>
+                <div class="form-text small text-muted mb-1" data-slot-sync-preview></div>
+                <div class="form-text small text-muted mb-3">Thời lượng mỗi ca dạy từ 45 phút đến 1 giờ 45 phút (105 phút); giờ kết thúc tự đồng bộ trước 1 giờ 30 phút khi chọn giờ bắt đầu.</div>
                 <div class="mb-4">
                     <label class="form-label small fw-bold">Học phí mỗi buổi (VNĐ)</label>
                     <input type="number" name="giaTien" class="form-control input-apple" value="180000" min="50000" step="10000" required />
@@ -195,7 +202,8 @@
                         <input type="datetime-local" name="thoiGianKetThuc" step="60" class="form-control input-apple" required />
                     </div>
                 </div>
-                <div class="form-text small text-muted mb-3" data-slot-sync-preview></div>
+                <div class="form-text small text-muted mb-1" data-slot-sync-preview></div>
+                <div class="form-text small text-muted mb-3">Thời lượng mỗi ca dạy từ 45 phút đến 1 giờ 45 phút (105 phút); giờ kết thúc tự đồng bộ trước 1 giờ 30 phút khi chọn giờ bắt đầu.</div>
                 <div class="mb-4">
                     <label class="form-label small fw-bold">Học phí (VNĐ)</label>
                     <input type="number" name="giaTien" class="form-control input-apple" min="50000" step="10000" required />

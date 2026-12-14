@@ -296,7 +296,16 @@ public sealed class CombinationService(ApplicationDbContext db, ILogger<Combinat
                 row.ThuTu = i + 1;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // 2 tab cùng sửa / tổ hợp vừa bị xóa ở tab khác → báo tải lại thay vì lỗi 500.
+            logger.LogWarning(ex, "Sửa tổ hợp tự tạo #{ToHop} của người dùng #{User} bị xung đột", maToHopMon, maNguoiDung);
+            return Tv2ServiceResult<CombinationDto>.Fail("Dữ liệu vừa thay đổi, vui lòng tải lại trang và thử lại.", 409);
+        }
         return Tv2ServiceResult<CombinationDto>.Ok(await LoadDtoAsync(maHoSoHocSinh, maNguoiDung, maToHopMon, ct), "Đã cập nhật tổ hợp.");
     }
 

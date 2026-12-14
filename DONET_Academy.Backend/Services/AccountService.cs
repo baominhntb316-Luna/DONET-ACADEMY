@@ -12,8 +12,13 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
 {
     public async Task<IdentityResult> RegisterAsync(RegisterRequest input)
     {
-        if (string.IsNullOrWhiteSpace(input.HoTen) || input.Email.Trim().Length > 100 || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher) || input.Password != input.ConfirmPassword)
-            return Fail("Vai trò hoặc mật khẩu xác nhận không hợp lệ.");
+        if (input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher)) return Fail("Vai trò không hợp lệ.");
+        var hoTen = Tv1Validation.NormalizeName(input.HoTen);
+        if (hoTen == null) return Fail(Tv1Validation.NameMessage);
+        if (input.Email.Trim().Length > 100) return Fail("Email tối đa 100 ký tự.");
+        var phone = Tv1Validation.NormalizePhone(input.SoDienThoai);
+        if (phone == null) return Fail(Tv1Validation.PhoneMessage);
+        if (input.Password != input.ConfirmPassword) return Fail("Mật khẩu xác nhận không khớp.");
         if (input.Role == Tv1Roles.Student &&
             (!await db.KhoiLops.AnyAsync(x => x.MaKhoiLop == input.MaKhoiLop) ||
              !await db.ToHopMons.AnyAsync(x => x.MaToHopMon == input.MaToHopMon && x.TrangThai && x.Loai == DONET_Academy.Core.Enums.LoaiToHop.MacDinh))) // TV2: chỉ tổ hợp mặc định
@@ -26,11 +31,12 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         if (await users.FindByEmailAsync(email) != null ||
             await db.TaiKhoans.AnyAsync(x => x.Email == email))
             return Fail("Không thể đăng ký email này.");
+        if (await PhoneInUseAsync(db, phone, null)) return Fail(Tv1Validation.PhoneInUseMessage);
         var role = await db.VaiTros.SingleAsync(x => x.TenVaiTro == input.Role);
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
         // Identity validates and hashes the password before creating the domain profile.
         // Persist principal IDs before adding composite-key join rows (important for InMemory too).
-        var user = new ApplicationUser { UserName=email, Email=email, PhoneNumber=input.SoDienThoai, HoTen=input.HoTen.Trim(), LockoutEnabled=true };
+        var user = new ApplicationUser { UserName=email, Email=email, PhoneNumber=phone, HoTen=hoTen, LockoutEnabled=true };
         var result = await users.CreateAsync(user,input.Password);
         if (!result.Succeeded) return result;
         TaiKhoan? account = null;
@@ -45,7 +51,7 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
             account = new TaiKhoan { Email=email, TenDangNhap=email, MatKhauHash="IDENTITY_MANAGED" };
             db.TaiKhoans.Add(account);
             await db.SaveChangesAsync();
-            var person = new NguoiDung { MaTaiKhoan=account.MaTaiKhoan, HoTen=input.HoTen.Trim(), SoDienThoai=input.SoDienThoai };
+            var person = new NguoiDung { MaTaiKhoan=account.MaTaiKhoan, HoTen=hoTen, SoDienThoai=phone };
             db.NguoiDungs.Add(person);
             await db.SaveChangesAsync();
             db.TaiKhoan_VaiTros.Add(new TaiKhoan_VaiTro { MaTaiKhoan=account.MaTaiKhoan, MaVaiTro=role.MaVaiTro });
@@ -95,7 +101,9 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         var user = await users.FindByEmailAsync(name) ?? await users.FindByNameAsync(name);
         if (user == null)
         {
-            var matches = await users.Users.Where(x => x.PhoneNumber == name).Take(2).ToListAsync();
+            // Đăng nhập bằng SĐT: nhận cả dạng có dấu cách / +84 (so với số đã chuẩn hóa) và dạng lưu cũ.
+            var phone = Tv1Validation.NormalizePhone(name) ?? name;
+            var matches = await users.Users.Where(x => x.PhoneNumber == phone || x.PhoneNumber == name).Take(2).ToListAsync();
             if (matches.Count == 1) user = matches[0];
         }
         if (user == null || input.Role is not (Tv1Roles.Student or Tv1Roles.Teacher or Tv1Roles.Admin)) return null;
@@ -122,5 +130,9 @@ public sealed class AccountService(ApplicationDbContext db, UserManager<Applicat
         .Include(x => x.TaiKhoan).Include(x => x.HoSoHocSinh).Include(x => x.HoSoGiaoVien)
         .SingleOrDefaultAsync(x => x.MaNguoiDung == user.MaNguoiDung);
     public static bool SafeUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
+    /// <summary>SĐT đã thuộc tài khoản khác chưa (bỏ qua chính người dùng exceptUserId khi sửa hồ sơ).</summary>
+    public static async Task<bool> PhoneInUseAsync(ApplicationDbContext db, string phone, int? exceptUserId, CancellationToken ct = default) =>
+        await db.NguoiDungs.AnyAsync(x => x.SoDienThoai == phone && (exceptUserId == null || x.MaNguoiDung != exceptUserId), ct) ||
+        await db.Users.AnyAsync(x => x.PhoneNumber == phone && (exceptUserId == null || x.MaNguoiDung != exceptUserId), ct);
     private static IdentityResult Fail(string message) => IdentityResult.Failed(new IdentityError { Description = message });
 }

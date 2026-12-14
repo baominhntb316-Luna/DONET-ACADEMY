@@ -236,7 +236,11 @@
       window.setTimeout(function () {
         if (!window.__donetBypassLeaveGuard) sendKeepAlive();
       }, 2500);
-      window.setInterval(sendKeepAlive, 45000);
+      window.setInterval(sendKeepAlive, 15000);
+      window.addEventListener('online', sendKeepAlive);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') sendKeepAlive();
+      });
     }
 
     window.addEventListener('pageshow', function (event) {
@@ -355,7 +359,7 @@
     const initialCancelStatus = roomContainer.dataset.cancelStatus || '';
     const isBeforeOpen = roomContainer.getAttribute('data-before-open') === 'true';
     const openJoinIso = roomContainer.getAttribute('data-open-join-utc') || '';
-    if (!sessionId || !statusUrl || initialCompleted || (role === 'admin' && initialTerminal)) return;
+    if (!sessionId || !statusUrl || initialTerminal) return;
 
     let reloading = false;
     let statusPollTimer = null;
@@ -484,11 +488,12 @@
 
       const parsedLeft = Date.parse(ssrLeaveIso);
       if (Number.isNaN(parsedLeft)) return;
-      const limitMins = role === 'student' ? 30 : 15;
-      partnerDeadlineMs = parsedLeft + limitMins * 60 * 1000;
+      const limitSecs = 10 * 60;
+      const accumulatedSecs = parseInt(banner.getAttribute('data-partner-accumulated-secs') || '0', 10) || 0;
+      partnerDeadlineMs = parsedLeft + Math.max(0, limitSecs - accumulatedSecs) * 1000;
       partnerMsgPrefix = role === 'student'
-        ? 'Nếu giáo viên không quay lại trong 30 phút, hệ thống sẽ tự đóng ca và hoàn tiền bảo vệ học sinh.'
-        : 'Nếu quá 15 phút học sinh không quay lại, hệ thống sẽ tự động đóng ca và chuyển học phí cho bạn.';
+        ? 'Nếu giáo viên không quay lại trong 10 phút, hệ thống sẽ tự đóng ca và hoàn tiền bảo vệ học sinh.'
+        : 'Nếu quá 10 phút học sinh không quay lại, hệ thống sẽ tự động đóng ca và chuyển học phí cho bạn.';
       partnerDetailEl = banner.querySelector('.text-muted');
       startPartnerCountdown();
     }
@@ -500,7 +505,8 @@
       const partnerLeft = role === 'student' ? Boolean(data.giaoVienDaRoiPhong) : Boolean(data.hocSinhDaRoiPhong);
       const partnerDisconnected = role === 'student' ? Boolean(data.giaoVienTamMatKetNoi) : Boolean(data.hocSinhTamMatKetNoi);
       const leftAtRaw = role === 'student' ? data.thoiGianRoiPhongGiaoVien : data.thoiGianRoiPhongHocSinh;
-      const limitMins = role === 'student' ? 30 : 15;
+      const accumulatedSecs = Number(role === 'student' ? data.thoiGianDaRoiGiaoVienGiay : data.thoiGianDaRoiHocSinhGiay) || 0;
+      const limitSecs = 10 * 60;
 
       while (banner.firstChild) banner.removeChild(banner.firstChild);
 
@@ -526,14 +532,16 @@
 
         const prevDeadlineMs = partnerDeadlineMs;
         const parsedLeft = leftAtRaw ? Date.parse(leftAtRaw) : NaN;
-        partnerDeadlineMs = !Number.isNaN(parsedLeft) ? parsedLeft + limitMins * 60 * 1000 : NaN;
+        partnerDeadlineMs = !Number.isNaN(parsedLeft)
+          ? parsedLeft + Math.max(0, limitSecs - accumulatedSecs) * 1000
+          : NaN;
         if (partnerDeadlineMs !== prevDeadlineMs) {
           partnerZeroSyncSent = false;
         }
 
         partnerMsgPrefix = role === 'student'
-          ? 'Nếu giáo viên không quay lại trong 30 phút, hệ thống sẽ tự đóng ca và hoàn tiền bảo vệ học sinh.'
-          : 'Nếu quá 15 phút học sinh không quay lại, hệ thống sẽ tự động đóng ca và chuyển học phí cho bạn.';
+          ? 'Nếu giáo viên không quay lại trong 10 phút, hệ thống sẽ tự đóng ca và hoàn tiền bảo vệ học sinh.'
+          : 'Nếu quá 10 phút học sinh không quay lại, hệ thống sẽ tự động đóng ca và chuyển học phí cho bạn.';
         partnerDetailEl = detail;
 
         if (!Number.isNaN(partnerDeadlineMs)) {
@@ -551,8 +559,8 @@
           ? 'Giáo viên đang tạm mất kết nối.'
           : 'Học sinh đang tạm mất kết nối.';
         detail.textContent = role === 'student'
-          ? 'Hệ thống đang chờ giáo viên mở lại phòng dạy.'
-          : 'Hệ thống đang chờ học sinh mở lại phòng học.';
+          ? 'Hệ thống đang chờ giáo viên mở lại phòng dạy (tối đa 1 phút xác nhận trước khi tính tạm rời phòng).'
+          : 'Hệ thống đang chờ học sinh mở lại phòng học (tối đa 1 phút xác nhận trước khi tính tạm rời phòng).';
       }
 
       banner.appendChild(title);
@@ -613,6 +621,7 @@
 
         if ((role === 'student' || role === 'teacher') &&
           (Boolean(data.daHoanThanhNghiemThu) !== initialCompleted ||
+            isTerminalNow !== initialTerminal ||
             selfLeftNow !== initialSelfLeft ||
             Boolean(data.daCoYeuCauHuy) !== initialHasCancel ||
             (data.trangThaiYeuCauHuy || '') !== initialCancelStatus)) {
@@ -669,7 +678,11 @@
           }
           const completedEl = document.getElementById('adminCompletedText');
           if (completedEl) {
-            completedEl.textContent = data.daHoanThanhNghiemThu ? 'Đã hoàn thành' : 'Chưa hoàn thành';
+            completedEl.textContent = data.coViPhamHoacVangMat
+              ? (data.nhanTrangThaiDong || 'Đã đóng (vắng mặt)')
+              : data.daHoanThanhNghiemThu
+                ? 'Đã hoàn thành'
+                : 'Chưa hoàn thành';
           }
           const actualStartEl = document.getElementById('adminActualStart');
           if (actualStartEl && data.batDauThucTeText) {
@@ -800,18 +813,46 @@
         }
       }
 
+      const MIN_DURATION_MS = 45 * 60 * 1000;
+      const MAX_DURATION_MS = 105 * 60 * 1000;
       const DEFAULT_DURATION_MS = 90 * 60 * 1000;
       let durationMs = DEFAULT_DURATION_MS;
       let lastStartValue = startInput.value || '';
 
+      function validateDurationBounds() {
+        const startDt = parseLocalDateTime(startInput.value);
+        const endDt = parseLocalDateTime(endInput.value);
+        if (!startDt || !endDt) {
+          endInput.setCustomValidity('');
+          return true;
+        }
+        const diffMs = endDt.getTime() - startDt.getTime();
+        if (diffMs < MIN_DURATION_MS) {
+          endInput.setCustomValidity('Thời lượng một ca dạy tối thiểu phải từ 45 phút trở lên.');
+          return false;
+        }
+        if (diffMs > MAX_DURATION_MS) {
+          endInput.setCustomValidity('Thời lượng một ca dạy tối đa 1 giờ 45 phút (105 phút).');
+          return false;
+        }
+        endInput.setCustomValidity('');
+        return true;
+      }
+
       function updateDurationFromInputs() {
         const startDt = parseLocalDateTime(startInput.value);
         const endDt = parseLocalDateTime(endInput.value);
-        if (startDt && endDt && endDt.getTime() > startDt.getTime()) {
-          durationMs = endDt.getTime() - startDt.getTime();
+        if (startDt && endDt) {
+          const diffMs = endDt.getTime() - startDt.getTime();
+          if (diffMs >= MIN_DURATION_MS && diffMs <= MAX_DURATION_MS) {
+            durationMs = diffMs;
+          } else if (modalId === 'addSlotModal') {
+            durationMs = DEFAULT_DURATION_MS;
+          }
         } else if (modalId === 'addSlotModal') {
           durationMs = DEFAULT_DURATION_MS;
         }
+        validateDurationBounds();
       }
 
       function updatePreview() {
@@ -819,9 +860,17 @@
         const startDt = parseLocalDateTime(startInput.value);
         const endDt = parseLocalDateTime(endInput.value);
         if (startDt && endDt) {
-          previewEl.textContent = 'Khung giờ: ' + formatSessionRangePreview(startDt, endDt);
+          const diffMins = Math.round((endDt.getTime() - startDt.getTime()) / 60000);
+          if (diffMins < 45 || diffMins > 105) {
+            previewEl.textContent = 'Khung giờ: ' + formatSessionRangePreview(startDt, endDt) + ' (' + diffMins + ' phút — cần từ 45 đến 105 phút)';
+            previewEl.className = 'form-text small text-danger mb-1';
+          } else {
+            previewEl.textContent = 'Khung giờ: ' + formatSessionRangePreview(startDt, endDt) + ' (' + diffMins + ' phút)';
+            previewEl.className = 'form-text small text-muted mb-1';
+          }
         } else {
           previewEl.textContent = '';
+          previewEl.className = 'form-text small text-muted mb-1';
         }
       }
 
@@ -833,12 +882,14 @@
         lastStartValue = currentVal;
         const startDt = parseLocalDateTime(currentVal);
         if (!startDt) {
+          validateDurationBounds();
           updatePreview();
           return;
         }
-        const effectiveDuration = durationMs > 0 ? durationMs : DEFAULT_DURATION_MS;
+        const effectiveDuration = (durationMs >= MIN_DURATION_MS && durationMs <= MAX_DURATION_MS) ? durationMs : DEFAULT_DURATION_MS;
         const endDt = new Date(startDt.getTime() + effectiveDuration);
         endInput.value = formatIsoLocal(endDt);
+        validateDurationBounds();
         updatePreview();
       }
 
@@ -863,6 +914,7 @@
             startInput.value = formatIsoLocal(freshStart);
             endInput.value = formatIsoLocal(freshEnd);
             lastStartValue = startInput.value;
+            validateDurationBounds();
             updatePreview();
           } else {
             syncEndTimeFromStart(true);
