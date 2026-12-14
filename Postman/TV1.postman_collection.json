@@ -1,0 +1,3463 @@
+{
+  "info": {
+    "name": "TV1",
+    "description": "Chỉ chạy trên dữ liệu thử. Điền baseUrl, adminEmail, adminPassword trong Variables. Chạy tất cả theo thứ tự, một vòng. Có tạo dữ liệu và giao dịch giả lập.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5129/api"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@donet.academy"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Tài khoản",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Kiểm tra API",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Health — backend đang chạy · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có thông tin database', () => pm.expect(pm.response.text()).to.not.be.empty);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Lấy danh mục",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "options"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Danh mục đăng ký (khối, tổ hợp, môn) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có khối, tổ hợp, môn', () => { pm.expect(j.grades.length).to.be.above(0); pm.expect(j.combinations.length).to.be.above(0); pm.expect(j.subjects.length).to.be.above(1); });",
+                  "pm.collectionVariables.set('gradeId', j.grades[0].id); pm.collectionVariables.set('comboId', j.combinations[0].id);",
+                  "pm.collectionVariables.set('subjectId', j.subjects[0].id); pm.collectionVariables.set('subject2Id', j.subjects[1].id);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const run = Date.now().toString(36);",
+                  "pm.collectionVariables.set('runId', run);",
+                  "pm.collectionVariables.set('pwd', 'Pm!Aa9-' + pm.variables.replaceIn('{{$randomUUID}}'));",
+                  "pm.collectionVariables.set('pwd2', 'Pm!Bb8-' + pm.variables.replaceIn('{{$randomUUID}}'));",
+                  "pm.collectionVariables.set('emailA', 'pm-a-' + run + '@example.test');",
+                  "pm.collectionVariables.set('emailB', 'pm-b-' + run + '@example.test');",
+                  "pm.collectionVariables.set('emailT', 'pm-t-' + run + '@example.test');",
+                  "pm.collectionVariables.set('todayVn', new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10));",
+                  "const h = new Date(); h.setUTCMinutes(0, 0, 0);",
+                  "pm.collectionVariables.set('slot1Start', new Date(h.getTime() + 7 * 86400000).toISOString());",
+                  "pm.collectionVariables.set('slot1End', new Date(h.getTime() + 7 * 86400000 + 3600000).toISOString());",
+                  "pm.collectionVariables.set('slot2Start', new Date(h.getTime() + 8 * 86400000).toISOString());",
+                  "pm.collectionVariables.set('slot2End', new Date(h.getTime() + 8 * 86400000 + 3600000).toISOString());",
+                  "pm.collectionVariables.set('assignmentDue', new Date(Date.now() + 3 * 86400000).toISOString());",
+                  "pm.collectionVariables.set('phone',String(Date.now()).slice(-7));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Đăng ký A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"HocSinh\",\"hoTen\":\"Postman HS A\",\"email\":\"{{emailA}}\",\"soDienThoai\":\"09{{phone}}1\",\"password\":\"{{pwd}}\",\"confirmPassword\":\"{{pwd}}\",\"maKhoiLop\":{{gradeId}},\"maToHopMon\":{{comboId}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng ký học sinh A · HTTP 201"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([201]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Trùng email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"HocSinh\",\"hoTen\":\"Trùng\",\"email\":\"{{emailA}}\",\"soDienThoai\":\"09{{phone}}1\",\"password\":\"{{pwd}}\",\"confirmPassword\":\"{{pwd}}\",\"maKhoiLop\":{{gradeId}},\"maToHopMon\":{{comboId}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Đăng ký trùng email → 400 · HTTP 400"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 400', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([400]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Sai mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailA}}\",\"password\":\"SaiMatKhau!1\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Đăng nhập sai mật khẩu → 401 · HTTP 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Đăng nhập A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailA}}\",\"password\":\"{{pwd}}\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng nhập học sinh A · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có access token', () => pm.expect(j.accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('tokenA', j.accessToken);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Đăng ký B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"HocSinh\",\"hoTen\":\"Postman HS B\",\"email\":\"{{emailB}}\",\"soDienThoai\":\"09{{phone}}2\",\"password\":\"{{pwd}}\",\"confirmPassword\":\"{{pwd}}\",\"maKhoiLop\":{{gradeId}},\"maToHopMon\":{{comboId}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng ký học sinh B · HTTP 201"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([201]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Đăng nhập B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailB}}\",\"password\":\"{{pwd}}\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng nhập học sinh B · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('tokenB', j.accessToken);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Đăng nhập admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{adminEmail}}\",\"password\":\"{{adminPassword}}\",\"role\":\"Admin\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng nhập Admin · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Admin đăng nhập được (cần Tv1__AdminEmail/Tv1__AdminPassword khi chạy backend và nhập đúng ở tab Variables)', () => pm.expect(j && j.accessToken).to.be.a('string'));",
+                  "if (j && j.accessToken) pm.collectionVariables.set('tokenAdmin', j.accessToken);",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Giáo viên",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Đăng ký giáo viên",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"GiaoVien\",\"hoTen\":\"Postman GV\",\"email\":\"{{emailT}}\",\"soDienThoai\":\"09{{phone}}3\",\"password\":\"{{pwd}}\",\"confirmPassword\":\"{{pwd}}\",\"maMonHoc\":{{subjectId}},\"bangCapChungChi\":\"Chứng chỉ sư phạm\",\"urlHoSo\":\"https://example.test/cv.pdf\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng ký giáo viên · HTTP 201"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([201]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Đăng nhập giáo viên",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailT}}\",\"password\":\"{{pwd}}\",\"role\":\"GiaoVien\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Đăng nhập giáo viên · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('tokenT', j.accessToken);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Lấy mã giáo viên",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Thông tin giáo viên (auth/me) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có hồ sơ giáo viên', () => pm.expect(j.maHoSoGiaoVien).to.be.a('number'));",
+                  "pm.collectionVariables.set('teacherId', j.maHoSoGiaoVien); pm.collectionVariables.set('teacherAccountId', j.maTaiKhoan);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Lấy phiên bản",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/teachers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "teachers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lấy phiên bản · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('ver',j.find(x=>x.id==pm.variables.get('teacherId')).rowVersion||'initial');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Duyệt hồ sơ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/teachers/{{teacherId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "teachers",
+                "{{teacherId}}",
+                "review"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"approve\":true,\"version\":\"{{ver}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Admin duyệt hồ sơ giáo viên · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Duyệt môn một",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/teachers/{{teacherId}}/subjects/{{subjectId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "teachers",
+                "{{teacherId}}",
+                "subjects",
+                "{{subjectId}}",
+                "review"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"approve\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Duyệt môn đầu · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Lấy mã A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Thông tin học sinh A (auth/me) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Vai trò HocSinh', () => pm.expect(j.role).to.eql('HocSinh'));",
+                  "pm.collectionVariables.set('accountA', j.maTaiKhoan); pm.collectionVariables.set('studentAId', j.maHoSoHocSinh);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Lấy mã B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Thông tin học sinh B (auth/me) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('accountB', j.maTaiKhoan); pm.collectionVariables.set('studentBId', j.maHoSoHocSinh);",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Hồ sơ",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Thiếu token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "[Sai] auth/me không token → 401 · HTTP 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Xem hồ sơ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Xem hồ sơ A · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Sửa hồ sơ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"hoTen\":\"Postman HS A đã sửa\",\"soDienThoai\":\"09{{phone}}9\",\"timezone\":\"Asia/Ho_Chi_Minh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Sửa hồ sơ A · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Xem lại",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Hồ sơ A đã lưu thay đổi · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Họ tên đã đổi', () => pm.expect(j.hoTen).to.eql('Postman HS A đã sửa'));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Thử quyền admin",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "[Sai] Học sinh gọi API admin → 403 · HTTP 403"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([403]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Danh sách tài khoản",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin xem danh sách tài khoản · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có học sinh A với vai trò HocSinh', () => pm.expect(j.find(u => u.email === pm.collectionVariables.get('emailA')).role).to.eql('HocSinh'));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Tổng quan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "overview"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin tổng quan · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Xem cấu hình",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin xem cấu hình · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Theo dõi",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Xem giáo viên",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/teachers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "teachers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin xem hồ sơ giáo viên chờ duyệt · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Xem trạng thái",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/teacher/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "teacher",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Trạng thái hồ sơ giáo viên · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Đăng ký môn hai",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/teacher/subjects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "teacher",
+                "subjects"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maMonHoc\":{{subject2Id}},\"trinhDo\":\"Thạc sĩ\",\"giaTienMoiGio\":150000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Giáo viên đăng ký thêm môn · HTTP 201"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([201]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Duyệt môn hai",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/teachers/{{teacherId}}/subjects/{{subject2Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "teachers",
+                "{{teacherId}}",
+                "subjects",
+                "{{subject2Id}}",
+                "review"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"approve\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Admin duyệt môn thứ hai · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Thử sai quyền",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/teacher/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "teacher",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "[Sai] Học sinh gọi API giáo viên → 403 · HTTP 403"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([403]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Tìm giáo viên",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/teachers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "teachers"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Danh sách giáo viên (không cần đăng nhập) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Theo dõi",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/following/{{teacherId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "following",
+                "{{teacherId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A theo dõi giáo viên · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Xem danh sách",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/following",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "following"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Danh sách đang theo dõi có giáo viên · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có ít nhất 1 giáo viên', () => pm.expect(j.length).to.be.above(0));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Bỏ theo dõi",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profiles/following/{{teacherId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profiles",
+                "following",
+                "{{teacherId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A bỏ theo dõi · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Gói học",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Xem gói",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Gói Premium (không cần đăng nhập) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có gói', () => pm.expect(j.length).to.be.above(0));",
+                  "pm.collectionVariables.set('packageId', j[0].maGoiPremium); pm.collectionVariables.set('packagePrice', j[0].giaThang);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Xem hạn gói",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Trạng thái Premium của A · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Ví trống",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "purchase"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"packageId\":{{packageId}},\"requestId\":\"{{$randomUUID}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Mua Premium khi ví 0đ → 409 · HTTP 409"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 409', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([409]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Giáo viên mua gói",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "purchase"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"packageId\":{{packageId}},\"requestId\":\"{{$randomUUID}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Giáo viên mua Premium → 403 · HTTP 403"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([403]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Sai mã gói",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "purchase"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"packageId\":-1,\"requestId\":\"{{$randomUUID}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Mua gói không tồn tại → 404 · HTTP 404"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 404', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([404]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Học sinh tạo gói",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/packages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "packages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenGoi\":\"Không được phép\",\"giaVND\":100,\"soNgay\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Học sinh tạo gói Premium → 403 · HTTP 403"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([403]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Thông báo",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Xem thông báo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Thông báo của giáo viên (có thông báo duyệt) · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có thông báo', () => pm.expect(j.length).to.be.above(0));",
+                  "pm.collectionVariables.set('noticeId', j[0].maThongBao);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Đọc của người khác",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{noticeId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{noticeId}}",
+                "read"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "[Sai] A đánh dấu thông báo của giáo viên → 404 · HTTP 404"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 404', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([404]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Đọc một tin",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{noticeId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{noticeId}}",
+                "read"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Giáo viên đánh dấu đã đọc · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Đọc tất cả",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Đánh dấu tất cả đã đọc · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Đếm tin chưa đọc",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "unread-count"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenT}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Số thông báo chưa đọc = 0 · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('unread = 0', () => pm.expect(j.unread).to.eql(0));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Xem trang chủ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/home",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "home"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Trang chủ công khai · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Nạp ví",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Xem ví",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/wallet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "wallet"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Ví học sinh A · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('balance0', j.wallet ? j.wallet.soDuKhaDung : 0);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Tạo mã nạp",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/topup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "topup"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\":1000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tạo mã nạp 1.000.000đ · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Khởi tạo thành công', () => pm.expect(j.success).to.eql(true));",
+                  "pm.collectionVariables.set('topupCode', j.maGiaoDichCong);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Sai chủ ví",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/demo-confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "demo-confirm"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maGiaoDichCong\":\"{{topupCode}}\",\"amount\":1000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] B xác nhận mã nạp của A → 404 · HTTP 404"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 404', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([404]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Sai số tiền",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/demo-confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "demo-confirm"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maGiaoDichCong\":\"{{topupCode}}\",\"amount\":2000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Xác nhận sai số tiền → không cộng · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('success = false', () => pm.expect(j.success).to.eql(false));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Xác nhận nạp",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/demo-confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "demo-confirm"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maGiaoDichCong\":\"{{topupCode}}\",\"amount\":1000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Xác nhận nạp tiền · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Cộng đúng 1.000.000đ', () => pm.expect(j.newBalance).to.eql(Number(pm.collectionVariables.get('balance0')) + 1000000));",
+                  "pm.collectionVariables.set('balance1', j.newBalance);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Xác nhận lại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/demo-confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "demo-confirm"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maGiaoDichCong\":\"{{topupCode}}\",\"amount\":1000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Xác nhận lại lần 2 → không cộng thêm · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Số dư không đổi', () => pm.expect(j.newBalance).to.eql(Number(pm.collectionVariables.get('balance1'))));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Xem lịch sử",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/wallet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "wallet"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lịch sử ví có giao dịch nạp · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Có giao dịch trong ví', () => pm.expect((j.wallet.giaoDichVis || []).length).to.be.above(0));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Mua Premium",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Mua gói",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "purchase"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"packageId\":{{packageId}},\"requestId\":\"{{buyId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Mua Premium · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Lần đầu',()=>pm.expect(j.replayed).to.eql(false));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('buyId',pm.variables.replaceIn('{{$randomUUID}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Gửi lại đơn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "purchase"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"packageId\":{{packageId}},\"requestId\":\"{{buyId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Gửi lại · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Đã xử lý',()=>pm.expect(j.replayed).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Xem hiệu lực",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/premium/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "premium",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Kiểm tra Premium · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Đã kích hoạt',()=>pm.expect(j.active).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Kiểm tra số dư",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tv5/student/wallet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tv5",
+                "student",
+                "wallet"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Số dư mới · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.test('Chỉ trừ một lần',()=>pm.expect(j.wallet.soDuKhaDung).to.eql(Number(pm.variables.get('balance1'))-Number(pm.variables.get('packagePrice'))));pm.collectionVariables.set('balance1',j.wallet.soDuKhaDung);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Khóa tài khoản",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Khóa B",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{accountB}}/lock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{accountB}}",
+                "lock"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"locked\":true,\"reason\":\"Postman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Admin khóa tài khoản B · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Thử token cũ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Token của B bị vô hiệu → 401 · HTTP 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Đăng nhập khi khóa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailB}}\",\"password\":\"{{pwd}}\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] B đăng nhập khi bị khóa · HTTP 401/403"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401/403', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401, 403]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Mở khóa B",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{accountB}}/lock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{accountB}}",
+                "lock"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"locked\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Admin mở khóa B · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Đăng nhập lại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailB}}\",\"password\":\"{{pwd}}\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "B đăng nhập lại được · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10 Đăng xuất",
+      "description": "Chạy từ đầu bộ để lấy đúng dữ liệu.",
+      "item": [
+        {
+          "name": "01 Sai mật khẩu cũ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "change-password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"oldPassword\":\"SaiMatKhau!1\",\"newPassword\":\"{{pwd2}}\",\"confirmPassword\":\"{{pwd2}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "[Sai] Đổi mật khẩu sai mật khẩu cũ · HTTP 400/401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 400/401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([400, 401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Đổi mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "change-password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"oldPassword\":\"{{pwd}}\",\"newPassword\":\"{{pwd2}}\",\"confirmPassword\":\"{{pwd2}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A đổi mật khẩu · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Thử token cũ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Token cũ của A bị vô hiệu → 401 · HTTP 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Đăng nhập lại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{emailA}}\",\"password\":\"{{pwd2}}\",\"role\":\"HocSinh\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A đăng nhập bằng mật khẩu mới · HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('tokenA', j.accessToken);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Đăng xuất",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A đăng xuất · HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([204]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Thử lại sau đăng xuất",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Token sau đăng xuất → 401 · HTTP 401"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([401]));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
